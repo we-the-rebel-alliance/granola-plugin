@@ -30,6 +30,7 @@ OpenCode's own MCP tool executors; it never holds a token and never calls Granol
 | `npm run lint` | the Biome recommended preset, with the formatter off |
 | `npx plugin-kit check` | conformance T0/T1, the doc file set, forbidden patterns and no bundled kit |
 | `npm run docs` | regenerates the generated doc sections from the manifest |
+| `python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt && .venv/bin/mkdocs build --strict` | builds the docs site, as CI's `docs` job does |
 | `npm run fixtures` | rebuilds the synthetic two-account conformance fixture |
 | `npx plugin-kit record --account <alias>` | records and redacts a fixture from a real account |
 | `npx plugin-kit release <version>` | cuts a release; CI publishes it |
@@ -49,7 +50,8 @@ src/provider/             the MCP tool executor, Granola's text shapes, pages an
 src/export/               Markdown rendering, path checks and the atomic local write
 test/                     unit tests, the real 2.4.1 host test, the synthetic server, the fixture and the pack test
 skills/                   granola and granola-meeting-brief
-docs/                     capabilities, accounts, configuration, automations, architecture, security
+docs/                     the MkDocs site: getting started, guides, reference and development
+mkdocs.yml                the Material theme, plugins, Markdown extensions and nav
 fixtures/conformance.json the recorded two-account answers the kit replays
 scripts/build.mjs         bundles dist/index.js with esbuild (npm run bundle)
 scripts/record-fixture.mjs rebuilds the synthetic fixture
@@ -79,7 +81,7 @@ scripts/record-fixture.mjs rebuilds the synthetic fixture
 
 - **Gate the host first.** Call `assertHost(ctx, manifest)` at the top of `setup`. It refuses an untested release with
   `HOST_UNTESTED`, unless `options.allowUntestedHost` is true.
-- **Register skills yourself.** `register` wires doors 1–3 only, so setup reads `skills/*/SKILL.md` and adds each one
+- **Register skills yourself.** `register` wires doors 1 to 3 only, so setup reads `skills/*/SKILL.md` and adds each one
   through `ctx.skill.transform`. The front matter's `name` must equal the directory, the description must be non-empty,
   and the body must not be empty; a broken file fails setup with `OPTIONS_INVALID` and a next step.
 - **Emit through `call.bus`.** `register` builds the typed writer from its one RPC registration and gives every

@@ -14,8 +14,8 @@
 
 The entry is deliberately thin. `assertHost` refuses an untested OpenCode release. `readSkills` reads the package's
 `skills/*/SKILL.md` before any transform runs; `registerSkills` adds them through `ctx.skill.transform`, because the
-contract's `register` does not register skills. `register` from the contract wires doors 1–3: one agent tool per method
-in the `granola` namespace, the same tools in Code Mode, one RPC registration under `granola`, the permission
+contract's `register` does not register skills. `register` from the contract wires doors 1 to 3: one agent tool per
+method in the `granola` namespace, the same tools in Code Mode, one RPC registration under `granola`, the permission
 assertions on `<alias>:<operation>`, and the access rules inserted into every agent. This repository never calls
 `ctx.tool`, `ctx.rpc` or `ctx.permission` itself.
 
