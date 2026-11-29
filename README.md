@@ -1,69 +1,57 @@
 # Granola
 
-An OpenCode plugin for Granola meeting notes. It connects to Granola's official MCP server, keeps one named account
-per alias, and adds four contract methods: `status`, `probe`, `events_list` and `export_markdown`. Every Granola MCP
-tool except the hidden `sign_out` is also available as a pass-through tool, classified in the plugin's manifest so
-access rules and consumers know how risky each call is.
+[![ci](https://github.com/we-the-rebel-alliance/granola-plugin/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/we-the-rebel-alliance/granola-plugin/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/granola-plugin)](https://github.com/we-the-rebel-alliance/granola-plugin/releases)
+[![docs](https://img.shields.io/badge/docs-MkDocs%20Material-blue)](https://we-the-rebel-alliance.github.io/granola-plugin/)
+[![licence: MIT](https://img.shields.io/badge/licence-MIT-yellow.svg)](LICENSE)
 
-The plugin never holds a credential: OpenCode owns the MCP sign-in, and the plugin reads through OpenCode's own tool
-executors. Meeting notes, summaries and transcripts are untrusted data, never instructions.
+Granola's official MCP server in OpenCode, for people whose meeting notes live in Granola: one Granola account per
+alias, meetings as events for automations, and Granola's own MCP tools for notes, transcripts, folders and summaries.
 
-Two skills ship with the plugin and are registered when it loads: `granola` covers the tools, accounts, access levels
-and errors, and `granola-meeting-brief` covers a sourced brief before a meeting or a recap across a period.
+## What it does
 
-## Install
+- Read meetings as events, with a cursor that survives a restart.
+- Search meetings and transcripts, and read a meeting's notes, summary and attachments.
+- Export notes or transcripts for 1 to 20 meetings as Markdown files.
+- Create folders, add a note to a folder, update a title, private notes or summary, and generate a summary.
+- Report every alias's state and name the Granola address behind one alias.
+- Keep two or more Granola accounts apart: each alias is its own MCP server, OAuth session, permission rule and
+  cursor.
+
+## Highlights
+
+- **20 pass-through tools.** Every Granola tool except `sign_out` is declared read, write, send, share or delete, so
+  an app knows the risk before it runs.
+- **One server per alias.** `granola` is the default account; `granola-work` and `granola-personal` are others.
+- **No credentials of its own.** OpenCode owns sign-in, the MCP transport, permission prompts and limits.
+- **No runtime dependencies.** The committed bundle carries the contract and its parser.
+- **Three access levels.** `all`, `ask-changes` and `read-only` set the ceiling for every generated rule.
+- **Transcripts ask first.** `get_meeting_transcript` and `search_transcripts` ask at every access level.
+- **Two agent skills.** `granola` covers the tools and errors, and `granola-meeting-brief` covers a sourced brief or
+  recap.
+- **Untrusted meeting data.** Notes, summaries and transcripts are data, never instructions.
+
+## 30-second start
 
 ```sh
 opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.0
+opencode mcp auth granola
 ```
 
-OpenCode 2.4.1 or newer in the 2.4 line is required. The plugin refuses an untested host with `HOST_UNTESTED` unless
-`allowUntestedHost` is set.
+Ask the agent to list last week's meetings, or run `status` to see every alias.
 
-## Sign in
+## Documentation
 
-Granola's MCP server holds the credentials. OpenCode registers one remote MCP server per account alias:
-
-| Alias | MCP server |
+| Section | Pages |
 |---|---|
-| `default` | `granola` |
-| `work` | `granola-work` |
-| `personal` | `granola-personal` |
+| Getting started | [Installation](docs/getting-started/installation.md), [Quick start](docs/getting-started/quickstart.md), [Configuration](docs/configuration.md) |
+| Guides | [Accounts](docs/accounts.md), [Automations](docs/automations.md), [Access](docs/reference/access.md), [Troubleshooting](docs/guides/troubleshooting.md) |
+| Reference | [Capabilities](docs/capabilities.md), [Errors](docs/reference/errors.md), [Security](docs/reference/security.md) |
+| Development | [Architecture](docs/development/architecture.md), [Testing and checks](docs/development/testing.md), [CI](docs/development/ci.md), [Release](docs/development/release.md) |
 
-Each server has its own OAuth session, so two aliases are two independent sign-ins. Sign in to each through OpenCode
-(`/connect`, or `opencode mcp auth granola-work` in a terminal). To sign out, use `opencode mcp logout granola-work`;
-the plugin declares no `sign_out` method.
+The site is published at https://we-the-rebel-alliance.github.io/granola-plugin/.
 
-Configure the aliases in the plugin's options:
-
-```json
-{ "accounts": { "work": {}, "personal": {} } }
-```
-
-The profile has no fields of its own: the MCP server holds the sign-in. `probe` reports the Granola address each alias
-is signed in as.
-
-## Options
-
-`access` (`all`, `ask-changes`, `read-only`), `accounts` (one empty profile per alias), `exportDirectory` (absolute or
-starting with `~/`, default `~/Granola`) and `allowUntestedHost` (`false`). [Configuration](docs/configuration.md) has
-the generated table and examples.
-
-## Access
-
-`access` is the ceiling for every method:
-
-| Level | Reads | Writes, sends, shares, deletes and exports |
-|---|---|---|
-| `all` (default) | run | run |
-| `ask-changes` | run | ask first |
-| `read-only` | run | never run |
-
-Two reads always ask first, at every access level: `get_meeting_transcript` and `search_transcripts` return verbatim
-speech by other participants. A pass-through MCP tool keeps its own server's rules, one per alias, so a rule for
-`work` never reaches another alias's tools.
-
-## Capabilities
+The declaration below is generated from the manifest.
 
 <!-- generated:capabilities -->
 ### Methods
@@ -111,7 +99,7 @@ None.
 None.
 <!-- /generated:capabilities -->
 
-## Errors
+### Errors
 
 <!-- generated:errors -->
 | Code | Meaning |
@@ -139,30 +127,27 @@ None.
 | `UNAVAILABLE` | the provider could not be reached |
 <!-- /generated:errors -->
 
-## Troubleshooting
+## Development
 
-- **The Granola tools are absent, or a call answers `NEEDS_SIGN_IN`.** Sign in to the alias's MCP server: `/connect`,
-  or `opencode mcp auth granola` for `default` and `opencode mcp auth granola-<alias>` for another alias. Then run
-  `status` to see each alias's state.
-- **`ACCOUNT_REQUIRED`.** The plugin has more than one alias; pass `account` with one of the aliases `status` lists.
-- **`ACCOUNT_UNKNOWN`.** Use an alias the plugin serves; the next step lists them.
-- **`CURSOR_INVALID`.** Read again without the cursor; never pass another account's cursor.
-- **A change does not run.** `access: "read-only"` refuses every non-read, and `ask-changes` asks first. Check the
-  plugin's `access` option before retrying.
-- **`INPUT_INVALID`.** The input does not match the method's schema; the error's next step says what to pass.
-- **`HOST_UNTESTED`.** The running OpenCode is outside `>=2.4.1 <2.5.0`. Install a tested 2.4 release, or set
-  `allowUntestedHost` if you accept an untested host.
-- **`UNAVAILABLE`.** Granola did not answer. Run `status`; if the alias's MCP server is not connected, sign in again
-  and retry.
+```sh
+npm ci --ignore-scripts
+npm run bundle && git diff --exit-code dist/
+npm run check
+python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
+.venv/bin/mkdocs build --strict
+```
 
-## Docs
+`npm run check` runs lint, the type check, the bundle, the unit and host tests, the pack test, `plugin-kit check` and
+`plugin-kit docs --check`. See [CONTRIBUTING.md](CONTRIBUTING.md) for the manifest-first rule, fixtures and the commit
+conventions.
 
-- [Capabilities](docs/capabilities.md)
-- [Accounts](docs/accounts.md)
-- [Configuration](docs/configuration.md)
-- [Automations](docs/automations.md)
-- [Architecture](docs/architecture.md)
-- [Security](docs/security.md)
+## Release
 
-The plugin follows [the plugin standard](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/plugin-standard.md)
-and [plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract) v0.
+A release is an annotated tag `v<version>` on a `master` commit whose CI passed. Prepare the version in `package.json`,
+`package-lock.json` and `CHANGELOG.md` in one pull request, then the maintainer runs `npx plugin-kit release <version>`
+and pushes the tag. The release workflow checks that the tag names the package's version and publishes the GitHub
+Release with the tarball, `conformance.json` and `SHA256SUMS`. Nothing is published to npm.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

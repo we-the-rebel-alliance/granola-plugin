@@ -37,19 +37,20 @@ query string, a token or a credential.
 
 ## Confirmation
 
-The only write is `export_markdown`, class `export`:
+The plugin's only own write is `export_markdown`, class `export`:
 
 - under `access: "all"` it runs without an ask, and the tool's description says so;
 - under `ask-changes` it asks first;
 - under `read-only` it is refused.
 
-A local export has no plan/commit pair: `overwrite` defaults to false, the path must stay inside `exportDirectory`, and
-a target that is a link or a folder is refused. The pass-through Granola writes (`update_*`, `remove_*`,
+A local export has no plan and commit pair: `overwrite` defaults to false, the path must stay inside `exportDirectory`,
+and a target that is a link or a folder is refused. The pass-through Granola writes (`update_*`, `remove_*`,
 `give_feedback`) are executed by Granola's MCP server; the plugin declares each one's class, and the access module
 generates its rule. `give_feedback` sends a report to Granola's team, so the namespace line and the skill both say to
-call it only when the user asks.
+call it only when the user asks. See [Access](access.md) for the classes.
 
 ## Reporting
 
 Report a vulnerability through GitHub's private vulnerability reporting on this repository. Do not open a public issue
-with a credential, a token or a person's data in it.
+with a credential, a token or a person's data in it. See
+[SECURITY.md](https://github.com/we-the-rebel-alliance/granola-plugin/blob/master/SECURITY.md).

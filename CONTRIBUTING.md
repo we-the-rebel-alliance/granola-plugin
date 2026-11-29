@@ -27,8 +27,15 @@ npm run check
 | `plugin-kit check` | conformance T0 and T1, the doc file set, forbidden patterns and no bundled kit |
 | `plugin-kit docs --check` | every generated doc section matches the manifest |
 
-CI runs the same steps in one job named `ci`. `dist/` is committed; CI runs `npm run bundle && git diff --exit-code dist/`
-so a stale bundle fails the check.
+CI runs those steps in `ci` and builds the docs site in `docs`, which `ci` needs. `dist/` is committed; CI runs
+`npm run bundle && git diff --exit-code dist/` so a stale bundle fails the check.
+
+The docs build is the same locally:
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
+.venv/bin/mkdocs build --strict
+```
 
 ## The contract pin
 
