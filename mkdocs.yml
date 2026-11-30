@@ -109,6 +109,7 @@ nav:
       - Troubleshooting: guides/troubleshooting.md
   - Reference:
       - Capabilities: capabilities.md
+      - Contract: reference/contract.md
       - Errors: reference/errors.md
       - Security: reference/security.md
   - Development:
