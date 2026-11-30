@@ -18,6 +18,14 @@ alias, meetings as events for automations, and Granola's own MCP tools for notes
 - Keep two or more Granola accounts apart: each alias is its own MCP server, OAuth session, permission rule and
   cursor.
 
+## Contract
+
+- **For:** people whose meeting notes live in Granola, and the agents they run in OpenCode: read meetings as events, search notes and transcripts, export Markdown, and change notes through Granola's official MCP server.
+- **Not for:** another vendor's meeting notes, which that vendor's own connector plugin connects; the plugin runtime and kit, which `we-the-rebel-alliance/plugin-contract` holds; the deployment and its pins, which `we-the-rebel-alliance/deploy` holds.
+- **Publishes:** the GitHub Release at tag `v<version>`: the `@we-the-rebel-alliance/granola-plugin` tarball, at the plugin manifest's capabilities version 1, for OpenCode `>=2.4.1 <2.5.0`, with its `conformance.json` report and `SHA256SUMS`; nothing is published to npm.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.0.0`, pinned by `package-lock.json` to commit `f7f0e011f6c036766e721ead9d4d902587e04c44`; OpenCode's `@opencode/plugin` 2.4.1, which the host supplies; and Granola's official MCP server at `https://mcp.granola.ai/mcp`.
+- **Run by:** the OpenCode hosts that install it, the managed host and a person's own OpenCode. Not `deploy`.
+
 ## Highlights
 
 - **20 pass-through tools.** Every Granola tool except `sign_out` is declared read, write, send, share or delete, so
@@ -46,7 +54,7 @@ Ask the agent to list last week's meetings, or run `status` to see every alias.
 |---|---|
 | Getting started | [Installation](docs/getting-started/installation.md), [Quick start](docs/getting-started/quickstart.md), [Configuration](docs/configuration.md) |
 | Guides | [Accounts](docs/accounts.md), [Automations](docs/automations.md), [Access](docs/reference/access.md), [Troubleshooting](docs/guides/troubleshooting.md) |
-| Reference | [Capabilities](docs/capabilities.md), [Errors](docs/reference/errors.md), [Security](docs/reference/security.md) |
+| Reference | [Capabilities](docs/capabilities.md), [Contract](docs/reference/contract.md), [Errors](docs/reference/errors.md), [Security](docs/reference/security.md) |
 | Development | [Architecture](docs/development/architecture.md), [Testing and checks](docs/development/testing.md), [CI](docs/development/ci.md), [Release](docs/development/release.md) |
 
 The site is published at https://we-the-rebel-alliance.github.io/granola-plugin/.
