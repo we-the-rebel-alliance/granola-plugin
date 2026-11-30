@@ -50,7 +50,7 @@ tag carries, so an install needs no build step. See [Release](../development/rel
 | `@we-the-rebel-alliance/plugin-contract` | `we-the-rebel-alliance/plugin-contract` | tag `v0.0.0`, which `package-lock.json` resolves to commit `f7f0e011f6c036766e721ead9d4d902587e04c44`; bundled into `dist/index.js` |
 | `@opencode/plugin` 2.4.1 | OpenCode | the version in `package.json` and the integrity in `package-lock.json`; the host supplies it at run time |
 | `@opencode/sdk` 2.4.1 | OpenCode | the version in `package.json` and the integrity in `package-lock.json`; the host test only |
-| `@opencode/client` 2.4.1 | OpenCode, through `@opencode/sdk` 2.4.1 | the integrity in `package-lock.json`, which brings it; the host test's type only |
+| `@opencode/client` 2.4.1 | OpenCode, through `@opencode/sdk` 2.4.1 | its integrity in `package-lock.json`; the host test's type only |
 | Granola's official MCP server | Granola | the vendor's endpoint `https://mcp.granola.ai/mcp`; the vendor versions it, not this repository |
 | `actions/checkout`, `actions/setup-node`, `actions/configure-pages`, `actions/upload-pages-artifact` and `actions/deploy-pages` | GitHub's action repositories | each by commit in the workflow that uses it |
 
