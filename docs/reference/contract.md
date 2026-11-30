@@ -59,11 +59,11 @@ Node.js 24 is the runtime version in `package.json`'s `engines`, and OpenCode ru
 
 The OpenCode hosts that install it:
 
-- the managed host, which installs the tag its deployment pins;
+- the managed host;
 - a person's own OpenCode, with `opencode plugin add`.
 
-Not `deploy`. A plugin runs inside the host that installs it: the deployment pins the host, and the host installs this
-plugin at a tag.
+Not `deploy`. A plugin runs inside the host that installs it: the deployment pins the host and the plugin release, and
+the host runs the plugin.
 
 ## The boundary
 
