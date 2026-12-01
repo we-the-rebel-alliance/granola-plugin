@@ -42,7 +42,7 @@ alias, meetings as events for automations, and Granola's own MCP tools for notes
 ## 30-second start
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.1
+opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.2
 opencode mcp auth granola
 ```
 
