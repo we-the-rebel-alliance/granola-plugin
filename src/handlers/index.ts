@@ -4,7 +4,7 @@
  * A handler says what one method looks like and does the work; `register` adds the account selector, the doors, the
  * permission assertions and the answer checks. The provider is the only layer that talks to Granola.
  */
-import type { AccountProfile } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { createAccountTelemetry, type AccountProfile } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
 import { eventsListHandler } from "./events-list.ts"
@@ -34,10 +34,11 @@ export interface HandlerRuntime {
   readonly clock: () => number
 }
 
-/** Every method's handler. */
+/** Every method's handler. The account recorder lives as long as the table, so it sees every status read. */
 export function handlersFor(runtime: HandlerRuntime): HandlerTable {
+  const accountEvents = createAccountTelemetry(runtime.manifest, { version: runtime.version })
   return {
-    status: statusHandler(runtime),
+    status: statusHandler(runtime, accountEvents),
     probe: probeHandler(runtime),
     events_list: eventsListHandler(runtime),
     export_markdown: exportMarkdownHandler(runtime),
