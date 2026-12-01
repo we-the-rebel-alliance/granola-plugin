@@ -1,10 +1,18 @@
 /** A handler runtime over the fake MCP server, for unit tests and the recorded fixture. */
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { accountsOf, type AccountProfile } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
 import { handlersFor, type HandlerRuntime } from "../../src/handlers/index.ts"
 import { manifest, packageName, version } from "../../src/manifest.ts"
 import { createProvider } from "../../src/provider/client.ts"
 import { ACCOUNTS, NOW, createFakeMCP, type FakeMCP } from "./granola.ts"
+
+/** The data root every test file writes to, so the plugin's event log never reaches the machine's own. */
+export const dataRoot = mkdtempSync(join(tmpdir(), "granola-data-"))
+process.env["XDG_DATA_HOME"] = dataRoot
+process.on("exit", () => rmSync(dataRoot, { recursive: true, force: true }))
 
 export const ALIASES = ["work", "personal"] as const
 

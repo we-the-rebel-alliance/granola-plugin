@@ -4,14 +4,23 @@
  * The owner is the address a probe or an earlier read recorded for the alias; the alias's live MCP connection state
  * comes from the host. `call.unguardedAgents()` answers a value, never throws; `statusAnswer` turns a failed agent list
  * into a problem so `state` says `error`, never a false zero.
+ *
+ * Every status list goes to the account recorder, so an account that becomes ready writes its sign-in event and one
+ * that needs sign-in writes its own (contract §19). A state that repeats writes nothing.
  */
-import { accountStatuses, STATUS_SCHEMA, statusAnswer, type AccountSignal } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import {
+  accountStatuses,
+  STATUS_SCHEMA,
+  statusAnswer,
+  type AccountSignal,
+  type AccountTelemetry,
+} from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { EMPTY } from "./shared.ts"
 import type { HandlerRuntime } from "./index.ts"
 
 /** `status`: name, version, host, state, one entry per alias, unguarded agents and a next step. */
-export function statusHandler(runtime: HandlerRuntime): MethodHandler {
+export function statusHandler(runtime: HandlerRuntime, accountEvents: AccountTelemetry): MethodHandler {
   return {
     description: "Read the plugin's version, OpenCode host, account status and any next step.",
     input: EMPTY,
@@ -27,11 +36,13 @@ export function statusHandler(runtime: HandlerRuntime): MethodHandler {
           ...(state.reason === undefined ? {} : { reason: state.reason }),
         }
       }
+      const statuses = accountStatuses(runtime.accounts, signals)
+      accountEvents.record(statuses)
       return statusAnswer({
         manifest: runtime.manifest,
         version: runtime.version,
         hostVersion: runtime.hostVersion,
-        accounts: accountStatuses(runtime.accounts, signals),
+        accounts: statuses,
         problems: runtime.accountProblems,
         unguardedAgents: await call.unguardedAgents(),
       })
