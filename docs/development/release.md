@@ -17,11 +17,13 @@ name the same version. Push the tag to let CI publish.
 
 ## What CI publishes
 
-The `release` workflow runs on the tag, checks the version, packs the release files and creates the GitHub Release with:
+The `release` workflow runs on the tag, checks the version, packs the release files, checks them against `SHA256SUMS`
+and creates the GitHub Release with:
 
 - the npm tarball;
 - `conformance.json`, from `npx plugin-kit check --json`;
-- `SHA256SUMS`, over the tarball and the conformance report.
+- `SHA256SUMS`, over the tarball and the conformance report, each named by its bare file name so
+  `sha256sum -c SHA256SUMS` passes in the download folder.
 
 There is no npm publish. A consumer installs the tag:
 
