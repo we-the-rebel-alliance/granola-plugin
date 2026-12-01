@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.1 (2026-12-01)
+
+- The README reads to the repository standard and states the contract: what the plugin is for, what it publishes, what
+  it consumes and who runs it.
+
 ## 0.0.0 (2026-11-25)
 
 - Rebuilt greenfield on plugin-contract v0: one `register` call, `status` through `statusAnswer`, `probe`,
