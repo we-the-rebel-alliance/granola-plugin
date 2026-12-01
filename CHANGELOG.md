@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.2 (2026-12-01)
+
+- The plugin runs on plugin-contract v0.1.1, and `status` records each account's sign-in state change as an event:
+  `account.signed_in.v1` when an alias becomes ready, and `account.signed_out.v1` when it needs sign-in again.
+- `SHA256SUMS` names each release file by its bare name, so `sha256sum -c SHA256SUMS` passes where the files were
+  downloaded.
+- `cross-spawn` is held at 7.1.2, past GHSA-ghv9-86vm-4v8m. The plugin ships no runtime dependency.
+
 ## 0.0.1 (2026-12-01)
 
 - The README reads to the repository standard and states the contract: what the plugin is for, what it publishes, what
