@@ -1,0 +1,107 @@
+// The workflow wiring the organisation's standard requires: the reusable workflows, the one required check named
+// `ci`, the merge queue, and the permissions each called workflow needs. The pins are the reviewed commit of
+// we-the-rebel-alliance/.github, so a change to any one of them fails here before it reaches a runner.
+import assert from "node:assert/strict"
+import { readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
+import { test } from "node:test"
+import { fileURLToPath } from "node:url"
+import { parse } from "yaml"
+
+const root = fileURLToPath(new URL("../", import.meta.url))
+const read = (path: string): string => readFileSync(join(root, path), "utf8")
+
+/** The commit of we-the-rebel-alliance/.github that every called workflow pins. */
+const PIN = "494b0603415be54b4028b4c33e4f64b1a3d98266"
+const WORKFLOWS = join(root, ".github/workflows")
+
+interface Job {
+  readonly name?: unknown
+  readonly uses?: unknown
+  readonly if?: unknown
+  readonly needs?: string | readonly string[]
+  readonly permissions?: Readonly<Record<string, unknown>>
+  readonly with?: Readonly<Record<string, unknown>>
+  readonly steps?: ReadonlyArray<{ readonly run?: unknown }>
+}
+
+interface Workflow {
+  readonly on?: Readonly<Record<string, unknown>>
+  readonly concurrency?: Readonly<Record<string, unknown>>
+  readonly jobs?: Readonly<Record<string, Job>>
+}
+
+const workflow = (path: string): Workflow => parse(read(`.github/workflows/${path}`), { logLevel: "error" }) as Workflow
+
+const needs = (job: Job | undefined): string[] => (typeof job?.needs === "string" ? [job.needs] : [...(job?.needs ?? [])])
+
+test("ci calls the reusable plugin CI from a caller named plugin, and the required check ci needs it", () => {
+  const ci = workflow("ci.yml")
+  const plugin = ci.jobs?.["plugin"]
+  assert.equal(plugin?.name, "plugin")
+  assert.equal(
+    plugin?.uses,
+    `we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@${PIN}`,
+    "ci.yml does not call the reviewed reusable plugin CI",
+  )
+  assert.equal(plugin?.with?.["runner"], "boxd-public")
+  assert.equal(plugin?.with?.["install"], true)
+
+  const aggregate = ci.jobs?.["ci"]
+  assert.equal(aggregate?.name, "ci")
+  assert.equal(aggregate?.["if"], "always()")
+  assert.deepEqual(needs(aggregate).sort(), ["pack", "plugin"])
+  assert.ok(
+    aggregate?.steps?.some((step) => typeof step.run === "string" && step.run.includes("plugin")),
+    "ci does not compare the plugin job's result",
+  )
+})
+
+test("ci runs on a pull request, a push to master and the merge queue, with the standard concurrency", () => {
+  const ci = workflow("ci.yml")
+  assert.ok(ci.on?.["pull_request"] !== undefined)
+  assert.ok(ci.on?.["merge_group"] !== undefined)
+  assert.deepEqual(ci.on?.["push"], { branches: ["master"] })
+  assert.match(String(ci.concurrency?.["group"]), /^ci-\$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}$/)
+  assert.match(
+    String(ci.concurrency?.["cancel-in-progress"]),
+    /^\$\{\{ github\.ref != 'refs\/heads\/master' \}\}$/,
+  )
+})
+
+test("release calls the reusable plugin release and grants it contents: write", () => {
+  const release = workflow("release.yml")
+  const job = release.jobs?.["release"]
+  assert.equal(
+    job?.uses,
+    `we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-release.yml@${PIN}`,
+    "release.yml does not call the reviewed reusable plugin release",
+  )
+  assert.equal(job?.with?.["runner"], "boxd-public")
+  assert.equal(job?.permissions?.["contents"], "write")
+})
+
+test("docs calls the reusable Pages publish and grants it the Pages permissions", () => {
+  const docs = workflow("docs.yml")
+  const job = docs.jobs?.["pages"]
+  assert.equal(
+    job?.uses,
+    `we-the-rebel-alliance/.github/.github/workflows/reusable-docs-publish.yml@${PIN}`,
+    "docs.yml does not call the reviewed reusable Pages publish",
+  )
+  assert.equal(job?.with?.["runner"], "boxd-public")
+  assert.equal(job?.permissions?.["pages"], "write")
+  assert.equal(job?.permissions?.["id-token"], "write")
+})
+
+test("no workflow carries the git insteadOf workaround, and every pin is the reviewed commit", () => {
+  const files = readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))
+  assert.notDeepEqual(files, [])
+  for (const file of files) {
+    const text = read(`.github/workflows/${file}`)
+    assert.doesNotMatch(text, /insteadOf|git\+ssh:/, `${file} carries the git insteadOf workaround`)
+    for (const [, pin] of text.matchAll(/we-the-rebel-alliance\/\.github\/\.github\/workflows\/[\w-]+\.yml@([0-9a-f]{40})/g)) {
+      assert.equal(pin, PIN, `${file} pins a different commit of .github`)
+    }
+  }
+})

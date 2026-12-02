@@ -6,7 +6,7 @@ Granola account can sign in to the MCP server.
 ## 1. Install and sign in
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.2
+opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.5
 opencode mcp auth granola
 ```
 

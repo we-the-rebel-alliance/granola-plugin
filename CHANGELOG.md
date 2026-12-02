@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.0.5 (2026-12-02)
+
+- CI calls the organisation's reusable plugin workflow, so the required `ci` check covers lint, typecheck, the committed
+  bundle, the tests, the contract, the generated docs, actionlint and an install in OpenCode 2.4.1. The pack smoke test
+  stays its own `pack` job, and `ci` needs both.
+- The release workflow calls the reusable plugin release: a non-draft Release from the committed `dist/`, with
+  `conformance.json` and bare-filename `SHA256SUMS`, so `sha256sum -c SHA256SUMS` passes in a download folder.
+- The docs workflow calls the reusable Pages publish, and deploys only from a push to `master`.
+- The contract resolves over `git+https://`, so the `insteadOf` workaround is gone from the workflows.
+- The duplicated organisation issue and pull request templates and `SECURITY.md` are gone: they live once in
+  `we-the-rebel-alliance/.github`.
+- A house-style test keeps British English, no contractions, lowercase product names and no em dashes in the README,
+  `AGENTS.md` and the docs.
+- `package.json` is private: the plugin releases on GitHub and publishes nothing to npm.
+
 ## 0.0.2 (2026-12-01)
 
 - The plugin runs on plugin-contract v0.1.1, and `status` records each account's sign-in state change as an event:

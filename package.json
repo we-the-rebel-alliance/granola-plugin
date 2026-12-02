@@ -1,7 +1,8 @@
 {
   "name": "@we-the-rebel-alliance/granola-plugin",
-  "version": "0.0.2",
-  "description": "Granola meeting notes for OpenCode: search, read and export meetings through Granola's official MCP server.",
+  "version": "0.0.5",
+  "private": true,
+  "description": "Granola meeting notes for OpenCode: search, read and export meetings through Granola's official MCP server",
   "license": "MIT",
   "type": "module",
   "repository": {
@@ -352,7 +353,7 @@
     "@opencode/plugin": "2.4.1",
     "@opencode/sdk": "2.4.1",
     "@types/node": "24.19.2",
-    "@we-the-rebel-alliance/plugin-contract": "github:we-the-rebel-alliance/plugin-contract#v0.1.1",
+    "@we-the-rebel-alliance/plugin-contract": "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.1.1",
     "esbuild": "0.28.2",
     "typescript": "5.9.3",
     "yaml": "2.9.1"

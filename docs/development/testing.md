@@ -1,7 +1,9 @@
 # Testing and checks
 
-CI has two jobs on the `boxd-public` runner. `docs` builds this site with `mkdocs build --strict`, and `ci` needs it and
-runs the plugin's checks. The required status check is `ci`.
+CI calls the organisation's reusable plugin workflow. `plugin / check` runs the plugin's checks, `plugin / docs` builds
+this site with `mkdocs build --strict`, `plugin / actionlint` lints the workflows, and `plugin / install` installs the
+pushed commit in OpenCode 2.4.1. The `pack` job runs the pack smoke test, and the top-level `ci` check passes only when
+`plugin` and `pack` passed.
 
 ## Locally
 

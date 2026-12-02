@@ -1,28 +1,27 @@
 # CI
 
-Every job runs on the organisation's `boxd-public` runner, and every action is pinned by commit. There are two
-workflows.
+Every job runs on the organisation's `boxd-public` runner. The workflows call the organisation's reusable workflows,
+pinned to the commit that was reviewed, so every action comes from one reviewed set.
 
 ## `.github/workflows/ci.yml`
 
-- **`docs`** creates a virtual environment, installs `docs/requirements.txt` and runs `mkdocs build --strict`. It runs
-  on every pull request and every push to `master`.
-- **`ci`** needs `docs` and runs the plugin's whole gate: the committed bundle check, lint, the type check, the tests,
-  the pack test, `plugin-kit check` and `plugin-kit docs --check`.
+- **`plugin`** calls `reusable-plugin-ci.yml`. Its `check` job runs lint, the type check, the committed bundle check,
+  the tests, `plugin-kit check` and `plugin-kit docs --check`; its `docs` job runs `mkdocs build --strict`; its
+  `actionlint` job lints the workflows; its `install` job installs the pushed commit in OpenCode 2.4.1.
+- **`pack`** runs `npm run test:pack`, which packs the tarball, installs it and starts it in OpenCode 2.4.1. The
+  reusable `check` does not run it, so it stays a job of its own.
+- **`ci`** needs `plugin` and `pack`. It is the required status check, and it fails unless both passed.
 
-`ci` is the required status check. A docs build that fails stops it, so a broken link or a page missing from `nav`
-fails the pull request.
+A called workflow reports its checks with the caller's name first, so the caller is `plugin` and the required check is
+the top-level `ci`. Naming the caller `ci` would report `ci / ci`, which is not the name the ruleset requires. The workflow runs on a pull request, a push to `master` and a merge queue.
+
+A docs build that fails stops `ci`, so a broken link or a page missing from `nav` fails the pull request.
 
 ## `.github/workflows/docs.yml`
 
-The publish workflow builds the site and deploys it to GitHub Pages. Its deploy job carries:
-
-```yaml
-if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-```
-
-A pull request builds the site in the `docs` job of `ci.yml` and never deploys. A manual run from another branch builds
-the site and stops. Only a push to `master` deploys.
+The `pages` job calls `reusable-docs-publish.yml`, which builds the site and deploys it to GitHub Pages only from a push
+to `master`. A pull request builds the site in the `docs` job of `ci.yml` and never deploys. A manual run from another
+branch builds the site and stops.
 
 ## Locally
 
