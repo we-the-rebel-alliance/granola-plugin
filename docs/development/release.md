@@ -17,8 +17,8 @@ name the same version. Push the tag to let CI publish.
 
 ## What CI publishes
 
-The `release` workflow runs on the tag, checks the version, packs the release files, checks them against `SHA256SUMS`
-and creates the GitHub Release with:
+The `release` workflow calls the organisation's reusable plugin release on the tag. It checks the version, packs the
+release files, checks them against `SHA256SUMS` and creates the GitHub Release with:
 
 - the npm tarball;
 - `conformance.json`, from `npx plugin-kit check --json`;

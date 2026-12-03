@@ -3,9 +3,7 @@
 // against the code, the lockfile and the release workflow, so a contract line cannot drift from what the repository
 // actually does.
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
@@ -16,29 +14,24 @@ const read = (path: string): string => readFileSync(join(root, path), "utf8")
 
 const LABELS = ["For", "Not for", "Publishes", "Consumes", "Run by"] as const
 
+/** The commit of we-the-rebel-alliance/.github that every called workflow pins. */
+const REUSABLE = "494b0603415be54b4028b4c33e4f64b1a3d98266"
+
 interface Workflow {
-  readonly jobs?: Readonly<Record<string, { readonly steps?: ReadonlyArray<{ readonly run?: unknown }> }>>
+  readonly jobs?: Readonly<
+    Record<
+      string,
+      {
+        readonly uses?: unknown
+        readonly permissions?: Readonly<Record<string, unknown>>
+        readonly with?: Readonly<Record<string, unknown>>
+        readonly steps?: ReadonlyArray<{ readonly run?: unknown }>
+      }
+    >
+  >
 }
 
 const parsedWorkflow = (path: string): Workflow => parse(read(path), { logLevel: "error" }) as Workflow
-
-/** The `run` scripts of a workflow's steps, in order across its jobs. */
-function stepScripts(path: string): string[] {
-  return Object.values(parsedWorkflow(path).jobs ?? {}).flatMap((job) =>
-    (job.steps ?? []).map((step) => (typeof step.run === "string" ? step.run : "")),
-  )
-}
-
-/** The first step script and trimmed line that match the pattern, with the script's place in the workflow. */
-function findLine(path: string, pattern: RegExp): { readonly at: number; readonly line: string } | undefined {
-  const scripts = stepScripts(path)
-  for (const [at, script] of scripts.entries()) {
-    for (const line of script.split("\n")) {
-      if (pattern.test(line.trim())) return { at, line: line.trim() }
-    }
-  }
-  return undefined
-}
 
 /** The body of one `##` section, without its heading or the next section's. */
 function section(markdown: string, heading: string): string {
@@ -113,51 +106,39 @@ test("the contract names the pins the lockfile records and the vendor endpoint t
 })
 
 test("the contract publishes what the release workflow creates", () => {
-  const workflow = read(".github/workflows/release.yml")
-  assert.match(workflow, /npm pack/)
-  assert.doesNotMatch(workflow, /npm publish/)
+  const workflow = parsedWorkflow(".github/workflows/release.yml")
+  const release = workflow.jobs?.["release"]
+  assert.equal(
+    release?.uses,
+    `we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-release.yml@${REUSABLE}`,
+    "release.yml does not call the reviewed reusable plugin release",
+  )
+  assert.equal(release?.with?.["runner"], "boxd-public")
+  assert.equal(release?.permissions?.["contents"], "write", "the called release cannot write without contents: write")
+  assert.doesNotMatch(read(".github/workflows/release.yml"), /npm publish/)
+
   for (const source of ["README.md", "docs/reference/contract.md"]) {
     const publishes = source === "README.md" ? contract(read(source)).get("Publishes") ?? "" : section(read(source), "Publishes")
     assert.match(publishes, /tarball/, `${source} names the tarball`)
     for (const artefact of ["conformance.json", "SHA256SUMS"]) {
-      assert.ok(workflow.includes(artefact), `the release workflow creates ${artefact}`)
       assert.ok(publishes.includes(artefact), `${source} names ${artefact}`)
     }
   }
 })
 
-test("the Release's SHA256SUMS names bare files, so sha256sum -c passes on a download", () => {
-  const write = findLine(".github/workflows/release.yml", /sha256sum\b.*> .*SHA256SUMS\)?$/)
-  assert.ok(write !== undefined, "release.yml writes no SHA256SUMS")
+test("the release workflow delegates the bare-filename SHA256SUMS to the reviewed reusable workflow", () => {
+  const workflow = parsedWorkflow(".github/workflows/release.yml")
+  const release = workflow.jobs?.["release"]
   assert.equal(
-    write.line,
-    "(cd release && sha256sum ./*.tgz ./conformance.json > SHA256SUMS)",
-    "release.yml writes SHA256SUMS with a folder in each name",
+    release?.uses,
+    `we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-release.yml@${REUSABLE}`,
+    "release.yml does not pin the reusable plugin release to the reviewed commit",
   )
-  const check = findLine(".github/workflows/release.yml", /sha256sum -c SHA256SUMS\)?$/)
-  assert.ok(check !== undefined, "release.yml does not check SHA256SUMS")
-  assert.equal(check.line, "(cd release && sha256sum -c SHA256SUMS)", "release.yml checks SHA256SUMS somewhere else")
-  assert.ok(check.at > write.at, "release.yml checks SHA256SUMS before it writes them")
-
-  const directory = mkdtempSync(join(tmpdir(), "release-sums-"))
-  const download = mkdtempSync(join(tmpdir(), "release-download-"))
-  try {
-    mkdirSync(join(directory, "release"))
-    writeFileSync(join(directory, "release", "example-0.0.0.tgz"), "the tarball")
-    writeFileSync(join(directory, "release", "conformance.json"), "{}\n")
-    execFileSync("bash", ["-c", `set -euo pipefail\n${write.line}\n${check.line}`], { cwd: directory, stdio: "pipe" })
-    const sums = readFileSync(join(directory, "release", "SHA256SUMS"), "utf8").trim().split("\n")
-    assert.equal(sums.length, 2, "SHA256SUMS does not name both release files")
-    for (const line of sums) {
-      const name = line.split(/\s+/).slice(1).join(" ")
-      assert.match(name, /^\.\/[^/]+$/, `SHA256SUMS names ${name}, not a file beside it`)
-    }
-    for (const file of ["example-0.0.0.tgz", "conformance.json", "SHA256SUMS"]) {
-      copyFileSync(join(directory, "release", file), join(download, file))
-    }
-    execFileSync("sha256sum", ["-c", "SHA256SUMS"], { cwd: download, stdio: "pipe" })
-  } finally {
-    rmSync(directory, { recursive: true, force: true })
-    rmSync(download, { recursive: true, force: true })
-  }
+  // The reusable workflow writes SHA256SUMS with bare names. A step of its own would bring back the `./` prefix and
+  // the download check would fail, so the caller delegates it and holds no release command.
+  assert.deepEqual(
+    Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? []),
+    [],
+    "release.yml runs the release itself",
+  )
 })

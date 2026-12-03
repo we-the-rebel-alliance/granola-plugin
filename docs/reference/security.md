@@ -52,5 +52,4 @@ call it only when the user asks. See [Access](access.md) for the classes.
 ## Reporting
 
 Report a vulnerability through GitHub's private vulnerability reporting on this repository. Do not open a public issue
-with a credential, a token or a person's data in it. See
-[SECURITY.md](https://github.com/we-the-rebel-alliance/granola-plugin/blob/master/SECURITY.md).
+with a credential, a token or a person's data in it.

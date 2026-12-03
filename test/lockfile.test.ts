@@ -9,7 +9,7 @@ import { test } from "node:test"
 const LOCK = new URL("../package-lock.json", import.meta.url)
 
 interface Lock {
-  readonly packages: Readonly<Record<string, { readonly version?: string }>>
+  readonly packages: Readonly<Record<string, { readonly version?: string; readonly resolved?: string }>>
 }
 
 /** A version as its numbers, so `7.1.2` compares as a tuple against the floor. */
@@ -28,6 +28,13 @@ function atLeast(version: string, floor: string): boolean {
   }
   return true
 }
+
+test("the committed lock fetches the contract over HTTPS, not ssh", () => {
+  const lock = JSON.parse(readFileSync(LOCK, "utf8")) as Lock
+  const entry = lock.packages["node_modules/@we-the-rebel-alliance/plugin-contract"]
+  assert.match(entry?.resolved ?? "", /^git\+https:\/\/github\.com\/we-the-rebel-alliance\/plugin-contract\.git#[0-9a-f]{40}$/)
+  assert.doesNotMatch(JSON.stringify(lock), /git\+ssh:/, "the lock still carries an ssh URL")
+})
 
 test("the committed lock resolves cross-spawn 7.1.2 or later", () => {
   const lock = JSON.parse(readFileSync(LOCK, "utf8")) as Lock
