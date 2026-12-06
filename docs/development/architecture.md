@@ -46,9 +46,10 @@ The plugin keeps no content cache and no credential. The consumer owns the curso
 cursor to the plugin, source, account and scope and refuses one another account presents. `status` reads the host and
 the accounts on demand and never calls Granola for content.
 
-`export_markdown` is the plugin's only write. It writes one file under `exportDirectory` with a private staging file
-and an atomic hard link (or rename when overwriting), checks every folder for links, and writes nothing when a
-provider read fails.
+`plan_export_markdown` is the plugin's read-only export preview: it checks the request and the path and answers the
+file the commit will write, without reading a meeting. `export_markdown` is its commit: it reads the meetings from the
+plan's request and time, then writes one file under `exportDirectory` with a private staging file and an atomic hard
+link (or rename when overwriting). It checks every folder for links, and writes nothing when a provider read fails.
 
 ## OpenCode APIs
 

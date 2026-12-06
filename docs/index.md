@@ -20,10 +20,10 @@ server, so two accounts never share an OAuth session, permission rule or cursor.
 
 ## What it declares
 
-The plugin has four methods of its own (`status`, `probe`, `events_list` and `export_markdown`), 20 pass-through
-`mcp:<tool>` rows and two sources, `granola.meetings` and `granola.meetings.list`. It offers no actions and no bus
-event. The complete declaration is in [Capabilities](capabilities.md); the error codes are in
-[Errors](reference/errors.md).
+The plugin has five methods of its own (`status`, `probe`, `events_list`, `plan_export_markdown` and
+`export_markdown`), 20 pass-through `mcp:<tool>` rows, two sources, `granola.meetings` and `granola.meetings.list`,
+and one action, `granola.meetings.export`. It emits no bus event. The complete declaration is in
+[Capabilities](capabilities.md); the error codes are in [Errors](reference/errors.md).
 
 ## How a read works
 

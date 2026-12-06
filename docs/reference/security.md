@@ -7,8 +7,9 @@ OpenCode registered for the alias, with the OAuth session OpenCode holds. What l
 OpenCode makes to `https://mcp.granola.ai/mcp`: the tool name and the arguments the person or agent asked for. The
 plugin writes nothing else and sends nothing to another host.
 
-`export_markdown` writes a local Markdown file under `exportDirectory` (default `~/Granola`). The text never goes back
-through the model: the handler reads the meetings and writes the file itself.
+`plan_export_markdown` reads the meetings and renders the document, and `export_markdown` writes it under
+`exportDirectory` (default `~/Granola`). The text never goes back through the model: the handlers read the meetings
+and the commit writes the file itself.
 
 ## Credentials
 
@@ -37,17 +38,19 @@ query string, a token or a credential.
 
 ## Confirmation
 
-The plugin's only own write is `export_markdown`, class `export`:
+The plugin's only own write is the local export action, `granola.meetings.export`. Its preview,
+`plan_export_markdown`, is a read and writes nothing. Its commit, `export_markdown`, is class `export`:
 
 - under `access: "all"` it runs without an ask, and the tool's description says so;
 - under `ask-changes` it asks first;
 - under `read-only` it is refused.
 
-A local export has no plan and commit pair: `overwrite` defaults to false, the path must stay inside `exportDirectory`,
-and a target that is a link or a folder is refused. The pass-through Granola writes (`update_*`, `remove_*`,
-`give_feedback`) are executed by Granola's MCP server; the plugin declares each one's class, and the access module
-generates its rule. `give_feedback` sends a report to Granola's team, so the namespace line and the skill both say to
-call it only when the user asks. See [Access](access.md) for the classes.
+The commit takes only the `planId` its preview answered, reads the meetings that preview named, and writes the file.
+`overwrite` defaults to false, the path must stay inside `exportDirectory`, and a target that is a link or a folder is
+refused. The pass-through Granola writes (`update_*`,
+`remove_*`, `give_feedback`) are executed by Granola's MCP server; the plugin declares each one's class, and the access
+module generates its rule. `give_feedback` sends a report to Granola's team, so the namespace line and the skill both
+say to call it only when the user asks. See [Access](access.md) for the classes.
 
 ## Reporting
 

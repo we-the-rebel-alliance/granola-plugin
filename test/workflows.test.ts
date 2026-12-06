@@ -17,6 +17,7 @@ const WORKFLOWS = join(root, ".github/workflows")
 
 interface Job {
   readonly name?: unknown
+  readonly "runs-on"?: unknown
   readonly uses?: unknown
   readonly if?: unknown
   readonly needs?: string | readonly string[]
@@ -50,7 +51,7 @@ test("ci calls the reusable plugin CI from a caller named plugin, and the requir
   const aggregate = ci.jobs?.["ci"]
   assert.equal(aggregate?.name, "ci")
   assert.equal(aggregate?.["if"], "always()")
-  assert.deepEqual(needs(aggregate).sort(), ["pack", "plugin"])
+  assert.deepEqual(needs(aggregate).sort(), ["docs", "pack", "plugin"])
   assert.ok(
     aggregate?.steps?.some((step) => typeof step.run === "string" && step.run.includes("plugin")),
     "ci does not compare the plugin job's result",
@@ -67,6 +68,24 @@ test("ci runs on a pull request, a push to master and the merge queue, with the 
     String(ci.concurrency?.["cancel-in-progress"]),
     /^\$\{\{ github\.ref != 'refs\/heads\/master' \}\}$/,
   )
+})
+
+test("the brand guard runs in a job the ci job needs", () => {
+  const ci = workflow("ci.yml")
+  assert.ok(needs(ci.jobs?.["ci"]).includes("pack"))
+  assert.match(JSON.stringify(ci.jobs?.["pack"]?.steps), /brand guard/i)
+})
+
+test("the docs job builds the site and proves it carries its faces and asks no font host", () => {
+  const docs = workflow("ci.yml").jobs?.["docs"]
+  assert.equal(docs?.["runs-on"], "boxd-public")
+  const steps = JSON.stringify(docs?.steps)
+  assert.match(steps, /mkdocs build --strict/)
+  assert.match(steps, /OpenMono-Regular\.woff2/)
+  assert.match(steps, /InterVariable\.woff2/)
+  assert.match(steps, /--md-code-font/)
+  assert.match(steps, /font host/)
+  assert.match(steps, /gstatic/)
 })
 
 test("release calls the reusable plugin release and grants it contents: write", () => {

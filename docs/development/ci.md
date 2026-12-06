@@ -10,7 +10,9 @@ pinned to the commit that was reviewed, so every action comes from one reviewed 
   `actionlint` job lints the workflows; its `install` job installs the pushed commit in OpenCode 2.4.1.
 - **`pack`** runs `npm run test:pack`, which packs the tarball, installs it and starts it in OpenCode 2.4.1. The
   reusable `check` does not run it, so it stays a job of its own.
-- **`ci`** needs `plugin` and `pack`. It is the required status check, and it fails unless both passed.
+- **`docs`** builds the site with the pinned `docs/requirements.txt`, then proves the built site carries the OpenMono
+  and Inter faces and asks no font host. The reusable `docs` job builds the site but does not read the faces.
+- **`ci`** needs `plugin`, `pack` and `docs`. It is the required status check, and it fails unless all three passed.
 
 A called workflow reports its checks with the caller's name first, so the caller is `plugin` and the required check is
 the top-level `ci`. Naming the caller `ci` would report `ci / ci`, which is not the name the ruleset requires. The workflow runs on a pull request, a push to `master` and a merge queue.

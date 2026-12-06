@@ -57,5 +57,6 @@ of inventing background. Never claim you searched every meeting.
 
 ## 5. After the brief
 
-Offer `tools.granola.export_markdown` for the source meetings, and do not call it unless the user says yes. Do not
-change Granola notes or folders unless the user asks.
+Offer `tools.granola.plan_export_markdown` for the source meetings, show the file it would write, and do not commit it
+with `tools.granola.export_markdown` unless the user says yes. Do not change Granola notes or folders unless the user
+asks.

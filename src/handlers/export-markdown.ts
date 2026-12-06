@@ -1,18 +1,21 @@
 /**
- * `export_markdown`: save notes, transcripts or both for 1 to 20 meetings to one Markdown file in the export folder.
+ * `plan_export_markdown` and `export_markdown`: preview and commit one Markdown export of notes, transcripts or both
+ * for 1 to 20 meetings in the export folder.
  *
- * A local file write, class `export`: under `ask-changes` the register asks first, and under `read-only` it is denied.
- * Nothing is created or written before the request and path pass their checks, and a failed provider read writes
- * nothing. There is no plan/commit pair: the output is a local file, and `overwrite: false` plus the access rule are
- * the confirmation.
+ * The preview is a read: it checks the request and the path and answers the file the commit will write, and it reads
+ * no meeting and writes nothing. The commit reads the meetings from the plan's own request and time, then writes the
+ * file. `overwrite` defaults to false, and the access rule is the confirmation for the commit. The local file is the
+ * plugin's only own write.
  */
-import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
+import { createHash } from "node:crypto"
+import { join } from "node:path"
+import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import { connect, NOT_ON_PLAN } from "../provider/transcript.ts"
 import { defaultName, exportPath, errorCode, preflight, prepare } from "../export/paths.ts"
 import { exists, invalidInput, invalidPath, tooLarge, writeFailed } from "../export/errors.ts"
 import { MarkdownExportRefusal, writeMarkdownExport } from "../export/write.ts"
-import { renderDocument, type Content, type Meeting, type Notes, type Transcript } from "../export/render.ts"
+import { oneLine, renderDocument, type Content, type Meeting, type Notes, type Transcript } from "../export/render.ts"
 import type { HandlerRuntime } from "./index.ts"
 
 const CONTENT = ["notes", "transcript", "both"] as const
@@ -28,6 +31,7 @@ const EXPORT_INPUT = {
   required: ["meeting_ids", "content"],
   properties: {
     meeting_ids: {
+      title: "Meeting IDs",
       type: "array",
       minItems: 1,
       maxItems: MAX_MEETINGS,
@@ -35,17 +39,20 @@ const EXPORT_INPUT = {
       description: "Granola meeting IDs or public note IDs, from Granola's meeting tools or note links. The file keeps this order.",
     },
     content: {
+      title: "Content",
       type: "string",
       enum: CONTENT,
       description: "notes: the user's notes, Granola's AI summary and attendees; transcript: the verbatim transcript; both: notes, then transcript.",
     },
     path: {
+      title: "File path",
       type: "string",
       minLength: 1,
       maxLength: 512,
       description: "File path relative to the export folder, such as `meetings/weekly-sync.md`. Missing folders are created and `.md` is added when absent. Default: a new file name with the date and time.",
     },
     overwrite: {
+      title: "Overwrite",
       type: "boolean",
       default: false,
       description: "Replace an existing file at path. Ask the user first.",
@@ -56,12 +63,23 @@ const EXPORT_INPUT = {
 const EXPORT_OUTPUT = {
   type: "object",
   additionalProperties: false,
-  required: ["path", "bytes", "sha256"],
+  required: ["path"],
   properties: {
-    path: { type: "string", description: "Absolute path of the written file." },
-    bytes: { type: "integer", minimum: 0 },
-    sha256: { type: "string", pattern: "^[0-9a-f]{64}$" },
+    path: { title: "File path", type: "string", description: "Absolute path of the file the preview will write, or the written file." },
+    bytes: { title: "Size in bytes", type: "integer", minimum: 0 },
+    sha256: { title: "SHA-256", type: "string", pattern: "^[0-9a-f]{64}$" },
+    meeting_ids: { title: "Meeting IDs", type: "array", items: { type: "string", minLength: 1, maxLength: 200 } },
+    content: { title: "Content", type: "string", enum: CONTENT },
+    overwrite: { title: "Overwrite", type: "boolean" },
   },
+} as const
+
+/** A commit takes only the planId its preview answered; the register checks it. */
+const COMMIT_INPUT = {
+  type: "object",
+  additionalProperties: false,
+  required: ["planId"],
+  properties: { planId: { type: "string", minLength: 1 } },
 } as const
 
 interface ExportRequest {
@@ -69,6 +87,19 @@ interface ExportRequest {
   readonly content: Content
   readonly path?: string
   readonly overwrite: boolean
+}
+
+/** What the preview keeps for its commit: the request and the time its default file name was made from. */
+interface ExportPlan {
+  readonly request: ExportRequest
+  readonly retrievedAt: number
+}
+
+interface RenderedExport {
+  readonly markdown: string
+  readonly content: Content
+  readonly bytes: number
+  readonly sha256: string
 }
 
 /** The handler's own check, for a caller the host's schema validation did not run for. */
@@ -94,6 +125,26 @@ function parseRequest(raw: unknown): ExportRequest {
     content: input["content"] as Content,
     ...(input["path"] !== undefined ? { path: input["path"] as string } : {}),
     overwrite: input["overwrite"] === true,
+  }
+}
+
+/** The plan the register kept for a commit, checked again here so a direct call cannot forge one. */
+function parsePlan(raw: unknown): ExportPlan {
+  const invalid = (what: string): never => {
+    throw new SourceError({
+      code: "PLAN_INVALID",
+      what,
+      next: "Preview the export again with plan_export_markdown, then commit the planId it answers.",
+    })
+  }
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return invalid("the commit carries no export plan")
+  const plan = raw as Record<string, unknown>
+  const retrievedAt = plan["retrievedAt"]
+  if (typeof retrievedAt !== "number" || !Number.isSafeInteger(retrievedAt) || retrievedAt < 0) return invalid("the export plan has no valid preview time")
+  try {
+    return { request: parseRequest(plan["request"]), retrievedAt }
+  } catch {
+    return invalid("the export plan carries no valid request")
   }
 }
 
@@ -133,78 +184,138 @@ function writeProblem(error: unknown, relative: string, maxBytes: number): unkno
   return error
 }
 
-/** `export_markdown`: the handler the register wires as a tool, in Code Mode and over RPC. */
-export function exportMarkdownHandler(runtime: HandlerRuntime): MethodHandler {
+/** Read the meetings and render the document the commit writes. */
+async function renderExport(runtime: HandlerRuntime, request: ExportRequest, now: Date, call: MethodCall): Promise<RenderedExport> {
+  const names = [...(request.content === "transcript" ? [] : ["get_meetings"]), ...(request.content === "notes" ? [] : ["get_meeting_transcript"])]
+  const reader = await connect(
+    runtime.provider.reader(call, call.account),
+    (tool) => runtime.provider.has(call.account, tool),
+    names,
+    call.signal,
+    LIMITS,
+  )
+
+  const notes = new Map<string, Notes>()
+  const readAllNotes = async () => {
+    for (const id of request.meetingIDs) notes.set(id, await reader.notes(id))
+  }
+  if (request.content !== "transcript") await readAllNotes()
+  const transcripts = request.content !== "notes"
+  let content = request.content
+  const document = (meetings: readonly Meeting[]) => renderDocument({ content, retrievedAt: now, meetings, maxBytes: LIMITS.maxBytes })
+  const meeting = (id: string, transcript?: Transcript): Meeting => ({ id, ...(notes.has(id) ? { notes: notes.get(id)! } : {}), ...(transcript ? { transcript } : {}) })
+
+  // Everything but the transcript lines, measured as rendered; the lines then share what is left.
+  const scaffold = Buffer.byteLength(document(request.meetingIDs.map((id) => meeting(id, transcripts ? CUT : undefined))))
+  let remaining = LIMITS.maxBytes - scaffold - (transcripts ? TRANSCRIPT_MARGIN * request.meetingIDs.length : 0)
+  if (remaining < 0) throw tooLarge(LIMITS.maxBytes)
+  const meetings: Meeting[] = []
+  for (const id of request.meetingIDs) {
+    if (!transcripts) {
+      meetings.push(meeting(id))
+      continue
+    }
+    const transcript = remaining > 0 ? await reader.transcript(id, remaining, notes.get(id)?.missing) : { ...CUT, bytes: 0 }
+    // Once the limit cuts a transcript, later ones are left out whole rather than squeezed into what is left.
+    remaining = transcript.end.kind === "size-limit" ? 0 : remaining - transcript.bytes
+    meetings.push(meeting(id, transcript))
+  }
+  if (request.content === "transcript" && reader.transcriptsBlocked()) {
+    // Without transcripts on the user's plan, a transcript export holds the notes, with each meeting saying why.
+    await readAllNotes()
+    content = "both"
+    meetings.splice(0, meetings.length, ...request.meetingIDs.map((id) => meeting(id, { lines: [], end: { kind: "unavailable", reason: NOT_ON_PLAN } })))
+  }
+  const markdown = document(meetings)
+  return {
+    markdown,
+    content,
+    bytes: Buffer.byteLength(markdown),
+    sha256: createHash("sha256").update(markdown).digest("hex"),
+  }
+}
+
+/** The path relative to the export folder, or the refusal the request earns before anything is read. */
+function partsOf(request: ExportRequest, now: Date): string[] {
+  return exportPath(request.path ?? defaultName(request.content, now))
+}
+
+/** The path the preview shows, before the commit creates any missing folder. */
+function previewPath(runtime: HandlerRuntime, parts: readonly string[]): string {
+  return join(runtime.exportDirectory, ...parts)
+}
+
+/** `plan_export_markdown`: check the request and the path and answer the file the commit will write. It writes nothing. */
+export function planExportMarkdownHandler(runtime: HandlerRuntime): MethodHandler {
   return {
     description:
-      "Save Granola meeting notes, transcripts or both, for 1 to 20 meetings, to one Markdown file in the user's export folder. Returns the file's path, size and SHA-256 checksum.",
+      "Preview an export of Granola meeting notes, transcripts or both for 1 to 20 meetings to one Markdown file in the user's export folder. It checks the request and the path, writes nothing, and answers the file's path, meetings and content. Show it to the user, then commit with export_markdown and only the planId.",
     input: EXPORT_INPUT,
     output: EXPORT_OUTPUT,
-    async run(input, call) {
+    async run(input) {
       const now = new Date(runtime.clock())
       const request = parseRequest(input)
-      const parts = exportPath(request.path ?? defaultName(request.content, now))
+      const parts = partsOf(request, now)
       const relative = parts.join("/")
       try {
         await preflight(runtime.exportDirectory, parts, request.overwrite)
       } catch (error) {
         throw writeProblem(error, relative, LIMITS.maxBytes)
       }
-      const names = [...(request.content === "transcript" ? [] : ["get_meetings"]), ...(request.content === "notes" ? [] : ["get_meeting_transcript"])]
-      const reader = await connect(
-        runtime.provider.reader(call, call.account),
-        (tool) => runtime.provider.has(call.account, tool),
-        names,
-        call.signal,
-        LIMITS,
-      )
-
-      const notes = new Map<string, Notes>()
-      const readAllNotes = async () => {
-        for (const id of request.meetingIDs) notes.set(id, await reader.notes(id))
+      const path = previewPath(runtime, parts)
+      return {
+        method: "export_markdown",
+        output: {
+          path,
+          meeting_ids: [...request.meetingIDs],
+          content: request.content,
+          overwrite: request.overwrite,
+        },
+        changes: [oneLine(`Write ${path}${request.overwrite ? ", replacing it if it exists" : ""}`, 500)],
+        trust: "untrusted",
+        request: {
+          meeting_ids: [...request.meetingIDs],
+          content: request.content,
+          ...(request.path === undefined ? {} : { path: request.path }),
+          overwrite: request.overwrite,
+        },
+        retrievedAt: now.getTime(),
       }
-      if (request.content !== "transcript") await readAllNotes()
-      const transcripts = request.content !== "notes"
-      let content = request.content
-      const document = (meetings: readonly Meeting[]) => renderDocument({ content, retrievedAt: now, meetings, maxBytes: LIMITS.maxBytes })
-      const meeting = (id: string, transcript?: Transcript): Meeting => ({ id, ...(notes.has(id) ? { notes: notes.get(id)! } : {}), ...(transcript ? { transcript } : {}) })
+    },
+  }
+}
 
-      // Everything but the transcript lines, measured as rendered; the lines then share what is left.
-      const scaffold = Buffer.byteLength(document(request.meetingIDs.map((id) => meeting(id, transcripts ? CUT : undefined))))
-      let remaining = LIMITS.maxBytes - scaffold - (transcripts ? TRANSCRIPT_MARGIN * request.meetingIDs.length : 0)
-      if (remaining < 0) throw tooLarge(LIMITS.maxBytes)
-      const meetings: Meeting[] = []
-      for (const id of request.meetingIDs) {
-        if (!transcripts) {
-          meetings.push(meeting(id))
-          continue
-        }
-        const transcript = remaining > 0 ? await reader.transcript(id, remaining, notes.get(id)?.missing) : { ...CUT, bytes: 0 }
-        // Once the limit cuts a transcript, later ones are left out whole rather than squeezed into what is left.
-        remaining = transcript.end.kind === "size-limit" ? 0 : remaining - transcript.bytes
-        meetings.push(meeting(id, transcript))
+/** `export_markdown`: commit one export plan, reading the meetings and writing the file its preview named. */
+export function exportMarkdownHandler(runtime: HandlerRuntime): MethodHandler {
+  return {
+    description:
+      "Commit one Markdown export plan from plan_export_markdown, exactly as its preview named. Pass only the planId. It reads the meetings, writes one local file, and answers its path, size and SHA-256 checksum.",
+    input: COMMIT_INPUT,
+    output: EXPORT_OUTPUT,
+    async run(_input, call) {
+      const plan = parsePlan(call.plan)
+      const now = new Date(plan.retrievedAt)
+      const request = plan.request
+      const parts = partsOf(request, now)
+      const relative = parts.join("/")
+      try {
+        await preflight(runtime.exportDirectory, parts, request.overwrite)
+      } catch (error) {
+        throw writeProblem(error, relative, LIMITS.maxBytes)
       }
-      if (request.content === "transcript" && reader.transcriptsBlocked()) {
-        // Without transcripts on the user's plan, a transcript export holds the notes, with each meeting saying why.
-        await readAllNotes()
-        content = "both"
-        meetings.splice(0, meetings.length, ...request.meetingIDs.map((id) => meeting(id, { lines: [], end: { kind: "unavailable", reason: NOT_ON_PLAN } })))
-      }
-      const markdown = document(meetings)
-
+      const rendered = await renderExport(runtime, request, now, call)
       try {
         call.signal.throwIfAborted()
         const target = await prepare(runtime.exportDirectory, parts)
         const written = await writeMarkdownExport({
           destination: target.destination,
-          markdown,
+          markdown: rendered.markdown,
           allowedRoots: [target.root],
           maxBytes: LIMITS.maxBytes,
           overwrite: request.overwrite,
           signal: call.signal,
         })
-        const output = { path: written.path, bytes: written.bytes, sha256: written.sha256 }
-        return output
+        return { path: written.path, bytes: written.bytes, sha256: written.sha256 }
       } catch (error) {
         throw writeProblem(error, relative, LIMITS.maxBytes)
       }
@@ -212,5 +323,5 @@ export function exportMarkdownHandler(runtime: HandlerRuntime): MethodHandler {
   }
 }
 
-export { EXPORT_INPUT, EXPORT_OUTPUT }
-export type { ExportRequest }
+export { COMMIT_INPUT, EXPORT_INPUT, EXPORT_OUTPUT }
+export type { ExportPlan, ExportRequest }
