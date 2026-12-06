@@ -21,9 +21,9 @@ A docs build that fails stops `ci`, so a broken link or a page missing from `nav
 
 ## `.github/workflows/docs.yml`
 
-The `pages` job calls `reusable-docs-publish.yml`, which builds the site and deploys it to GitHub Pages only from a push
-to `master`. A pull request builds the site in the `docs` job of `ci.yml` and never deploys. A manual run from another
-branch builds the site and stops.
+The `build` job builds the site on `boxd-public` and proves it carries its OpenMono and Inter faces. The `deploy` job
+runs only on a push to `master`, through `actions/deploy-pages` pinned by commit. A pull request builds the site in the
+`docs` job of `ci.yml` and never deploys. A manual run from another branch builds the site and stops.
 
 ## Locally
 

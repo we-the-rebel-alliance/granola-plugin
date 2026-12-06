@@ -46,7 +46,7 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      - name: The brand guard
+      - name: The brand-guard check
         run: node --test test/repository-style.test.ts
       - run: npm run test:pack
 

@@ -73,7 +73,7 @@ test("ci runs on a pull request, a push to master and the merge queue, with the 
 test("the brand guard runs in a job the ci job needs", () => {
   const ci = workflow("ci.yml")
   assert.ok(needs(ci.jobs?.["ci"]).includes("pack"))
-  assert.match(JSON.stringify(ci.jobs?.["pack"]?.steps), /brand guard/i)
+  assert.match(JSON.stringify(ci.jobs?.["pack"]?.steps), /brand-guard/i)
 })
 
 test("the docs job builds the site and proves it carries its faces and asks no font host", () => {
@@ -100,17 +100,26 @@ test("release calls the reusable plugin release and grants it contents: write", 
   assert.equal(job?.permissions?.["contents"], "write")
 })
 
-test("docs calls the reusable Pages publish and grants it the Pages permissions", () => {
+test("docs builds the site and publishes it only from a push to master, with every action pinned", () => {
   const docs = workflow("docs.yml")
-  const job = docs.jobs?.["pages"]
-  assert.equal(
-    job?.uses,
-    `we-the-rebel-alliance/.github/.github/workflows/reusable-docs-publish.yml@${PIN}`,
-    "docs.yml does not call the reviewed reusable Pages publish",
-  )
-  assert.equal(job?.with?.["runner"], "boxd-public")
-  assert.equal(job?.permissions?.["pages"], "write")
-  assert.equal(job?.permissions?.["id-token"], "write")
+  const build = docs.jobs?.["build"]
+  const deploy = docs.jobs?.["deploy"]
+  assert.equal(build?.["runs-on"], "boxd-public")
+  assert.equal(deploy?.["runs-on"], "boxd-public")
+  assert.equal(deploy?.["if"], "github.event_name == 'push' && github.ref == 'refs/heads/master'")
+  assert.equal(deploy?.permissions?.["pages"], "write")
+  assert.equal(deploy?.permissions?.["id-token"], "write")
+
+  const buildSteps = JSON.stringify(build?.steps)
+  assert.match(buildSteps, /mkdocs build --strict/)
+  assert.match(buildSteps, /OpenMono-Regular\.woff2/)
+  assert.match(buildSteps, /actions\/configure-pages@[0-9a-f]{40}/)
+  assert.match(buildSteps, /actions\/upload-pages-artifact@[0-9a-f]{40}/)
+  assert.match(JSON.stringify(deploy?.steps), /actions\/deploy-pages@[0-9a-f]{40}/)
+
+  const triggers = docs.on as { push?: { branches?: string[] }; workflow_dispatch?: unknown } | undefined
+  assert.ok(triggers?.push?.branches?.includes("master"))
+  assert.ok(triggers?.workflow_dispatch !== undefined)
 })
 
 test("no workflow carries the git insteadOf workaround, and every pin is the reviewed commit", () => {
