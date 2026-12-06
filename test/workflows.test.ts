@@ -105,10 +105,10 @@ test("docs builds the site and publishes it only from a push to master, with eve
   const build = docs.jobs?.["build"]
   const deploy = docs.jobs?.["deploy"]
   assert.equal(build?.["runs-on"], "boxd-public")
+  assert.deepEqual(build?.permissions, { contents: "read", pages: "write" }, "the build may configure and upload Pages, and it gets no OIDC token")
   assert.equal(deploy?.["runs-on"], "boxd-public")
   assert.equal(deploy?.["if"], "github.event_name == 'push' && github.ref == 'refs/heads/master'")
-  assert.equal(deploy?.permissions?.["pages"], "write")
-  assert.equal(deploy?.permissions?.["id-token"], "write")
+  assert.deepEqual(deploy?.permissions, { pages: "write", "id-token": "write" }, "the deploy may mint an OIDC token, and the build may not")
 
   const buildSteps = JSON.stringify(build?.steps)
   assert.match(buildSteps, /mkdocs build --strict/)

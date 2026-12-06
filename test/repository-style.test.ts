@@ -28,10 +28,10 @@ function filesIn(directory: string): string[] {
     .map((entry) => relative(ROOT, join(entry.parentPath, entry.name)).split(sep).join("/"))
 }
 
-/** Every file the brand rule reads: the pages a person reads, the code, the tests, the scripts and the workflows. */
+/** Every file the brand rule reads: the pages a person reads, the code, the tests, the fixtures, the scripts and the workflows. */
 function scannedFiles(): string[] {
   const root = ["README.md", "AGENTS.md", "CONTRIBUTING.md", "CHANGELOG.md", "package.json", "mkdocs.yml"]
-  const directories = ["docs", "skills", "src", "test", "scripts", ".github"]
+  const directories = ["docs", "skills", "src", "test", "scripts", "fixtures", ".github"]
   return [...root, ...directories.flatMap(filesIn)].filter((path) => TEXT.test(path)).sort()
 }
 
@@ -39,13 +39,31 @@ function sha256(path: string): string {
   return createHash("sha256").update(readFileSync(join(ROOT, path))).digest("hex")
 }
 
-test("no product brand word appears in the repository's own prose, source, tests, scripts or workflows", () => {
-  const pattern = new RegExp(`\\b(?:${BRANDS.join("|")})\\b`, "i")
-  const found = scannedFiles().flatMap((path) => {
-    const match = pattern.exec(read(path))
-    return match === null ? [] : [`${path}: ${match[0]}`]
-  })
+/** A product name as a token or a compound (`name_x`, `nameConfig`), in a file's path or its text. */
+const BRAND = new RegExp(`\\b(?:${BRANDS.join("|")})[-\\w.+]*`, "i")
+
+/** The brand findings in one file, so the guard can prove itself on planted values. */
+function brandHits(path: string, text: string): string[] {
+  const found: string[] = []
+  const named = BRAND.exec(path)
+  if (named !== null) found.push(`${path}: a product name in the path (${named[0]})`)
+  const carried = BRAND.exec(text)
+  if (carried !== null) found.push(`${path}: a product name (${carried[0]})`)
+  return found
+}
+
+test("no product brand word appears in the repository's own prose, source, tests, fixtures, scripts or workflows", () => {
+  assert.ok(scannedFiles().some((path) => path.startsWith("fixtures/")), "the fixtures are scanned")
+  const found = scannedFiles().flatMap((path) => brandHits(path, read(path)))
   assert.deepEqual(found, [])
+})
+
+test("the brand guard catches a planted token and a named path", () => {
+  const token = `${BRANDS[0]}_x`
+  assert.deepEqual(brandHits("src/clean.ts", `const ${token} = 1`), [`src/clean.ts: a product name (${token})`])
+  const path = `src/${BRANDS[1]}Config.ts`
+  assert.deepEqual(brandHits(path, "const value = 1"), [`${path}: a product name in the path (${BRANDS[1]}Config.ts)`])
+  assert.deepEqual(brandHits("src/clean.ts", "const value = 1"), [])
 })
 
 test("the docs site keeps OpenMono and Inter, with a licence and a SHA-256 pin for every face", () => {

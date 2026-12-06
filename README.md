@@ -69,7 +69,7 @@ The declaration below is generated from the manifest.
 | `status` | read | none | — |
 | `probe` | read | optional | `get_account_info` |
 | `events_list` | read | optional | `get_account_info`, `search_meetings`, `get_meetings` |
-| `plan_export_markdown` | read | optional | `get_meetings`, `get_meeting_transcript` |
+| `plan_export_markdown` | read | optional | — |
 | `export_markdown` | export | none | `get_meetings`, `get_meeting_transcript` |
 | `mcp:add_note_to_folder` | share | none | `add_note_to_folder` |
 | `mcp:create_folder` | write | none | `create_folder` |

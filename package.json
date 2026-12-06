@@ -126,11 +126,7 @@
       "plan_export_markdown": {
         "class": "read",
         "plans": true,
-        "accounts": "optional",
-        "operations": [
-          "get_meetings",
-          "get_meeting_transcript"
-        ]
+        "accounts": "optional"
       },
       "export_markdown": {
         "class": "export",

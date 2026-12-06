@@ -71,10 +71,10 @@ and exports are changes.
 
 ## Errors
 
-- `ACCOUNT_REQUIRED` — pass `account` with one of the aliases.
-- `ACCOUNT_UNKNOWN` — use an alias the plugin serves.
-- `NEEDS_SIGN_IN` — sign in to the named MCP server through OpenCode.
-- `CURSOR_INVALID` — read again without the cursor; never reuse another account's cursor.
-- `SOURCE_UNKNOWN` — this plugin has one source, `granola`; omit `source`.
-- `INPUT_INVALID` — the input does not match the method's schema; read the error's next step.
-- `UNAVAILABLE` — Granola did not answer; try again, and check `status` if it keeps failing.
+- `ACCOUNT_REQUIRED`: pass `account` with one of the aliases.
+- `ACCOUNT_UNKNOWN`: use an alias the plugin serves.
+- `NEEDS_SIGN_IN`: sign in to the named MCP server through OpenCode.
+- `CURSOR_INVALID`: read again without the cursor; never reuse another account's cursor.
+- `SOURCE_UNKNOWN`: this plugin has one source, `granola`; omit `source`.
+- `INPUT_INVALID`: the input does not match the method's schema; read the error's next step.
+- `UNAVAILABLE`: Granola did not answer; try again, and check `status` if it keeps failing.

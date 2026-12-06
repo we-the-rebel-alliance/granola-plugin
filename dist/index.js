@@ -21746,6 +21746,25 @@ var COMMIT_INPUT2 = {
   required: ["planId"],
   properties: { planId: { type: "string", minLength: 1 } }
 };
+var PLAN_ANSWER = {
+  type: "object",
+  additionalProperties: false,
+  required: ["method", "output", "changes", "trust", "request", "retrievedAt"],
+  properties: {
+    method: { type: "string", const: "export_markdown" },
+    output: EXPORT_OUTPUT,
+    changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
+    trust: { type: "string", const: "untrusted" },
+    request: EXPORT_INPUT,
+    retrievedAt: { type: "integer", minimum: 0 }
+  }
+};
+var COMMIT_ANSWER = {
+  type: "object",
+  additionalProperties: false,
+  required: ["output", "trust"],
+  properties: { output: EXPORT_OUTPUT, trust: { type: "string", const: "untrusted" } }
+};
 function parseRequest(raw) {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw invalidInput("must be an object", "Pass meeting_ids and content.");
   const input = raw;
@@ -21875,7 +21894,7 @@ function planExportMarkdownHandler(runtime) {
   return {
     description: "Preview an export of Granola meeting notes, transcripts or both for 1 to 20 meetings to one Markdown file in the user's export folder. It checks the request and the path, writes nothing, and answers the file's path, meetings and content. Show it to the user, then commit with export_markdown and only the planId.",
     input: EXPORT_INPUT,
-    output: EXPORT_OUTPUT,
+    output: PLAN_ANSWER,
     async run(input) {
       const now = new Date(runtime.clock());
       const request = parseRequest(input);
@@ -21910,9 +21929,9 @@ function planExportMarkdownHandler(runtime) {
 }
 function exportMarkdownHandler(runtime) {
   return {
-    description: "Commit one Markdown export plan from plan_export_markdown, exactly as its preview named. Pass only the planId. It reads the meetings, writes one local file, and answers its path, size and SHA-256 checksum.",
+    description: "Commit one Markdown export plan from plan_export_markdown, exactly as its preview named. Pass only the planId. It reads the meetings, writes one local file, and answers its output with the path, size and SHA-256 checksum, marked untrusted.",
     input: COMMIT_INPUT2,
-    output: EXPORT_OUTPUT,
+    output: COMMIT_ANSWER,
     async run(_input, call) {
       const plan = parsePlan(call.plan);
       const now = new Date(plan.retrievedAt);
@@ -21936,7 +21955,7 @@ function exportMarkdownHandler(runtime) {
           overwrite: request.overwrite,
           signal: call.signal
         });
-        return { path: written.path, bytes: written.bytes, sha256: written.sha256 };
+        return { output: { path: written.path, bytes: written.bytes, sha256: written.sha256 }, trust: "untrusted" };
       } catch (error2) {
         throw writeProblem(error2, relative, LIMITS.maxBytes);
       }

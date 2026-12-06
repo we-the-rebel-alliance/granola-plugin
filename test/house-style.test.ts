@@ -68,31 +68,34 @@ function violations(text: string): string[] {
     found.push(`contraction: ${match[0]}`)
   }
   for (const match of body.matchAll(/—/g)) found.push(`an em dash: ${match[0]}, use a comma or a new sentence`)
+  for (const match of body.matchAll(/–/g)) found.push(`an en dash: ${match[0]}, use a comma or a new sentence`)
   const capitalised = new RegExp(`\\b(?:${PRODUCT}|${PRODUCT.toUpperCase()})\\b`, "g")
   for (const match of body.matchAll(capitalised)) found.push(`the app name is not lowercase: ${match[0]}`)
   return found
 }
 
-/** Every Markdown page the house style covers: the README, AGENTS.md and the docs site. */
+/** Every Markdown page the house style covers: the README, AGENTS.md, CONTRIBUTING.md, the docs site and the skills. */
 function pages(): string[] {
-  const docs = readdirSync(join(root, "docs"), { recursive: true })
-    .map(String)
-    .filter((path) => path.endsWith(".md"))
-    .map((path) => path.split(sep).join("/"))
-    .map((path) => `docs/${path}`)
-  return ["README.md", "AGENTS.md", ...docs]
+  const markdown = (directory: string): string[] =>
+    readdirSync(join(root, directory), { recursive: true })
+      .map(String)
+      .filter((path) => path.endsWith(".md"))
+      .map((path) => path.split(sep).join("/"))
+      .map((path) => `${directory}/${path}`)
+  return ["README.md", "AGENTS.md", "CONTRIBUTING.md", ...markdown("docs"), ...markdown("skills")]
 }
 
-test("the README, AGENTS.md and docs follow the house style", () => {
+test("the README, AGENTS.md, CONTRIBUTING.md, docs and skills follow the house style", () => {
   const hits = pages().flatMap((path) => violations(prose(read(path))).map((finding) => `${path}: ${finding}`))
   assert.deepEqual(hits, [])
 })
 
 test("the guard recognises each house-style rule", () => {
-  assert.deepEqual(violations(`An organization doesn't use — ${PRODUCT}.`), [
+  assert.deepEqual(violations(`An organization doesn't use — or – ${PRODUCT}.`), [
     "American spelling: organization, use organisation",
     "contraction: doesn't",
     "an em dash: —, use a comma or a new sentence",
+    "an en dash: –, use a comma or a new sentence",
     `the app name is not lowercase: ${PRODUCT}`,
   ])
   assert.deepEqual(violations("The licence, the behaviour and the LICENSE file."), [])

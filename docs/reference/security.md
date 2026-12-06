@@ -7,9 +7,9 @@ OpenCode registered for the alias, with the OAuth session OpenCode holds. What l
 OpenCode makes to `https://mcp.granola.ai/mcp`: the tool name and the arguments the person or agent asked for. The
 plugin writes nothing else and sends nothing to another host.
 
-`plan_export_markdown` reads the meetings and renders the document, and `export_markdown` writes it under
-`exportDirectory` (default `~/Granola`). The text never goes back through the model: the handlers read the meetings
-and the commit writes the file itself.
+`plan_export_markdown` checks the request and the path without reading a meeting, and `export_markdown` reads the
+meetings, renders the document and writes it under `exportDirectory` (default `~/Granola`). The text never goes back
+through the model: the commit reads the meetings and writes the file itself.
 
 ## Credentials
 

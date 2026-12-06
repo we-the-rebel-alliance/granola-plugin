@@ -21,12 +21,12 @@ async function preview(runtime: TestRuntime["runtime"], input: Record<string, un
 }
 
 /** Commit a previewed plan, the way the register hands the plan to the commit handler. */
-async function commit(runtime: TestRuntime["runtime"], planned: Record<string, unknown>, account: string): Promise<unknown> {
-  return runHandler(runtime, "export_markdown", { planId: "plan_test" }, account, { plan: planned })
+async function commit(runtime: TestRuntime["runtime"], planned: Record<string, unknown>, account: string): Promise<{ output: { path: string; bytes: number; sha256: string }; trust: string }> {
+  return (await runHandler(runtime, "export_markdown", { planId: "plan_test" }, account, { plan: planned })) as { output: { path: string; bytes: number; sha256: string }; trust: string }
 }
 
 async function exportViaPlan(runtime: TestRuntime["runtime"], input: Record<string, unknown>, account: string): Promise<{ path: string; bytes: number; sha256: string }> {
-  return (await commit(runtime, await preview(runtime, input, account), account)) as { path: string; bytes: number; sha256: string }
+  return (await commit(runtime, await preview(runtime, input, account), account)).output
 }
 
 test("a preview writes nothing, and its commit writes one Markdown file with notes, transcript and a checksum", async () => {
@@ -43,7 +43,9 @@ test("a preview writes nothing, and its commit writes one Markdown file with not
   assert.deepEqual(planned["changes"], [`Write ${shown.path}`])
   assert.equal(planned["trust"], "untrusted")
 
-  const result = (await commit(runtime, planned, "work")) as { path: string; bytes: number; sha256: string }
+  const answer = await commit(runtime, planned, "work")
+  assert.equal(answer.trust, "untrusted")
+  const result = answer.output
   assert.equal(existsSync(result.path), true)
   assert.equal(result.path, shown.path)
   assert.match(result.sha256, /^[0-9a-f]{64}$/)
