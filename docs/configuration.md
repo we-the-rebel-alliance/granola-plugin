@@ -25,8 +25,8 @@ The options and their defaults, generated from `capabilities.options`.
 - `access` is the ceiling. `all` runs every method, `ask-changes` asks before a non-read and `read-only` refuses one.
 - `accounts` is one profile per alias, in the order status lists them. A profile has no fields: the MCP server holds
   the sign-in.
-- `exportDirectory` is where `export_markdown` writes. It may be absolute or start with `~/`; the default is
-  `~/Granola`.
+- `exportDirectory` is where `export_markdown` writes the file `plan_export_markdown` previewed. It may be absolute or
+  start with `~/`; the default is `~/Granola`.
 - `allowUntestedHost` starts the plugin outside `>=2.4.1 <2.5.0`. Leave it `false`: the plugin refuses an untested
   host with `HOST_UNTESTED` and a next step.
 

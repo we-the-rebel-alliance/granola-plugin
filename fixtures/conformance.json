@@ -352,7 +352,7 @@
     "emitted": [],
     "status": {
       "name": "granola",
-      "version": "0.0.5",
+      "version": "0.0.0",
       "host": {
         "version": "2.4.1",
         "range": ">=2.4.1 <2.5.0",
@@ -385,7 +385,7 @@
   },
   "rpc": {
     "inputs": {
-      "export_markdown": {
+      "plan_export_markdown": {
         "meeting_ids": [
           "m-01"
         ],

@@ -10,7 +10,8 @@ Every method, source, action and bus event the manifest declares.
 | `status` | read | none | — |
 | `probe` | read | optional | `get_account_info` |
 | `events_list` | read | optional | `get_account_info`, `search_meetings`, `get_meetings` |
-| `export_markdown` | export | optional | `get_meetings`, `get_meeting_transcript` |
+| `plan_export_markdown` | read | optional | — |
+| `export_markdown` | export | none | `get_meetings`, `get_meeting_transcript` |
 | `mcp:add_note_to_folder` | share | none | `add_note_to_folder` |
 | `mcp:create_folder` | write | none | `create_folder` |
 | `mcp:create_meeting_note_from_transcript` | write | none | `create_meeting_note_from_transcript` |
@@ -41,7 +42,9 @@ Every method, source, action and bus event the manifest declares.
 
 ### Actions
 
-None.
+| Action | Effect | Preview | Commit |
+|---|---|---|---|
+| `granola.meetings.export` | local | `plan_export_markdown` | `export_markdown` |
 
 ### Bus events
 
@@ -60,9 +63,12 @@ None.
   and scope; another account's cursor is `CURSOR_INVALID`. It carries the last meeting's start and id, so a page
   boundary inside one timestamp neither skips nor repeats an event. With `list: "meetings"` it answers the
   `granola.meetings.list` snapshot instead: up to 50 recent meeting titles, newest first, `editable: false`.
-- **`export_markdown`** writes one local Markdown file for 1 to 20 meetings: notes, transcripts or both. It is class
-  `export`, so it asks under `ask-changes` and is off under `read-only`. There is no plan/commit pair: the output is a
-  local file, `overwrite` defaults to false, and the access rule is the confirmation.
+- **`plan_export_markdown`** previews one local Markdown file for 1 to 20 meetings: notes, transcripts or both. It is
+  a read, it checks the request and the path, it writes nothing, and it answers the file's path, meetings, content and
+  `overwrite`. It is the preview of the action `granola.meetings.export`.
+- **`export_markdown`** commits that preview: it takes only the `planId`, reads the meetings, writes the file the
+  preview named, and answers its path, size and SHA-256 checksum. It is class `export`, so it asks under `ask-changes`
+  and is off under `read-only`. `overwrite` defaults to false, and the access rule is the confirmation.
 - **The MCP tools** are declared individually, not as `mcp:*`, because their classes differ: `add_note_to_folder` shares
   a note with everyone who can see the folder, `remove_note_from_folder` deletes, `give_feedback` sends to Granola's
   team, and the rest read or write. Their account is the server an agent calls (`granola`, `granola-work`), so the
@@ -74,6 +80,8 @@ None.
 - **The sources** are `granola.meetings` (an events feed of `meeting` items, private, free, 64 KB per answer, note URLs
   on `notes.granola.ai`) and `granola.meetings.list` (a `list` snapshot, private, free, 64 KB). They share the service
   `granola.meetings`, so a person turns one service on or off.
-- **No actions and no bus events.** Under standard §4.7 the plugin makes no write a nudge could honestly announce:
-  its own write is `export_markdown`, a local file, and the pass-through writes are executed by Granola's MCP server,
-  not by the plugin. An app reads through `events_list`; it receives no `changed` nudge from this plugin.
+- **One action, no bus events.** The plugin's own write is the local export, declared as `granola.meetings.export`
+  with `plan_export_markdown` as its preview and `export_markdown` as its commit. The pass-through writes are executed
+  by Granola's MCP server, not by the plugin, so they stay methods and never actions. Under standard §4.7 the plugin
+  makes no change to a declared source that a nudge could honestly announce: an app reads through `events_list`, and it
+  receives no `changed` nudge from this plugin.

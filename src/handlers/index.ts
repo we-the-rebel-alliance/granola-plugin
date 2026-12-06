@@ -8,7 +8,7 @@ import { createAccountTelemetry, type AccountProfile } from "@we-the-rebel-allia
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
 import { eventsListHandler } from "./events-list.ts"
-import { exportMarkdownHandler } from "./export-markdown.ts"
+import { exportMarkdownHandler, planExportMarkdownHandler } from "./export-markdown.ts"
 import { probeHandler } from "./probe.ts"
 import { statusHandler } from "./status.ts"
 import type { Provider } from "../provider/client.ts"
@@ -41,6 +41,7 @@ export function handlersFor(runtime: HandlerRuntime): HandlerTable {
     status: statusHandler(runtime, accountEvents),
     probe: probeHandler(runtime),
     events_list: eventsListHandler(runtime),
+    plan_export_markdown: planExportMarkdownHandler(runtime),
     export_markdown: exportMarkdownHandler(runtime),
   }
 }

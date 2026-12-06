@@ -2,8 +2,8 @@
 
 CI calls the organisation's reusable plugin workflow. `plugin / check` runs the plugin's checks, `plugin / docs` builds
 this site with `mkdocs build --strict`, `plugin / actionlint` lints the workflows, and `plugin / install` installs the
-pushed commit in OpenCode 2.4.1. The `pack` job runs the pack smoke test, and the top-level `ci` check passes only when
-`plugin` and `pack` passed.
+pushed commit in OpenCode 2.4.1. The `pack` job runs the pack smoke test, the `docs` job builds the site and proves its
+faces, and the top-level `ci` check passes only when `plugin`, `pack` and `docs` passed.
 
 ## Locally
 

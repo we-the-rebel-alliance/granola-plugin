@@ -59,7 +59,7 @@ export async function buildFixture(): Promise<Record<string, unknown>> {
       },
     },
     events: { emitted: [], status },
-    rpc: { inputs: { export_markdown: { meeting_ids: ["m-01"], content: "notes" } } },
+    rpc: { inputs: { plan_export_markdown: { meeting_ids: ["m-01"], content: "notes" } } },
     namespace: manifest.plugin.summary,
   }
 }

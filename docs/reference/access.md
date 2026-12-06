@@ -30,7 +30,11 @@ Under `ask-changes`, every non-read asks first. Under `read-only`, every non-rea
 A person's own narrower rule still wins.
 
 A pass-through Granola write is executed by Granola's MCP server, not by the plugin. The plugin declares its class, and
-the access module generates the rule. `export_markdown` has no plan and commit pair: `overwrite` defaults to false, the
-path must stay inside the export folder, and the access rule is the confirmation.
+the access module generates the rule.
 
-The plugin declares no actions and no bus events.
+The local export is one declared action, `granola.meetings.export`. `plan_export_markdown` is its read-only preview:
+it checks the request and the path and answers the file it will write, and it reads no meeting and writes nothing.
+`export_markdown` is the commit: it takes only the `planId`, reads the meetings and writes that file. `overwrite`
+defaults to false, the path must stay inside the export folder, and the access rule is the confirmation.
+
+The plugin emits no bus events.

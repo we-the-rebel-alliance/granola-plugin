@@ -87,7 +87,8 @@ test("every bundled skill is registered after the plugin loads in OpenCode 2.4.1
 test("every declared method still reaches every agent's rules", async () => {
   assert.ok(host !== undefined)
   const expected = expectedActions()
-  assert.equal(expected.length, 4 + 20 * SERVERS.length)
+  const own = Object.keys(manifest.methods).filter((method) => !method.startsWith("mcp:")).length
+  assert.equal(expected.length, own + 20 * SERVERS.length)
   const agents = (await host.client.agent.list({ location: host.location })).data
   assert.ok(agents.length > 0)
   for (const agent of agents) {
@@ -126,7 +127,7 @@ test("sign-in and status keep their pre-4b surfaces", async () => {
     unguardedAgents: string[]
   }
   assert.equal(status.name, manifest.plugin.name)
-  assert.equal(status.version, "0.0.5")
+  assert.equal(status.version, "0.0.0")
   assert.equal(status.host.version, "2.4.1")
   assert.deepEqual(
     status.accounts.map((account) => account.alias),

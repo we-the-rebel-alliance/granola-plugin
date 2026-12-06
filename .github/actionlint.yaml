@@ -1,0 +1,7 @@
+# The runner labels the organisation's scale sets carry, so actionlint knows each one a workflow asks for.
+self-hosted-runner:
+  labels:
+    - boxd
+    - boxd-public
+    - boxd-windows
+    - boxd-deploy

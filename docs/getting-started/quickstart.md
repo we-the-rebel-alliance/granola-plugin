@@ -6,7 +6,7 @@ Granola account can sign in to the MCP server.
 ## 1. Install and sign in
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.5
+opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.0
 opencode mcp auth granola
 ```
 
@@ -59,9 +59,11 @@ Ask the agent:
 Export the notes and transcript of the weekly sync as Markdown.
 ```
 
-`export_markdown` writes one file under the export folder, `~/Granola` by default, and answers its absolute path, size
-and SHA-256 checksum. It takes 1 to 20 meeting IDs, `content` as `notes`, `transcript` or `both`, an optional relative
-`path` and `overwrite` (false by default). See [Configuration](../configuration.md) for `exportDirectory`.
+`plan_export_markdown` previews one file under the export folder, `~/Granola` by default, and answers its absolute
+path, meetings, content and `overwrite` without writing anything. It takes 1 to 20 meeting IDs, `content` as `notes`,
+`transcript` or `both`, an optional relative `path` and `overwrite` (false by default). `export_markdown` then commits
+the preview's `planId`, reads the meetings and writes that file, and reports its path, size and SHA-256 checksum. See
+[Configuration](../configuration.md) for `exportDirectory`.
 
 ## 6. Add a second account
 

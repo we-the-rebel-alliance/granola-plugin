@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/granola-plugin 0.0.5. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/granola-plugin 0.0.0. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -7369,7 +7369,7 @@ var require_dist = __commonJS({
 
 // src/index.ts
 import { homedir as homedir2 } from "node:os";
-import { isAbsolute, join as join3, resolve as resolve2 } from "node:path";
+import { isAbsolute, join as join4, resolve as resolve2 } from "node:path";
 import { Plugin } from "@opencode/plugin";
 
 // node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-R7H6FIK6.js
@@ -21125,6 +21125,10 @@ function eventsListHandler(runtime) {
   };
 }
 
+// src/handlers/export-markdown.ts
+import { createHash as createHash7 } from "node:crypto";
+import { join as join2 } from "node:path";
+
 // src/export/errors.ts
 function size(bytes) {
   if (bytes < 1024) return `${bytes} bytes`;
@@ -21695,6 +21699,7 @@ var EXPORT_INPUT = {
   required: ["meeting_ids", "content"],
   properties: {
     meeting_ids: {
+      title: "Meeting IDs",
       type: "array",
       minItems: 1,
       maxItems: MAX_MEETINGS,
@@ -21702,17 +21707,20 @@ var EXPORT_INPUT = {
       description: "Granola meeting IDs or public note IDs, from Granola's meeting tools or note links. The file keeps this order."
     },
     content: {
+      title: "Content",
       type: "string",
       enum: CONTENT,
       description: "notes: the user's notes, Granola's AI summary and attendees; transcript: the verbatim transcript; both: notes, then transcript."
     },
     path: {
+      title: "File path",
       type: "string",
       minLength: 1,
       maxLength: 512,
       description: "File path relative to the export folder, such as `meetings/weekly-sync.md`. Missing folders are created and `.md` is added when absent. Default: a new file name with the date and time."
     },
     overwrite: {
+      title: "Overwrite",
       type: "boolean",
       default: false,
       description: "Replace an existing file at path. Ask the user first."
@@ -21722,12 +21730,40 @@ var EXPORT_INPUT = {
 var EXPORT_OUTPUT = {
   type: "object",
   additionalProperties: false,
-  required: ["path", "bytes", "sha256"],
+  required: ["path"],
   properties: {
-    path: { type: "string", description: "Absolute path of the written file." },
-    bytes: { type: "integer", minimum: 0 },
-    sha256: { type: "string", pattern: "^[0-9a-f]{64}$" }
+    path: { title: "File path", type: "string", description: "Absolute path of the file the preview will write, or the written file." },
+    bytes: { title: "Size in bytes", type: "integer", minimum: 0 },
+    sha256: { title: "SHA-256", type: "string", pattern: "^[0-9a-f]{64}$" },
+    meeting_ids: { title: "Meeting IDs", type: "array", items: { type: "string", minLength: 1, maxLength: 200 } },
+    content: { title: "Content", type: "string", enum: CONTENT },
+    overwrite: { title: "Overwrite", type: "boolean" }
   }
+};
+var COMMIT_INPUT2 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["planId"],
+  properties: { planId: { type: "string", minLength: 1 } }
+};
+var PLAN_ANSWER = {
+  type: "object",
+  additionalProperties: false,
+  required: ["method", "output", "changes", "trust", "request", "retrievedAt"],
+  properties: {
+    method: { type: "string", const: "export_markdown" },
+    output: EXPORT_OUTPUT,
+    changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
+    trust: { type: "string", const: "untrusted" },
+    request: EXPORT_INPUT,
+    retrievedAt: { type: "integer", minimum: 0 }
+  }
+};
+var COMMIT_ANSWER = {
+  type: "object",
+  additionalProperties: false,
+  required: ["output", "trust"],
+  properties: { output: EXPORT_OUTPUT, trust: { type: "string", const: "untrusted" } }
 };
 function parseRequest(raw) {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw invalidInput("must be an object", "Pass meeting_ids and content.");
@@ -21752,6 +21788,24 @@ function parseRequest(raw) {
     ...input["path"] !== void 0 ? { path: input["path"] } : {},
     overwrite: input["overwrite"] === true
   };
+}
+function parsePlan(raw) {
+  const invalid2 = (what) => {
+    throw new SourceError({
+      code: "PLAN_INVALID",
+      what,
+      next: "Preview the export again with plan_export_markdown, then commit the planId it answers."
+    });
+  };
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return invalid2("the commit carries no export plan");
+  const plan = raw;
+  const retrievedAt = plan["retrievedAt"];
+  if (typeof retrievedAt !== "number" || !Number.isSafeInteger(retrievedAt) || retrievedAt < 0) return invalid2("the export plan has no valid preview time");
+  try {
+    return { request: parseRequest(plan["request"]), retrievedAt };
+  } catch {
+    return invalid2("the export plan carries no valid request");
+  }
 }
 var FILESYSTEM = {
   EACCES: "permission denied",
@@ -21786,70 +21840,122 @@ function writeProblem(error2, relative, maxBytes) {
   if (code2 && code2 !== "ABORT_ERR") return writeFailed(relative, FILESYSTEM[code2] ?? `the system reported ${code2}`);
   return error2;
 }
-function exportMarkdownHandler(runtime) {
+async function renderExport(runtime, request, now, call) {
+  const names = [...request.content === "transcript" ? [] : ["get_meetings"], ...request.content === "notes" ? [] : ["get_meeting_transcript"]];
+  const reader = await connect(
+    runtime.provider.reader(call, call.account),
+    (tool) => runtime.provider.has(call.account, tool),
+    names,
+    call.signal,
+    LIMITS
+  );
+  const notes = /* @__PURE__ */ new Map();
+  const readAllNotes = async () => {
+    for (const id of request.meetingIDs) notes.set(id, await reader.notes(id));
+  };
+  if (request.content !== "transcript") await readAllNotes();
+  const transcripts = request.content !== "notes";
+  let content = request.content;
+  const document = (meetings2) => renderDocument({ content, retrievedAt: now, meetings: meetings2, maxBytes: LIMITS.maxBytes });
+  const meeting = (id, transcript) => ({ id, ...notes.has(id) ? { notes: notes.get(id) } : {}, ...transcript ? { transcript } : {} });
+  const scaffold = Buffer.byteLength(document(request.meetingIDs.map((id) => meeting(id, transcripts ? CUT : void 0))));
+  let remaining = LIMITS.maxBytes - scaffold - (transcripts ? TRANSCRIPT_MARGIN * request.meetingIDs.length : 0);
+  if (remaining < 0) throw tooLarge(LIMITS.maxBytes);
+  const meetings = [];
+  for (const id of request.meetingIDs) {
+    if (!transcripts) {
+      meetings.push(meeting(id));
+      continue;
+    }
+    const transcript = remaining > 0 ? await reader.transcript(id, remaining, notes.get(id)?.missing) : { ...CUT, bytes: 0 };
+    remaining = transcript.end.kind === "size-limit" ? 0 : remaining - transcript.bytes;
+    meetings.push(meeting(id, transcript));
+  }
+  if (request.content === "transcript" && reader.transcriptsBlocked()) {
+    await readAllNotes();
+    content = "both";
+    meetings.splice(0, meetings.length, ...request.meetingIDs.map((id) => meeting(id, { lines: [], end: { kind: "unavailable", reason: NOT_ON_PLAN } })));
+  }
+  const markdown = document(meetings);
   return {
-    description: "Save Granola meeting notes, transcripts or both, for 1 to 20 meetings, to one Markdown file in the user's export folder. Returns the file's path, size and SHA-256 checksum.",
+    markdown,
+    content,
+    bytes: Buffer.byteLength(markdown),
+    sha256: createHash7("sha256").update(markdown).digest("hex")
+  };
+}
+function partsOf(request, now) {
+  return exportPath(request.path ?? defaultName(request.content, now));
+}
+function previewPath(runtime, parts) {
+  return join2(runtime.exportDirectory, ...parts);
+}
+function planExportMarkdownHandler(runtime) {
+  return {
+    description: "Preview an export of Granola meeting notes, transcripts or both for 1 to 20 meetings to one Markdown file in the user's export folder. It checks the request and the path, writes nothing, and answers the file's path, meetings and content. Show it to the user, then commit with export_markdown and only the planId.",
     input: EXPORT_INPUT,
-    output: EXPORT_OUTPUT,
-    async run(input, call) {
+    output: PLAN_ANSWER,
+    async run(input) {
       const now = new Date(runtime.clock());
       const request = parseRequest(input);
-      const parts = exportPath(request.path ?? defaultName(request.content, now));
+      const parts = partsOf(request, now);
       const relative = parts.join("/");
       try {
         await preflight(runtime.exportDirectory, parts, request.overwrite);
       } catch (error2) {
         throw writeProblem(error2, relative, LIMITS.maxBytes);
       }
-      const names = [...request.content === "transcript" ? [] : ["get_meetings"], ...request.content === "notes" ? [] : ["get_meeting_transcript"]];
-      const reader = await connect(
-        runtime.provider.reader(call, call.account),
-        (tool) => runtime.provider.has(call.account, tool),
-        names,
-        call.signal,
-        LIMITS
-      );
-      const notes = /* @__PURE__ */ new Map();
-      const readAllNotes = async () => {
-        for (const id of request.meetingIDs) notes.set(id, await reader.notes(id));
+      const path3 = previewPath(runtime, parts);
+      return {
+        method: "export_markdown",
+        output: {
+          path: path3,
+          meeting_ids: [...request.meetingIDs],
+          content: request.content,
+          overwrite: request.overwrite
+        },
+        changes: [oneLine2(`Write ${path3}${request.overwrite ? ", replacing it if it exists" : ""}`, 500)],
+        trust: "untrusted",
+        request: {
+          meeting_ids: [...request.meetingIDs],
+          content: request.content,
+          ...request.path === void 0 ? {} : { path: request.path },
+          overwrite: request.overwrite
+        },
+        retrievedAt: now.getTime()
       };
-      if (request.content !== "transcript") await readAllNotes();
-      const transcripts = request.content !== "notes";
-      let content = request.content;
-      const document = (meetings2) => renderDocument({ content, retrievedAt: now, meetings: meetings2, maxBytes: LIMITS.maxBytes });
-      const meeting = (id, transcript) => ({ id, ...notes.has(id) ? { notes: notes.get(id) } : {}, ...transcript ? { transcript } : {} });
-      const scaffold = Buffer.byteLength(document(request.meetingIDs.map((id) => meeting(id, transcripts ? CUT : void 0))));
-      let remaining = LIMITS.maxBytes - scaffold - (transcripts ? TRANSCRIPT_MARGIN * request.meetingIDs.length : 0);
-      if (remaining < 0) throw tooLarge(LIMITS.maxBytes);
-      const meetings = [];
-      for (const id of request.meetingIDs) {
-        if (!transcripts) {
-          meetings.push(meeting(id));
-          continue;
-        }
-        const transcript = remaining > 0 ? await reader.transcript(id, remaining, notes.get(id)?.missing) : { ...CUT, bytes: 0 };
-        remaining = transcript.end.kind === "size-limit" ? 0 : remaining - transcript.bytes;
-        meetings.push(meeting(id, transcript));
+    }
+  };
+}
+function exportMarkdownHandler(runtime) {
+  return {
+    description: "Commit one Markdown export plan from plan_export_markdown, exactly as its preview named. Pass only the planId. It reads the meetings, writes one local file, and answers its output with the path, size and SHA-256 checksum, marked untrusted.",
+    input: COMMIT_INPUT2,
+    output: COMMIT_ANSWER,
+    async run(_input, call) {
+      const plan = parsePlan(call.plan);
+      const now = new Date(plan.retrievedAt);
+      const request = plan.request;
+      const parts = partsOf(request, now);
+      const relative = parts.join("/");
+      try {
+        await preflight(runtime.exportDirectory, parts, request.overwrite);
+      } catch (error2) {
+        throw writeProblem(error2, relative, LIMITS.maxBytes);
       }
-      if (request.content === "transcript" && reader.transcriptsBlocked()) {
-        await readAllNotes();
-        content = "both";
-        meetings.splice(0, meetings.length, ...request.meetingIDs.map((id) => meeting(id, { lines: [], end: { kind: "unavailable", reason: NOT_ON_PLAN } })));
-      }
-      const markdown = document(meetings);
+      const rendered = await renderExport(runtime, request, now, call);
       try {
         call.signal.throwIfAborted();
         const target = await prepare2(runtime.exportDirectory, parts);
         const written = await writeMarkdownExport({
           destination: target.destination,
-          markdown,
+          markdown: rendered.markdown,
           allowedRoots: [target.root],
           maxBytes: LIMITS.maxBytes,
           overwrite: request.overwrite,
           signal: call.signal
         });
-        const output = { path: written.path, bytes: written.bytes, sha256: written.sha256 };
-        return output;
+        return { output: { path: written.path, bytes: written.bytes, sha256: written.sha256 }, trust: "untrusted" };
       } catch (error2) {
         throw writeProblem(error2, relative, LIMITS.maxBytes);
       }
@@ -21920,6 +22026,7 @@ function handlersFor(runtime) {
     status: statusHandler(runtime, accountEvents),
     probe: probeHandler(runtime),
     events_list: eventsListHandler(runtime),
+    plan_export_markdown: planExportMarkdownHandler(runtime),
     export_markdown: exportMarkdownHandler(runtime)
   };
 }
@@ -21941,7 +22048,7 @@ var manifest = checked.value;
 // src/skills.ts
 var import_yaml = __toESM(require_dist(), 1);
 import { readdirSync, readFileSync as readFileSync3 } from "node:fs";
-import { join as join2 } from "node:path";
+import { join as join3 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Skill } from "@opencode/plugin";
 var SKILLS = fileURLToPath(new URL("../skills/", import.meta.url));
@@ -21981,7 +22088,7 @@ function readSkills(directory = SKILLS) {
     const file3 = `skills/${name}/SKILL.md`;
     let text5;
     try {
-      text5 = readFileSync3(join2(directory, name, "SKILL.md"), "utf8");
+      text5 = readFileSync3(join3(directory, name, "SKILL.md"), "utf8");
     } catch {
       throw invalid(file3, "is missing");
     }
@@ -21993,7 +22100,7 @@ function readSkills(directory = SKILLS) {
       throw invalid(file3, `has the frontmatter description "${parsed.description.trim()}", which is only a block marker; indent the text below it`);
     }
     if (parsed.content === "") throw invalid(file3, "has no content below its frontmatter");
-    return { id: name, name: parsed.name, description: parsed.description, path: join2(directory, name, "SKILL.md"), content: parsed.content };
+    return { id: name, name: parsed.name, description: parsed.description, path: join3(directory, name, "SKILL.md"), content: parsed.content };
   });
 }
 async function registerSkills(context, skills = readSkills()) {
@@ -22013,11 +22120,11 @@ async function registerSkills(context, skills = readSkills()) {
 // src/index.ts
 function exportDirectoryOf(options) {
   const raw = options["exportDirectory"];
-  if (raw === void 0) return join3(homedir2(), "Granola");
+  if (raw === void 0) return join4(homedir2(), "Granola");
   if (typeof raw !== "string" || raw.includes("\0")) {
     throw new Error("OPTIONS_INVALID: exportDirectory must be an absolute path or start with ~/. Next step: set an absolute folder, or ~/Granola.");
   }
-  const expanded = raw === "~" ? homedir2() : raw.startsWith("~/") ? join3(homedir2(), raw.slice(2)) : raw;
+  const expanded = raw === "~" ? homedir2() : raw.startsWith("~/") ? join4(homedir2(), raw.slice(2)) : raw;
   if (!isAbsolute(expanded)) {
     throw new Error("OPTIONS_INVALID: exportDirectory must be an absolute path or start with ~/. Next step: set an absolute folder, or ~/Granola.");
   }

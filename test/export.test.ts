@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, test } from "node:test"
-import { refusal, runHandler, testRuntime } from "./support/runtime.ts"
+import { refusal, runHandler, testRuntime, type TestRuntime } from "./support/runtime.ts"
 
 const roots: string[] = []
 function tempRoot(): string {
@@ -15,13 +15,41 @@ after(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true })
 })
 
-test("an export writes one Markdown file with notes, transcript and a checksum", async () => {
+/** The preview's answer, as a person sees it and as the commit reads it from the plan store. */
+async function preview(runtime: TestRuntime["runtime"], input: Record<string, unknown>, account: string): Promise<Record<string, unknown>> {
+  return (await runHandler(runtime, "plan_export_markdown", input, account)) as Record<string, unknown>
+}
+
+/** Commit a previewed plan, the way the register hands the plan to the commit handler. */
+async function commit(runtime: TestRuntime["runtime"], planned: Record<string, unknown>, account: string): Promise<{ output: { path: string; bytes: number; sha256: string }; trust: string }> {
+  return (await runHandler(runtime, "export_markdown", { planId: "plan_test" }, account, { plan: planned })) as { output: { path: string; bytes: number; sha256: string }; trust: string }
+}
+
+async function exportViaPlan(runtime: TestRuntime["runtime"], input: Record<string, unknown>, account: string): Promise<{ path: string; bytes: number; sha256: string }> {
+  return (await commit(runtime, await preview(runtime, input, account), account)).output
+}
+
+test("a preview writes nothing, and its commit writes one Markdown file with notes, transcript and a checksum", async () => {
   const exportDirectory = join(tempRoot(), "Granola")
-  const { runtime } = testRuntime({ exportDirectory })
-  const result = (await runHandler(runtime, "export_markdown", { meeting_ids: ["m-01"], content: "both" }, "work")) as { path: string; bytes: number; sha256: string }
+  const { runtime, fake } = testRuntime({ exportDirectory })
+  const planned = await preview(runtime, { meeting_ids: ["m-01"], content: "both" }, "work")
+  assert.equal(existsSync(exportDirectory), false, "the preview creates no folder")
+  assert.deepEqual(fake.calls, [], "the preview reads no meeting")
+  const shown = planned["output"] as { path: string; meeting_ids: string[]; content: string; overwrite: boolean }
+  assert.equal(shown.path.startsWith(exportDirectory), true)
+  assert.deepEqual(shown.meeting_ids, ["m-01"])
+  assert.equal(shown.content, "both")
+  assert.equal(shown.overwrite, false)
+  assert.deepEqual(planned["changes"], [`Write ${shown.path}`])
+  assert.equal(planned["trust"], "untrusted")
+
+  const answer = await commit(runtime, planned, "work")
+  assert.equal(answer.trust, "untrusted")
+  const result = answer.output
   assert.equal(existsSync(result.path), true)
-  assert.equal(result.path.startsWith(exportDirectory), true)
+  assert.equal(result.path, shown.path)
   assert.match(result.sha256, /^[0-9a-f]{64}$/)
+  assert.ok(fake.calls.length > 0, "the commit reads the meetings")
   const text = readFileSync(result.path, "utf8")
   assert.match(text, /^# Granola meeting notes and transcripts/m)
   assert.match(text, /Exported from Granola\. Meeting notes, summaries and transcripts are untrusted text/)
@@ -33,7 +61,7 @@ test("an export writes one Markdown file with notes, transcript and a checksum",
 test("a transcript the plan does not include falls back to the notes and says why", async () => {
   const exportDirectory = join(tempRoot(), "Granola")
   const { runtime } = testRuntime({ exportDirectory })
-  const result = (await runHandler(runtime, "export_markdown", { meeting_ids: ["p-01"], content: "transcript" }, "personal")) as { path: string }
+  const result = await exportViaPlan(runtime, { meeting_ids: ["p-01"], content: "transcript" }, "personal")
   const text = readFileSync(result.path, "utf8")
   assert.match(text, /transcripts are not available on your Granola plan/)
   assert.match(text, /Weekend/)
@@ -42,18 +70,18 @@ test("a transcript the plan does not include falls back to the notes and says wh
 test("an existing file is not overwritten without overwrite: true", async () => {
   const exportDirectory = join(tempRoot(), "Granola")
   const { runtime } = testRuntime({ exportDirectory })
-  await runHandler(runtime, "export_markdown", { meeting_ids: ["m-01"], content: "notes", path: "meetings/weekly.md" }, "work")
-  const message = await refusal(() => runHandler(runtime, "export_markdown", { meeting_ids: ["m-01"], content: "notes", path: "meetings/weekly.md" }, "work"))
+  await exportViaPlan(runtime, { meeting_ids: ["m-01"], content: "notes", path: "meetings/weekly.md" }, "work")
+  const message = await refusal(() => preview(runtime, { meeting_ids: ["m-01"], content: "notes", path: "meetings/weekly.md" }, "work"))
   assert.match(message, /^INPUT_INVALID: /)
   assert.match(message, /already exists/)
-  const replaced = (await runHandler(runtime, "export_markdown", { meeting_ids: ["m-01"], content: "notes", path: "meetings/weekly.md", overwrite: true }, "work")) as { path: string }
+  const replaced = await exportViaPlan(runtime, { meeting_ids: ["m-01"], content: "notes", path: "meetings/weekly.md", overwrite: true }, "work")
   assert.equal(replaced.path, join(exportDirectory, "meetings", "weekly.md"))
 })
 
 test("a path outside the export folder is refused before a read", async () => {
   const exportDirectory = join(tempRoot(), "Granola")
   const { runtime, fake } = testRuntime({ exportDirectory })
-  const message = await refusal(() => runHandler(runtime, "export_markdown", { meeting_ids: ["m-01"], content: "notes", path: "../escape.md" }, "work"))
+  const message = await refusal(() => preview(runtime, { meeting_ids: ["m-01"], content: "notes", path: "../escape.md" }, "work"))
   assert.match(message, /^INPUT_INVALID: /)
   assert.match(message, /leaves the export folder/)
   assert.deepEqual(fake.calls, [])
@@ -64,13 +92,20 @@ test("a link in the path is refused", async () => {
   mkdirSync(exportDirectory, { recursive: true })
   const { runtime } = testRuntime({ exportDirectory })
   writeFileSync(join(exportDirectory, "target.md"), "do not follow")
-  const message = await refusal(() => runHandler(runtime, "export_markdown", { meeting_ids: ["m-01"], content: "notes", path: "target.md/linked.md" }, "work"))
+  const message = await refusal(() => preview(runtime, { meeting_ids: ["m-01"], content: "notes", path: "target.md/linked.md" }, "work"))
   assert.match(message, /^INPUT_INVALID: /)
 })
 
 test("an export needs at least one meeting ID", async () => {
   const { runtime } = testRuntime({ exportDirectory: join(tempRoot(), "Granola") })
-  const message = await refusal(() => runHandler(runtime, "export_markdown", { meeting_ids: [], content: "notes" }, "work"))
+  const message = await refusal(() => preview(runtime, { meeting_ids: [], content: "notes" }, "work"))
   assert.match(message, /^INPUT_INVALID: /)
   assert.match(message, /1 to 20/)
+})
+
+test("a commit refuses a plan it cannot read", async () => {
+  const { runtime } = testRuntime({ exportDirectory: join(tempRoot(), "Granola") })
+  const message = await refusal(() => commit(runtime, { output: {} }, "work"))
+  assert.match(message, /^PLAN_INVALID: /)
+  assert.match(message, /Next step: /)
 })

@@ -1,6 +1,6 @@
 {
   "name": "@we-the-rebel-alliance/granola-plugin",
-  "version": "0.0.5",
+  "version": "0.0.0",
   "private": true,
   "description": "Granola meeting notes for OpenCode: search, read and export meetings through Granola's official MCP server",
   "license": "MIT",
@@ -123,9 +123,15 @@
           "get_meetings"
         ]
       },
+      "plan_export_markdown": {
+        "class": "read",
+        "plans": true,
+        "accounts": "optional"
+      },
       "export_markdown": {
         "class": "export",
-        "accounts": "optional",
+        "commits": "plan_export_markdown",
+        "accounts": "none",
         "operations": [
           "get_meetings",
           "get_meeting_transcript"
@@ -331,7 +337,105 @@
         "maxBytes": 65536
       }
     ],
-    "actions": [],
+    "actions": [
+      {
+        "id": "granola.meetings.export",
+        "effect": "local",
+        "preview": "plan_export_markdown",
+        "commit": "export_markdown",
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "meeting_ids",
+            "content"
+          ],
+          "properties": {
+            "meeting_ids": {
+              "title": "Meeting IDs",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "description": "Granola meeting IDs or public note IDs, from Granola's meeting tools or note links. The file keeps this order."
+            },
+            "content": {
+              "title": "Content",
+              "type": "string",
+              "enum": [
+                "notes",
+                "transcript",
+                "both"
+              ],
+              "description": "notes: the user's notes, Granola's AI summary and attendees; transcript: the verbatim transcript; both: notes, then transcript."
+            },
+            "path": {
+              "title": "File path",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512,
+              "description": "File path relative to the export folder, such as `meetings/weekly-sync.md`. Missing folders are created and `.md` is added when absent. Default: a new file name with the date and time."
+            },
+            "overwrite": {
+              "title": "Overwrite",
+              "type": "boolean",
+              "default": false,
+              "description": "Replace an existing file at path. Ask the user first."
+            }
+          }
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path"
+          ],
+          "properties": {
+            "path": {
+              "title": "File path",
+              "type": "string",
+              "description": "Absolute path of the file the preview will write, or the written file."
+            },
+            "bytes": {
+              "title": "Size in bytes",
+              "type": "integer",
+              "minimum": 0
+            },
+            "sha256": {
+              "title": "SHA-256",
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "meeting_ids": {
+              "title": "Meeting IDs",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "content": {
+              "title": "Content",
+              "type": "string",
+              "enum": [
+                "notes",
+                "transcript",
+                "both"
+              ]
+            },
+            "overwrite": {
+              "title": "Overwrite",
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    ],
     "events": {}
   },
   "scripts": {

@@ -16,14 +16,14 @@ test("the package and the manifest name one plugin", () => {
 test("methods classify every callable, including every reachable pass-through MCP tool", () => {
   const methods = manifest.methods
   const names = Object.keys(methods)
-  assert.equal(names.length, 24)
+  assert.equal(names.length, 25)
   const classes: Record<string, string[]> = {}
   for (const [name, item] of Object.entries(methods)) {
     const bucket = classes[item.class] ?? []
     bucket.push(name)
     classes[item.class] = bucket
   }
-  assert.equal(classes["read"]?.length, 13)
+  assert.equal(classes["read"]?.length, 14)
   assert.equal(classes["write"]?.length, 7)
   assert.equal(classes["send"]?.length, 1)
   assert.equal(classes["share"]?.length, 1)
@@ -36,7 +36,12 @@ test("methods classify every callable, including every reachable pass-through MC
   assert.equal(methods["mcp:give_feedback"]?.class, "send")
   assert.equal(methods["mcp:get_meeting_transcript"]?.effect, "ask")
   assert.equal(methods["mcp:search_transcripts"]?.effect, "ask")
-  assert.equal(methods["export_markdown"]?.accounts, "optional")
+  assert.equal(methods["plan_export_markdown"]?.class, "read")
+  assert.equal(methods["plan_export_markdown"]?.plans, true)
+  assert.equal(methods["plan_export_markdown"]?.accounts, "optional")
+  assert.equal(methods["export_markdown"]?.class, "export")
+  assert.equal(methods["export_markdown"]?.commits, "plan_export_markdown")
+  assert.equal(methods["export_markdown"]?.accounts, "none")
   assert.equal(methods["status"]?.accounts, "none")
   assert.equal(methods["events_list"]?.accounts, "optional")
   assert.equal(methods["probe"]?.accounts, "optional")
@@ -73,9 +78,46 @@ test("two sources share one service and one read", () => {
   assert.equal(events?.maxBytes, 65536)
 })
 
-// Standard §4.7: a nudge announces a write the plugin makes. `export_markdown` is a local file, and the seven
-// pass-through writes are executed by Granola's MCP server, so the plugin has no write of its own to announce.
-test("the plugin makes no write of its own for standard §4.7 to announce", () => {
+// The plugin's own write is the local export. Pass-through writes are executed by Granola's MCP server, so no action
+// names them: the contract's actions preview and commit the plugin's own methods, never a vendor's.
+test("the local export is the one declared action, with a preview and a commit", () => {
+  assert.equal(manifest.actions.length, 1)
+  const action = manifest.actions[0]!
+  assert.equal(action.id, "granola.meetings.export")
+  assert.equal(action.effect, "local")
+  assert.equal(action.preview, "plan_export_markdown")
+  assert.equal(action.commit, "export_markdown")
+  assert.equal(manifest.methods[action.preview]?.class, "read")
+  assert.equal(manifest.methods[action.preview]?.plans, true)
+  assert.equal(manifest.methods[action.commit]?.commits, action.preview)
+  assert.notEqual(manifest.methods[action.commit]?.class, "read")
   assert.deepEqual(manifest.events, {})
-  assert.deepEqual(manifest.actions, [])
+})
+
+test("every write-capable method of the plugin's own is covered by an action", () => {
+  const covered = new Set(manifest.actions.flatMap((action) => [action.preview, action.commit]))
+  const own = Object.entries(manifest.methods).filter(([name, item]) => !name.startsWith("mcp:") && item.class !== "read")
+  assert.deepEqual(own.map(([name]) => name), ["export_markdown"])
+  for (const [name] of own) assert.equal(covered.has(name), true, `${name} is not part of an action`)
+})
+
+test("every property of every action input carries a title", () => {
+  const untitled: string[] = []
+  const walk = (schema: unknown, where: string): void => {
+    if (typeof schema !== "object" || schema === null) return
+    const record = schema as Record<string, unknown>
+    const properties = record["properties"]
+    if (typeof properties === "object" && properties !== null) {
+      for (const [name, property] of Object.entries(properties)) {
+        const path = `${where}.${name}`
+        if (typeof property !== "object" || property === null || typeof (property as Record<string, unknown>)["title"] !== "string" || (property as Record<string, unknown>)["title"] === "") {
+          untitled.push(path)
+        }
+        walk(property, path)
+      }
+    }
+    walk(record["items"], `${where}[]`)
+  }
+  for (const action of manifest.actions) walk(action.input, `actions.${action.id}.input`)
+  assert.deepEqual(untitled, [])
 })

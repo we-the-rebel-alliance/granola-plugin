@@ -17,6 +17,7 @@ const WORKFLOWS = join(root, ".github/workflows")
 
 interface Job {
   readonly name?: unknown
+  readonly "runs-on"?: unknown
   readonly uses?: unknown
   readonly if?: unknown
   readonly needs?: string | readonly string[]
@@ -50,7 +51,7 @@ test("ci calls the reusable plugin CI from a caller named plugin, and the requir
   const aggregate = ci.jobs?.["ci"]
   assert.equal(aggregate?.name, "ci")
   assert.equal(aggregate?.["if"], "always()")
-  assert.deepEqual(needs(aggregate).sort(), ["pack", "plugin"])
+  assert.deepEqual(needs(aggregate).sort(), ["docs", "pack", "plugin"])
   assert.ok(
     aggregate?.steps?.some((step) => typeof step.run === "string" && step.run.includes("plugin")),
     "ci does not compare the plugin job's result",
@@ -69,6 +70,24 @@ test("ci runs on a pull request, a push to master and the merge queue, with the 
   )
 })
 
+test("the brand guard runs in a job the ci job needs", () => {
+  const ci = workflow("ci.yml")
+  assert.ok(needs(ci.jobs?.["ci"]).includes("pack"))
+  assert.match(JSON.stringify(ci.jobs?.["pack"]?.steps), /brand-guard/i)
+})
+
+test("the docs job builds the site and proves it carries its faces and asks no font host", () => {
+  const docs = workflow("ci.yml").jobs?.["docs"]
+  assert.equal(docs?.["runs-on"], "boxd-public")
+  const steps = JSON.stringify(docs?.steps)
+  assert.match(steps, /mkdocs build --strict/)
+  assert.match(steps, /OpenMono-Regular\.woff2/)
+  assert.match(steps, /InterVariable\.woff2/)
+  assert.match(steps, /--md-code-font/)
+  assert.match(steps, /font host/)
+  assert.match(steps, /gstatic/)
+})
+
 test("release calls the reusable plugin release and grants it contents: write", () => {
   const release = workflow("release.yml")
   const job = release.jobs?.["release"]
@@ -81,17 +100,26 @@ test("release calls the reusable plugin release and grants it contents: write", 
   assert.equal(job?.permissions?.["contents"], "write")
 })
 
-test("docs calls the reusable Pages publish and grants it the Pages permissions", () => {
+test("docs builds the site and publishes it only from a push to master, with every action pinned", () => {
   const docs = workflow("docs.yml")
-  const job = docs.jobs?.["pages"]
-  assert.equal(
-    job?.uses,
-    `we-the-rebel-alliance/.github/.github/workflows/reusable-docs-publish.yml@${PIN}`,
-    "docs.yml does not call the reviewed reusable Pages publish",
-  )
-  assert.equal(job?.with?.["runner"], "boxd-public")
-  assert.equal(job?.permissions?.["pages"], "write")
-  assert.equal(job?.permissions?.["id-token"], "write")
+  const build = docs.jobs?.["build"]
+  const deploy = docs.jobs?.["deploy"]
+  assert.equal(build?.["runs-on"], "boxd-public")
+  assert.deepEqual(build?.permissions, { contents: "read", pages: "write" }, "the build may configure and upload Pages, and it gets no OIDC token")
+  assert.equal(deploy?.["runs-on"], "boxd-public")
+  assert.equal(deploy?.["if"], "github.event_name == 'push' && github.ref == 'refs/heads/master'")
+  assert.deepEqual(deploy?.permissions, { pages: "write", "id-token": "write" }, "the deploy may mint an OIDC token, and the build may not")
+
+  const buildSteps = JSON.stringify(build?.steps)
+  assert.match(buildSteps, /mkdocs build --strict/)
+  assert.match(buildSteps, /OpenMono-Regular\.woff2/)
+  assert.match(buildSteps, /actions\/configure-pages@[0-9a-f]{40}/)
+  assert.match(buildSteps, /actions\/upload-pages-artifact@[0-9a-f]{40}/)
+  assert.match(JSON.stringify(deploy?.steps), /actions\/deploy-pages@[0-9a-f]{40}/)
+
+  const triggers = docs.on as { push?: { branches?: string[] }; workflow_dispatch?: unknown } | undefined
+  assert.ok(triggers?.push?.branches?.includes("master"))
+  assert.ok(triggers?.workflow_dispatch !== undefined)
 })
 
 test("no workflow carries the git insteadOf workaround, and every pin is the reviewed commit", () => {

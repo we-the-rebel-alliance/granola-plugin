@@ -12,7 +12,7 @@ alias, meetings as events for automations, and Granola's own MCP tools for notes
 
 - Read meetings as events, with a cursor that survives a restart.
 - Search meetings and transcripts, and read a meeting's notes, summary and attachments.
-- Export notes or transcripts for 1 to 20 meetings as Markdown files.
+- Preview the exact Markdown file, then export notes or transcripts for 1 to 20 meetings.
 - Create folders, add a note to a folder, update a title, private notes or summary, and generate a summary.
 - Report every alias's state and name the Granola address behind one alias.
 - Keep two or more Granola accounts apart: each alias is its own MCP server, OAuth session, permission rule and
@@ -42,7 +42,7 @@ alias, meetings as events for automations, and Granola's own MCP tools for notes
 ## 30-second start
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.5
+opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.0
 opencode mcp auth granola
 ```
 
@@ -69,7 +69,8 @@ The declaration below is generated from the manifest.
 | `status` | read | none | — |
 | `probe` | read | optional | `get_account_info` |
 | `events_list` | read | optional | `get_account_info`, `search_meetings`, `get_meetings` |
-| `export_markdown` | export | optional | `get_meetings`, `get_meeting_transcript` |
+| `plan_export_markdown` | read | optional | — |
+| `export_markdown` | export | none | `get_meetings`, `get_meeting_transcript` |
 | `mcp:add_note_to_folder` | share | none | `add_note_to_folder` |
 | `mcp:create_folder` | write | none | `create_folder` |
 | `mcp:create_meeting_note_from_transcript` | write | none | `create_meeting_note_from_transcript` |
@@ -100,7 +101,9 @@ The declaration below is generated from the manifest.
 
 ### Actions
 
-None.
+| Action | Effect | Preview | Commit |
+|---|---|---|---|
+| `granola.meetings.export` | local | `plan_export_markdown` | `export_markdown` |
 
 ### Bus events
 
