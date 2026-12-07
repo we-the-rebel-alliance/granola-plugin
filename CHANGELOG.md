@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.0.5 (2026-12-07)
+
+- The clean `v0.0.0` reset: `package.json` and `package-lock.json` said version `0.0.0`, and the release workflow calls
+  the organisation's reviewed reusable plugin release with `contents: write`, so its `SHA256SUMS` names bare files and
+  the download check passes.
+- `export_markdown` is now a declared action, `granola.meetings.export`: `plan_export_markdown` checks the request
+  and the path and answers the file it will write, without writing anything, and `export_markdown` commits that plan
+  with only the `planId`, reads the meetings and reports the path, size and checksum. Every input property carries a
+  `title`.
+- The docs site sets code in self-hosted OpenMono 1.001 and text in self-hosted Inter 4.1, with each face, licence and
+  SHA-256 pin kept in `docs/fonts/`, and the theme's own font loader is off.
+- The tree carries no product brand word in its prose, source, tests, scripts or workflows.
+- Contract: the pin moves to `plugin-contract` `v0.4.1`, commit `ae5b758c92cc6652d8738ce130b766026cfbbabd`, the
+  release that validates RPC output schemas on OpenCode 2.4.1 and writes `none` rather than an em dash in generated
+  tables. `dist/index.js` is rebuilt from it.
+- CI calls the organisation's reusable plugin workflow, so the required `ci` check covers lint, typecheck, the committed
+  bundle, the tests, the contract, the generated docs, actionlint and an install in OpenCode 2.4.1; the pack smoke test
+  stays its own `pack` job, and `ci` needs both.
+
 ## 0.0.0 (2026-12-06)
 
 - The clean `v0.0.0` reset: `package.json` and `package-lock.json` say version `0.0.0`, and the release workflow calls
