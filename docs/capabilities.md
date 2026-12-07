@@ -7,10 +7,10 @@ Every method, source, action and bus event the manifest declares.
 
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
-| `status` | read | none | — |
+| `status` | read | none | none |
 | `probe` | read | optional | `get_account_info` |
 | `events_list` | read | optional | `get_account_info`, `search_meetings`, `get_meetings` |
-| `plan_export_markdown` | read | optional | — |
+| `plan_export_markdown` | read | optional | none |
 | `export_markdown` | export | none | `get_meetings`, `get_meeting_transcript` |
 | `mcp:add_note_to_folder` | share | none | `add_note_to_folder` |
 | `mcp:create_folder` | write | none | `create_folder` |
