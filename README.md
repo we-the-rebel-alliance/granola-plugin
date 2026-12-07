@@ -23,7 +23,7 @@ alias, meetings as events for automations, and Granola's own MCP tools for notes
 - **For:** people whose meeting notes live in Granola, and the agents they run in OpenCode: read meetings as events, search notes and transcripts, export Markdown, and change notes through Granola's official MCP server.
 - **Not for:** another vendor's meeting notes, which that vendor's own connector plugin connects; the plugin runtime and kit, which `we-the-rebel-alliance/plugin-contract` holds; the deployment and its pins, which `we-the-rebel-alliance/deploy` holds.
 - **Publishes:** the GitHub Release at tag `v<version>`: the `@we-the-rebel-alliance/granola-plugin` tarball, at the plugin manifest's capabilities version 1, for OpenCode `>=2.4.1 <2.5.0`, with its `conformance.json` report and `SHA256SUMS`; nothing is published to npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.4.0`, pinned by `package-lock.json` to commit `842ab9885458dc39c6264066802e19542062bbd2`; OpenCode's `@opencode/plugin` 2.4.1, which the host supplies; and Granola's official MCP server at `https://mcp.granola.ai/mcp`.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.4.1`, pinned by `package-lock.json` to commit `ae5b758c92cc6652d8738ce130b766026cfbbabd`; OpenCode's `@opencode/plugin` 2.4.1, which the host supplies; and Granola's official MCP server at `https://mcp.granola.ai/mcp`.
 - **Run by:** the OpenCode hosts that install it, the managed host and a person's own OpenCode. Not `deploy`.
 
 ## Highlights
@@ -66,10 +66,10 @@ The declaration below is generated from the manifest.
 
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
-| `status` | read | none | — |
+| `status` | read | none | none |
 | `probe` | read | optional | `get_account_info` |
 | `events_list` | read | optional | `get_account_info`, `search_meetings`, `get_meetings` |
-| `plan_export_markdown` | read | optional | — |
+| `plan_export_markdown` | read | optional | none |
 | `export_markdown` | export | none | `get_meetings`, `get_meeting_transcript` |
 | `mcp:add_note_to_folder` | share | none | `add_note_to_folder` |
 | `mcp:create_folder` | write | none | `create_folder` |

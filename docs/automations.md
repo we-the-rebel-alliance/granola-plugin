@@ -6,7 +6,7 @@ the suggested interval; a provider's own floor, when it states one, is the minim
 <!-- generated:automations -->
 | Source | Method | Provider floor | Suggested | Signals |
 |---|---|---|---|---|
-| `granola.meetings` | `tools.granola.events_list` | — | 5 min | — |
+| `granola.meetings` | `tools.granola.events_list` | none | 5 min | none |
 <!-- /generated:automations -->
 
 ## The recipe

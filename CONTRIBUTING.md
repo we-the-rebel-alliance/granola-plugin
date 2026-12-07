@@ -39,11 +39,11 @@ python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
 
 ## The contract pin
 
-`package.json` pins `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.0`. Move the pin only to a
+`package.json` pins `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.4.1`. Move the pin only to a
 released contract tag, and move it in its own pull request. Never copy a contract module into this repository.
 
 The committed `package-lock.json` records the contract over `git+https://` at commit
-`842ab9885458dc39c6264066802e19542062bbd2`, so a fresh `npm ci` needs no SSH key on a runner.
+`ae5b758c92cc6652d8738ce130b766026cfbbabd`, so a fresh `npm ci` needs no SSH key on a runner.
 
 ## Pull requests
 
