@@ -12,6 +12,8 @@
 - The docs site sets code in self-hosted OpenMono 1.001 and text in self-hosted Inter 4.1, with each face, licence and
   SHA-256 pin kept in `docs/fonts/`, and the theme's own font loader is off.
 - The tree carries no product brand word in its prose, source, tests, scripts or workflows.
+- Contract: the pin moves to `plugin-contract` `v0.4.0`, commit `842ab9885458dc39c6264066802e19542062bbd2`, the wave
+  release with the action metadata, event schemas and package rules. `dist/index.js` is rebuilt from it.
 
 ## 0.0.5 (2026-12-02)
 
