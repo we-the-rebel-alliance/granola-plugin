@@ -25,7 +25,7 @@ export interface ProviderContext {
 }
 
 /** What a handler knows about the call: enough to run a vendor tool as the same session and agent. */
-export interface CallContext {
+interface CallContext {
   readonly sessionID: string
   readonly agent: string
   readonly messageID: string
@@ -36,7 +36,7 @@ export interface CallContext {
 }
 
 /** One alias's connection state, as `status` reports it. */
-export interface ServerState {
+interface ServerState {
   readonly state: AccountState
   readonly reason?: string
   /** The MCP server name a person signs in to. */
@@ -47,7 +47,7 @@ export interface ServerState {
 export type Read = (tool: string, input: Record<string, unknown>) => Promise<Result>
 
 /** What `get_account_info` names for an alias. */
-export interface AccountRead {
+interface AccountRead {
   readonly owner: Owner
   readonly scopes?: readonly string[]
   readonly plan?: string

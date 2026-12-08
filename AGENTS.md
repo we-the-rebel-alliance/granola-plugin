@@ -87,7 +87,7 @@ scripts/record-fixture.mjs rebuilds the synthetic fixture
   `HOST_UNTESTED`, unless `options.allowUntestedHost` is true.
 - **Register skills yourself.** `register` wires doors 1 to 3 only, so setup reads `skills/*/SKILL.md` and adds each one
   through `ctx.skill.transform`. The front matter's `name` must equal the directory, the description must be non-empty,
-  and the body must not be empty; a broken file fails setup with `OPTIONS_INVALID` and a next step.
+  and the body must not be empty; a broken file fails setup with `SCHEMA_VIOLATION` and a next step.
 - **Emit through `call.bus`.** `register` builds the typed writer from its one RPC registration and gives every
   handler call `call.bus`. Only the manifest's declared events are registered. This plugin declares none: it performs
   no write of its own that a `changed` nudge could honestly describe.

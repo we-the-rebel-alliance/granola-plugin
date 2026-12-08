@@ -9,7 +9,7 @@ import { oneLine, readNotes, type Notes, type Transcript, type TranscriptEnd } f
 import { readFailed } from "../export/errors.ts"
 import type { Read } from "./client.ts"
 
-export interface Limits {
+interface Limits {
   /** The whole file, in UTF-8 bytes. */
   readonly maxBytes: number
   /** Transcript pages read per meeting before giving up on the rest. */

@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- A dead-code sweep holds the tree to what it uses. `OBJECT` is gone, and 28 exports no other file imported are now
+  private to their module: `AccountsContext`, `UNTRUSTED_NOTE`, `MarkdownExportOptions`, `MarkdownExportResult`,
+  `SkillFile`, `Limits`, `CallContext`, `ServerState`, `AccountRead`, `Participant`, `MeetingsPage`, `PACKAGE`,
+  `MAX_BYTES`, `FREE_WINDOW_MS`, `VISIBLE_MS`, `UNWINDOWED_PLANS`, `SETTLE_MS`, `ListOptions`, `MeetingsList`, and the
+  test support values `SyntheticMeeting`, `PERSONAL_EMAIL`, `MEETINGS`, `SyntheticAccount`, `Call`, `ConnectionState`,
+  `serverName`, `HostClient` and `SDK_VERSION`. The committed bundle is byte-identical, because an export is a name,
+  not behaviour.
+- `test/dead-code.test.ts` keeps it that way: every `export` in `src/`, `test/` and `scripts/` must be named by another
+  file, and every error code on the errors page must be one the manifest declares.
+- `biome.json` skips `.venv` and `site`. The documented local workflow makes both for the docs build, and Biome walked
+  them: the lint was OOM-killed before a single rule ran, so `npm run check` could not pass on a machine that had built
+  the docs. `test/workflows.test.ts` holds the two exclusions.
+- The errors page and `AGENTS.md` said a malformed skill file fails setup with `OPTIONS_INVALID`. Setup raises
+  `SCHEMA_VIOLATION`, as `src/skills.ts` and the errors page's own row already said, so the two lines now agree.
+
 ## 0.0.6 (2026-12-08)
 
 - The tested OpenCode release moves to 2.4.5: `@opencode/plugin` and `@opencode/sdk` are `2.4.5`, and the manifest's

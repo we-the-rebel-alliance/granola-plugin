@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import { constants, promises as fs, type Stats } from "node:fs"
 import path from "node:path"
 
-export interface MarkdownExportOptions {
+interface MarkdownExportOptions {
   readonly destination: string
   readonly markdown: string
   /** Existing absolute directories. Symlink roots and symlinks below them are rejected. */
@@ -13,7 +13,7 @@ export interface MarkdownExportOptions {
   readonly signal?: AbortSignal
 }
 
-export interface MarkdownExportResult {
+interface MarkdownExportResult {
   /** Canonical absolute destination. */
   readonly path: string
   readonly bytes: number

@@ -16,7 +16,7 @@ import type { OpenCodeClient } from "@opencode/client"
 export const REPO = realpathSync(fileURLToPath(new URL("../..", import.meta.url)))
 
 /** The parts of the embedded client this suite uses. The real interface satisfies it structurally. */
-export interface HostClient {
+interface HostClient {
   readonly plugin: Pick<OpenCodeClient["plugin"], "list">
   readonly skill: Pick<OpenCodeClient["skill"], "list">
   readonly agent: Pick<OpenCodeClient["agent"], "list">
@@ -28,7 +28,7 @@ export interface HostClient {
 }
 
 /** The `@opencode/sdk` release installed here, which is the OpenCode release the embedded host reports. */
-export const SDK_VERSION = (JSON.parse(readFileSync(join(REPO, "node_modules", "@opencode", "sdk", "package.json"), "utf8")) as { version: string }).version
+const SDK_VERSION = (JSON.parse(readFileSync(join(REPO, "node_modules", "@opencode", "sdk", "package.json"), "utf8")) as { version: string }).version
 
 /** The system temp directory, resolved (/private/tmp on macOS). Not TMPDIR, which may sit under HOME. */
 const TEMP = realpathSync("/tmp")
