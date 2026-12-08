@@ -3,16 +3,18 @@
 ## Unreleased
 
 - A dead-code sweep holds the tree to what it uses. `OBJECT` is gone, along with every other export no file imported:
-  nineteen names in `src/` are private to their module, nine values and types in `test/support/` likewise, and the
+  eighteen names in `src/` are private to their module, as are nine values and types in `test/support/`, and the
   seven names that `src/handlers/export-markdown.ts` re-exported as a block but nothing read (`COMMIT_ANSWER`,
   `COMMIT_INPUT`, `EXPORT_INPUT`, `EXPORT_OUTPUT`, `PLAN_ANSWER`, `ExportPlan` and `ExportRequest`) are gone. Two values
   were read only for a field nothing used: the provider no longer returns a `server` name on an account's connection
   state, and `listEvents` takes the package name from `package.json` through its options instead of a hard-coded copy.
-  The bundle changes only by those removals.
+  The committed bundle reflects the removals, and the page's plugin name now travels from `runtime.packageName` through
+  `listEvents` rather than a second copy of the string.
 - `test/dead-code.test.ts` keeps it that way: every `export` in `src/`, `test/` and `scripts/` must be named by another
   file, including names in an `export { … }` or `export type { … }` clause; every error code on the errors page must be
   one the manifest declares; and the two pages that name a contract code for a malformed skill file must name the one
-  `src/skills.ts` raises.
+  `src/skills.ts` raises. Each guard is one helper over strings, so its own test drives the real parser with a planted
+  input that fails when the rule trips.
 - `biome.json` skips `.venv` and `site`. The documented local workflow makes both for the docs build, and Biome walked
   them: the lint was OOM-killed before a single rule ran, so `npm run check` could not pass on a machine that had built
   the docs. `test/workflows.test.ts` holds the two exclusions.
