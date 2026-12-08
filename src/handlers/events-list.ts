@@ -61,6 +61,7 @@ export function eventsListHandler(runtime: HandlerRuntime): MethodHandler {
         owner,
         now,
         plan: runtime.provider.planOf(call.account, now, PLAN_TTL_MS),
+        plugin: runtime.packageName,
       })
     },
   }

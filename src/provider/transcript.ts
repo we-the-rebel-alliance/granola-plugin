@@ -9,9 +9,7 @@ import { oneLine, readNotes, type Notes, type Transcript, type TranscriptEnd } f
 import { readFailed } from "../export/errors.ts"
 import type { Read } from "./client.ts"
 
-export interface Limits {
-  /** The whole file, in UTF-8 bytes. */
-  readonly maxBytes: number
+interface Limits {
   /** Transcript pages read per meeting before giving up on the rest. */
   readonly maxPages: number
   /** Characters asked for per transcript page; Granola caps it at 80000. */

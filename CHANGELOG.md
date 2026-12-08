@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+- A dead-code sweep holds the tree to what it uses. `OBJECT` is gone, along with every other export no file imported:
+  eighteen names in `src/` are private to their module, as are nine values and types in `test/support/`, and the
+  seven names that `src/handlers/export-markdown.ts` re-exported as a block but nothing read (`COMMIT_ANSWER`,
+  `COMMIT_INPUT`, `EXPORT_INPUT`, `EXPORT_OUTPUT`, `PLAN_ANSWER`, `ExportPlan` and `ExportRequest`) are gone. Three
+  values were computed and never read, so they no longer cost anything: the provider no longer returns a `server` name
+  on an account's connection state, `listEvents` takes the package name from `package.json` through its options instead
+  of a hard-coded copy, and the commit no longer renders a byte count or a SHA-256 over up to 8 MB of Markdown that
+  `writeMarkdownExport` computes for itself. The unread `maxBytes` field is gone from the transcript reader's limits.
+  The committed bundle shrinks by the removals, and the page's plugin name now travels from `runtime.packageName`
+  through `listEvents` rather than a second copy of the string.
+- `test/dead-code.test.ts` keeps it that way: every `export` in `src/`, `test/` and `scripts/` must be named by another
+  file, including names in an `export { … }` or `export type { … }` clause; every error code on the errors page must be
+  one the manifest declares; and the two pages that name a contract code for a malformed skill file must name the one
+  `src/skills.ts` raises. Each guard is one helper over strings, so its own test drives the real parser with a planted
+  input that fails when the rule trips.
+- `biome.json` skips `.venv` and `site`. The documented local workflow makes both for the docs build, and Biome walked
+  them: the lint was OOM-killed before a single rule ran, so `npm run check` could not pass on a machine that had built
+  the docs. `test/workflows.test.ts` holds the two exclusions.
+- The errors page and `AGENTS.md` said a malformed skill file fails setup with `OPTIONS_INVALID`. Setup raises
+  `SCHEMA_VIOLATION`, as `src/skills.ts` and the errors page's own row already said, so the two lines now agree.
+- `CONTRIBUTING.md` links the contract's two pages where they live, under `docs/reference/`; the `docs/` paths it named
+  are a 404. A test holds the paths to the ones `AGENTS.md` names.
+
 ## 0.0.6 (2026-12-08)
 
 - The tested OpenCode release moves to 2.4.5: `@opencode/plugin` and `@opencode/sdk` are `2.4.5`, and the manifest's

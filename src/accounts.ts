@@ -11,7 +11,7 @@ import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { MCP_URL } from "./provider/client.ts"
 
 /** The context part registration needs: the two transforms a plugin's setup context has. */
-export type AccountsContext = Pick<Plugin.Context, "integration" | "mcp">
+type AccountsContext = Pick<Plugin.Context, "integration" | "mcp">
 
 /** Register one MCP server per alias and return what was registered, with any problem for `status`. */
 export function registerMcpAccounts(context: AccountsContext, manifest: Manifest, options: Readonly<Record<string, unknown>>): Promise<AccountsRegistration> {

@@ -133,3 +133,16 @@ test("no workflow carries the git insteadOf workaround, and every pin is the rev
     }
   }
 })
+
+// `npm run check` runs lint first, and the documented local workflow makes a `.venv` for the docs build and a `site/`
+// directory from `mkdocs build`. Biome walks every file it is not told to skip, so a tree holding either one is read
+// into memory and the OOM killer ends the check before a single rule runs. A person who follows the README must not
+// meet that, so both generated directories stay out of the lint's walk.
+test("the lint skips the generated docs tree and the docs virtualenv", () => {
+  const config = JSON.parse(read("biome.json")) as { files?: { includes?: unknown } }
+  const includes = config.files?.includes
+  assert.ok(Array.isArray(includes), "biome.json declares no files.includes")
+  for (const directory of [".venv", "site"]) {
+    assert.ok(includes.includes(`!!**/${directory}`), `the lint walks ${directory}/, which the docs workflow generates`)
+  }
+})

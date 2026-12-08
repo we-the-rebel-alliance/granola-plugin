@@ -1,9 +1,9 @@
 # Contributing
 
 This repository is an OpenCode plugin on [plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract) v0.
-The contract is [docs/contract.md](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/contract.md),
+The contract is [docs/reference/contract.md](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/contract.md),
 the bar for every plugin repository is
-[docs/plugin-standard.md](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/plugin-standard.md),
+[docs/reference/plugin-standard.md](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/plugin-standard.md),
 and [AGENTS.md](AGENTS.md) is the working guide.
 
 ## Set up and check
@@ -22,7 +22,7 @@ npm run check
 | `npm run lint` | the Biome recommended preset finds no error |
 | `npm run typecheck` | the sources and tests typecheck under strict settings |
 | `npm run bundle` | `dist/index.js` is bundled from `src/index.ts` with esbuild |
-| `npm test` | the manifest, accounts, provider, handlers, export, fixture and host-gate tests pass |
+| `npm test` | the manifest, accounts, provider, handlers, export, fixture, dead-code and host-gate tests pass |
 | `npm run test:pack` | the packed tarball installs, `opencode plugin add` accepts it, and it starts in OpenCode 2.4.5 |
 | `plugin-kit check` | conformance T0 and T1, the doc file set, forbidden patterns and no bundled kit |
 | `plugin-kit docs --check` | every generated doc section matches the manifest |

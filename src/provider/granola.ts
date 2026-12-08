@@ -27,14 +27,14 @@ export interface MeetingFacts {
   readonly summary?: string
 }
 
-export interface Participant {
+interface Participant {
   readonly name?: string
   readonly email?: string
   readonly creator: boolean
 }
 
 /** A search_meetings page: its meetings, and the cursor of the next page when Granola has one. */
-export interface MeetingsPage {
+interface MeetingsPage {
   readonly meetings: readonly MeetingFacts[]
   readonly next?: string
   /** Granola said the listing cannot continue (`completion_status="incomplete"`). */

@@ -29,27 +29,25 @@ import {
 import { connectedEmails, readMeetings, readMeetingsPage, resultText, type MeetingFacts } from "./granola.ts"
 import type { Read } from "./client.ts"
 
-/** The plugin's package name, which every page names. */
-export const PACKAGE = "@we-the-rebel-alliance/granola-plugin"
 /** The source every event names, and the `source` input the manifest gives. */
 export const SOURCE = "granola"
 /** The most bytes of JSON one page holds: the source's `maxBytes`. */
-export const MAX_BYTES = 65_536
+const MAX_BYTES = 65_536
 
 const DAY_MS = 86_400_000
 /** What Granola's free (Basic) plan lets MCP see: the last 30 days. */
-export const FREE_WINDOW_MS = 30 * DAY_MS
+const FREE_WINDOW_MS = 30 * DAY_MS
 /**
  * How far back a listing on the free plan, or with no plan recorded, reads: a day inside the free window, so a meeting
  * at its edge is never skipped silently. Anything older is answered as a gap.
  */
-export const VISIBLE_MS = FREE_WINDOW_MS - DAY_MS
+const VISIBLE_MS = FREE_WINDOW_MS - DAY_MS
 /** The plans get_account_info names that have no window: Granola's paid plans. */
-export const UNWINDOWED_PLANS: ReadonlySet<string> = new Set(["plus", "business", "enterprise"])
+const UNWINDOWED_PLANS: ReadonlySet<string> = new Set(["plus", "business", "enterprise"])
 /** How long a recorded plan holds: a downgrade inside the day is the one case still answered without a gap. */
 export const PLAN_TTL_MS = DAY_MS
 /** A meeting is listed once it started this long ago. */
-export const SETTLE_MS = 2 * 3_600_000
+const SETTLE_MS = 2 * 3_600_000
 /** One search_meetings window. */
 const WINDOW_MS = 7 * 86_400_000
 /** The most windows one call reads; the cursor carries on from the last. */
@@ -220,7 +218,7 @@ function toEvent(alias: string, meeting: Dated): SourceEvent {
   })
 }
 
-export interface ListOptions {
+interface ListOptions {
   /** The resolved account alias. */
   readonly alias: string
   readonly owner: Owner
@@ -228,6 +226,8 @@ export interface ListOptions {
   readonly now: number
   /** The plan a probe recorded for the alias, or undefined. */
   readonly plan: string | undefined
+  /** The installed package name, which the page states. */
+  readonly plugin: string
 }
 
 /**
@@ -296,7 +296,7 @@ export async function listEvents(read: Read, input: unknown, options: ListOption
   const cursor = encodeBoundCursor(bindingOf(alias), { t: position.t, i: position.i, ...(marked ? { w: line } : {}) })
   return eventsListResult({ source: SOURCE, account: alias, owner }, page, cursor, more, {
     refused,
-    plugin: PACKAGE,
+    plugin: options.plugin,
     asOf: new Date(now).toISOString(),
     ...(gap === undefined ? {} : { gap }),
   })
@@ -308,7 +308,7 @@ const LIST_CAP = 50
 const CONTROL = /\p{Cc}/gu
 
 /** Meetings as the contract's `list` output: id and title. Not editable. A title that holds a secret is left out. */
-export interface MeetingsList {
+interface MeetingsList {
   readonly data: { readonly items: readonly { readonly id: string; readonly text: string }[]; readonly editable: false }
   readonly asOf: string
   readonly trust: "untrusted"

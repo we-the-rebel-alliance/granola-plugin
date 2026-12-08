@@ -50,5 +50,5 @@ complete list. This page says what to do about each one.
 ## A malformed skill file
 
 Setup reads every `skills/<id>/SKILL.md` and parses its frontmatter as YAML. A block scalar (`>`, `|`, `>-`, `|-`)
-registers its text; a bare marker, invalid YAML or a missing field fails setup with `OPTIONS_INVALID` and a next step.
+registers its text; a bare marker, invalid YAML or a missing field fails setup with `SCHEMA_VIOLATION` and a next step.
 Reinstall the plugin or fix the file named in the error.
