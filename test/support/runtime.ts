@@ -37,7 +37,7 @@ export function testRuntime(options: { readonly exportDirectory?: string; readon
       manifest,
       packageName,
       version,
-      hostVersion: "2.4.1",
+      hostVersion: "2.4.5",
       accounts: profiles(),
       accountProblems: [],
       exportDirectory: options.exportDirectory ?? "/tmp/opencode/granola-export",

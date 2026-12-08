@@ -36,7 +36,7 @@ call `status`.
 
 ## `HOST_UNTESTED`
 
-OpenCode is outside the plugin's `>=2.4.1 <2.5.0` range. Install 2.4.1. `allowUntestedHost` exists for one migration
+OpenCode is outside the plugin's `>=2.4.1 <2.5.0` range. Install 2.4.5. `allowUntestedHost` exists for one migration
 and should stay `false`.
 
 ## `PERMISSION_DENIED`

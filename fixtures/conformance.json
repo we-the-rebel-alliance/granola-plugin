@@ -352,12 +352,12 @@
     "emitted": [],
     "status": {
       "name": "granola",
-      "version": "0.0.5",
+      "version": "0.0.6",
       "host": {
-        "version": "2.4.1",
+        "version": "2.4.5",
         "range": ">=2.4.1 <2.5.0",
         "tested": [
-          "2.4.1"
+          "2.4.5"
         ]
       },
       "state": "ready",

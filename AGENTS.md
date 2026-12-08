@@ -50,7 +50,7 @@ src/skills.ts             reads skills/*/SKILL.md and registers every skill thro
 src/handlers/             one file per method: status, probe, events_list, plan_export_markdown, export_markdown
 src/provider/             the MCP tool executor, Granola's text shapes, pages and transcripts
 src/export/               Markdown rendering, path checks and the atomic local write
-test/                     unit tests, the real 2.4.1 host test, the synthetic server, the fixture and the pack test
+test/                     unit tests, the real 2.4.5 host test, the synthetic server, the fixture and the pack test
 skills/                   granola and granola-meeting-brief
 docs/                     the MkDocs site: getting started, guides, reference and development
 mkdocs.yml                the Material theme, plugins, Markdown extensions and nav
@@ -79,7 +79,7 @@ scripts/record-fixture.mjs rebuilds the synthetic fixture
 8. **Greenfield:** no compatibility code, legacy paths, deprecated aliases, dead code or app-specific code. Delete
    rather than deprecate.
 9. **One provider endpoint**, named once in `src/provider/`.
-10. **Public OpenCode API only** (`@opencode/plugin` 2.4.1); the kit's forbidden list is final.
+10. **Public OpenCode API only** (`@opencode/plugin` 2.4.5); the kit's forbidden list is final.
 
 ## Contract wiring
 

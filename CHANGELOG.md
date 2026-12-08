@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.0.6 (2026-12-08)
+
+- The tested OpenCode release moves to 2.4.5: `@opencode/plugin` and `@opencode/sdk` are `2.4.5`, and the manifest's
+  tested list is `["2.4.5"]`. The supported range stays `>=2.4.1 <2.5.0`, so a 2.4.5 host is tested and 2.4.2 to 2.4.4
+  stay in range but untested. The host tests and the pack smoke test run on 2.4.5.
+- Contract: the pin moves to `plugin-contract` `v0.4.3`, commit `a1c2ddc6f4337d061285081cb70a884ce8891f90`.
+  `dist/index.js`, `NOTICE`, `fixtures/conformance.json` and the generated docs are rebuilt from it. `PERMISSION_DENIED`
+  now also covers a change the person declined.
+- CI and release call the organisation's reusable workflows at the reviewed `.github` commit
+  `9845d9676dc7424f09171cec82ebefa97e77b88a`, whose install smoke test runs OpenCode 2.4.5. `ci.yml` and `docs.yml` set
+  `NODE_EXTRA_CA_CERTS` to the runner's CA bundle, so their own Node steps trust the `boxd-public` proxy.
+- The install pins in the README and the docs move to `v0.0.6`.
+
 ## 0.0.5 (2026-12-07)
 
 - The clean `v0.0.0` reset: `package.json` and `package-lock.json` said version `0.0.0`, and the release workflow calls

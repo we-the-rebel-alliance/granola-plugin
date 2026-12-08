@@ -1,5 +1,5 @@
 /**
- * `events_list` on the real OpenCode 2.4.1 RPC door.
+ * `events_list` on the real OpenCode 2.4.5 RPC door.
  *
  * The other host tests call `status` (whose schema carries no `pattern` keyword) and refusal paths that throw before
  * the answer is encoded. Neither proves that a populated page validates when the host encodes it. This run calls
@@ -114,7 +114,7 @@ test("events_list answers a populated page over the RPC door without rpc.invalid
   const host = await OpenCode.create({
     plugins: [plugin],
     config: { directory: project },
-    app: { name: "opencode", version: "2.4.1" },
+    app: { name: "opencode", version: "2.4.5" },
     log: { level: "error", emit: () => undefined },
   })
   try {

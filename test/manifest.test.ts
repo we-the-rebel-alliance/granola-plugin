@@ -8,7 +8,7 @@ test("the package and the manifest name one plugin", () => {
   assert.equal(packageName, "@we-the-rebel-alliance/granola-plugin")
   assert.equal(manifest.plugin.name, "granola")
   assert.equal(manifest.plugin.vendor.domain, "granola.ai")
-  assert.deepEqual(manifest.plugin.host, { opencode: ">=2.4.1 <2.5.0", tested: ["2.4.1"] })
+  assert.deepEqual(manifest.plugin.host, { opencode: ">=2.4.1 <2.5.0", tested: ["2.4.5"] })
   assert.ok(manifest.plugin.summary.length <= 400, `the namespace line is ${manifest.plugin.summary.length} characters`)
   assert.equal(manifest.plugin.summary.includes("\n"), false)
 })
