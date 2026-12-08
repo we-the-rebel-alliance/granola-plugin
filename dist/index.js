@@ -21487,7 +21487,6 @@ function eventsListHandler(runtime) {
 }
 
 // src/handlers/export-markdown.ts
-import { createHash as createHash7 } from "node:crypto";
 import { join as join2 } from "node:path";
 
 // src/export/errors.ts
@@ -22237,13 +22236,7 @@ async function renderExport(runtime, request, now, call) {
     content = "both";
     meetings.splice(0, meetings.length, ...request.meetingIDs.map((id) => meeting(id, { lines: [], end: { kind: "unavailable", reason: NOT_ON_PLAN } })));
   }
-  const markdown = document(meetings);
-  return {
-    markdown,
-    content,
-    bytes: Buffer.byteLength(markdown),
-    sha256: createHash7("sha256").update(markdown).digest("hex")
-  };
+  return document(meetings);
 }
 function partsOf(request, now) {
   return exportPath(request.path ?? defaultName(request.content, now));
@@ -22304,13 +22297,13 @@ function exportMarkdownHandler(runtime) {
       } catch (error2) {
         throw writeProblem(error2, relative, LIMITS.maxBytes);
       }
-      const rendered = await renderExport(runtime, request, now, call);
+      const markdown = await renderExport(runtime, request, now, call);
       try {
         call.signal.throwIfAborted();
         const target = await prepare2(runtime.exportDirectory, parts);
         const written = await writeMarkdownExport({
           destination: target.destination,
-          markdown: rendered.markdown,
+          markdown,
           allowedRoots: [target.root],
           maxBytes: LIMITS.maxBytes,
           overwrite: request.overwrite,

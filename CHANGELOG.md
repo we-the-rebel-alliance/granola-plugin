@@ -5,11 +5,13 @@
 - A dead-code sweep holds the tree to what it uses. `OBJECT` is gone, along with every other export no file imported:
   eighteen names in `src/` are private to their module, as are nine values and types in `test/support/`, and the
   seven names that `src/handlers/export-markdown.ts` re-exported as a block but nothing read (`COMMIT_ANSWER`,
-  `COMMIT_INPUT`, `EXPORT_INPUT`, `EXPORT_OUTPUT`, `PLAN_ANSWER`, `ExportPlan` and `ExportRequest`) are gone. Two values
-  were read only for a field nothing used: the provider no longer returns a `server` name on an account's connection
-  state, and `listEvents` takes the package name from `package.json` through its options instead of a hard-coded copy.
-  The committed bundle reflects the removals, and the page's plugin name now travels from `runtime.packageName` through
-  `listEvents` rather than a second copy of the string.
+  `COMMIT_INPUT`, `EXPORT_INPUT`, `EXPORT_OUTPUT`, `PLAN_ANSWER`, `ExportPlan` and `ExportRequest`) are gone. Three
+  values were computed and never read, so they no longer cost anything: the provider no longer returns a `server` name
+  on an account's connection state, `listEvents` takes the package name from `package.json` through its options instead
+  of a hard-coded copy, and the commit no longer renders a byte count or a SHA-256 over up to 8 MB of Markdown that
+  `writeMarkdownExport` computes for itself. The unread `maxBytes` field is gone from the transcript reader's limits.
+  The committed bundle shrinks by the removals, and the page's plugin name now travels from `runtime.packageName`
+  through `listEvents` rather than a second copy of the string.
 - `test/dead-code.test.ts` keeps it that way: every `export` in `src/`, `test/` and `scripts/` must be named by another
   file, including names in an `export { … }` or `export type { … }` clause; every error code on the errors page must be
   one the manifest declares; and the two pages that name a contract code for a malformed skill file must name the one

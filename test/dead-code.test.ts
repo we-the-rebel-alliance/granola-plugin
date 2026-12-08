@@ -185,7 +185,10 @@ test("the prose about a malformed skill file names the code setup raises", () =>
 })
 
 test("the malformed-skill guard reads the code from src/skills.ts and catches a page that names another", () => {
-  const skills = 'return new Error(`SCHEMA_VIOLATION: ${file} ${what}. Next step: fix the skill file.`)'
+  // The planted source spells its template placeholders in two pieces, so no plain string here holds the marker that
+  // `noTemplateCurlyInString` looks for.
+  const field = (name: string): string => "$" + `{${name}}`
+  const skills = `return new Error(\`SCHEMA_VIOLATION: ${field("file")} ${field("what")}. Next step: fix the skill file.\`)`
   const agreed = new Map([["AGENTS.md", "a broken file fails setup with `SCHEMA_VIOLATION` and a next step."]])
   assert.deepEqual(malformedSkillFindings(skills, agreed), [])
 

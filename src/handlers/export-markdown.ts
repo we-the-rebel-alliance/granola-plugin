@@ -7,7 +7,6 @@
  * file. `overwrite` defaults to false, and the access rule is the confirmation for the commit. The local file is the
  * plugin's only own write.
  */
-import { createHash } from "node:crypto"
 import { join } from "node:path"
 import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
@@ -118,13 +117,6 @@ interface ExportPlan {
   readonly retrievedAt: number
 }
 
-interface RenderedExport {
-  readonly markdown: string
-  readonly content: Content
-  readonly bytes: number
-  readonly sha256: string
-}
-
 /** The handler's own check, for a caller the host's schema validation did not run for. */
 function parseRequest(raw: unknown): ExportRequest {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw invalidInput("must be an object", "Pass meeting_ids and content.")
@@ -208,7 +200,7 @@ function writeProblem(error: unknown, relative: string, maxBytes: number): unkno
 }
 
 /** Read the meetings and render the document the commit writes. */
-async function renderExport(runtime: HandlerRuntime, request: ExportRequest, now: Date, call: MethodCall): Promise<RenderedExport> {
+async function renderExport(runtime: HandlerRuntime, request: ExportRequest, now: Date, call: MethodCall): Promise<string> {
   const names = [...(request.content === "transcript" ? [] : ["get_meetings"]), ...(request.content === "notes" ? [] : ["get_meeting_transcript"])]
   const reader = await connect(
     runtime.provider.reader(call, call.account),
@@ -249,13 +241,7 @@ async function renderExport(runtime: HandlerRuntime, request: ExportRequest, now
     content = "both"
     meetings.splice(0, meetings.length, ...request.meetingIDs.map((id) => meeting(id, { lines: [], end: { kind: "unavailable", reason: NOT_ON_PLAN } })))
   }
-  const markdown = document(meetings)
-  return {
-    markdown,
-    content,
-    bytes: Buffer.byteLength(markdown),
-    sha256: createHash("sha256").update(markdown).digest("hex"),
-  }
+  return document(meetings)
 }
 
 /** The path relative to the export folder, or the refusal the request earns before anything is read. */
@@ -326,13 +312,13 @@ export function exportMarkdownHandler(runtime: HandlerRuntime): MethodHandler {
       } catch (error) {
         throw writeProblem(error, relative, LIMITS.maxBytes)
       }
-      const rendered = await renderExport(runtime, request, now, call)
+      const markdown = await renderExport(runtime, request, now, call)
       try {
         call.signal.throwIfAborted()
         const target = await prepare(runtime.exportDirectory, parts)
         const written = await writeMarkdownExport({
           destination: target.destination,
-          markdown: rendered.markdown,
+          markdown,
           allowedRoots: [target.root],
           maxBytes: LIMITS.maxBytes,
           overwrite: request.overwrite,
