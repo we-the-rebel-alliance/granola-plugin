@@ -1,5 +1,5 @@
 /**
- * The real OpenCode 2.4.1 host, embedded through the public `@opencode/sdk`, for host tests.
+ * The real OpenCode 2.4.5 host, embedded through the public `@opencode/sdk`, for host tests.
  *
  * Each host gets its own root under the system's /tmp (never TMPDIR or HOME, where OpenCode's upward search would
  * find the person's own `.opencode` agents and skills), holding OpenCode's home, the XDG directories, TMPDIR, the

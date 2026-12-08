@@ -4,7 +4,7 @@ import { assertHost } from "@we-the-rebel-alliance/plugin-contract/register"
 import { manifest } from "../src/manifest.ts"
 
 test("a supported OpenCode starts", () => {
-  assert.doesNotThrow(() => assertHost({ app: { version: "2.4.1" }, options: {} }, manifest))
+  assert.doesNotThrow(() => assertHost({ app: { version: "2.4.5" }, options: {} }, manifest))
 })
 
 test("another 2.4 release starts", () => {

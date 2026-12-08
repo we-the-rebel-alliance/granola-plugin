@@ -7,8 +7,8 @@ pinned to the commit that was reviewed, so every action comes from one reviewed 
 
 - **`plugin`** calls `reusable-plugin-ci.yml`. Its `check` job runs lint, the type check, the committed bundle check,
   the tests, `plugin-kit check` and `plugin-kit docs --check`; its `docs` job runs `mkdocs build --strict`; its
-  `actionlint` job lints the workflows; its `install` job installs the pushed commit in OpenCode 2.4.1.
-- **`pack`** runs `npm run test:pack`, which packs the tarball, installs it and starts it in OpenCode 2.4.1. The
+  `actionlint` job lints the workflows; its `install` job installs the pushed commit in OpenCode 2.4.5.
+- **`pack`** runs `npm run test:pack`, which packs the tarball, installs it and starts it in OpenCode 2.4.5. The
   reusable `check` does not run it, so it stays a job of its own.
 - **`docs`** builds the site with the pinned `docs/requirements.txt`, then proves the built site carries the OpenMono
   and Inter faces and asks no font host. The reusable `docs` job builds the site but does not read the faces.
@@ -19,11 +19,16 @@ the top-level `ci`. Naming the caller `ci` would report `ci / ci`, which is not 
 
 A docs build that fails stops `ci`, so a broken link or a page missing from `nav` fails the pull request.
 
+The workflow sets `NODE_EXTRA_CA_CERTS` to `/etc/ssl/certs/ca-certificates.crt`, so `actions/setup-node` and `npm ci`
+in the `pack` job trust the certificate of the `boxd-public` runner's egress proxy. The called workflow sets its own.
+
 ## `.github/workflows/docs.yml`
 
 The `build` job builds the site on `boxd-public` and proves it carries its OpenMono and Inter faces. The `deploy` job
 runs only on a push to `master`, through `actions/deploy-pages` pinned by commit. A pull request builds the site in the
-`docs` job of `ci.yml` and never deploys. A manual run from another branch builds the site and stops.
+`docs` job of `ci.yml` and never deploys. A manual run from another branch builds the site and stops. The workflow sets
+the same `NODE_EXTRA_CA_CERTS`, so `actions/configure-pages`, `actions/upload-pages-artifact` and `actions/deploy-pages`
+trust the runner's proxy certificate.
 
 ## Locally
 

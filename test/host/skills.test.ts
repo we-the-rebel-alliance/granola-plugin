@@ -1,5 +1,5 @@
 /**
- * The built bundle in the real OpenCode 2.4.1 host, through the installed `@opencode/sdk`.
+ * The built bundle in the real OpenCode 2.4.5 host, through the installed `@opencode/sdk`.
  *
  * Proves the skills this repository ships are registered after load (the contract's `register` does not register
  * them), that every declared method still reaches every agent's rules, and that sign-in and status keep the
@@ -60,7 +60,7 @@ after(async () => {
   await host?.close()
 })
 
-test("every bundled skill is registered after the plugin loads in OpenCode 2.4.1", async () => {
+test("every bundled skill is registered after the plugin loads in OpenCode 2.4.5", async () => {
   assert.ok(host !== undefined)
   // OpenCode discovers <project>/skills itself, so the project must be an empty temp directory: only the plugin's
   // own registration can make these ids appear.
@@ -127,8 +127,8 @@ test("sign-in and status keep their pre-4b surfaces", async () => {
     unguardedAgents: string[]
   }
   assert.equal(status.name, manifest.plugin.name)
-  assert.equal(status.version, "0.0.5")
-  assert.equal(status.host.version, "2.4.1")
+  assert.equal(status.version, "0.0.6")
+  assert.equal(status.host.version, "2.4.5")
   assert.deepEqual(
     status.accounts.map((account) => account.alias),
     [...ALIASES],

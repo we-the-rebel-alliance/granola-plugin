@@ -23,7 +23,7 @@ alias, meetings as events for automations, and Granola's own MCP tools for notes
 - **For:** people whose meeting notes live in Granola, and the agents they run in OpenCode: read meetings as events, search notes and transcripts, export Markdown, and change notes through Granola's official MCP server.
 - **Not for:** another vendor's meeting notes, which that vendor's own connector plugin connects; the plugin runtime and kit, which `we-the-rebel-alliance/plugin-contract` holds; the deployment and its pins, which `we-the-rebel-alliance/deploy` holds.
 - **Publishes:** the GitHub Release at tag `v<version>`: the `@we-the-rebel-alliance/granola-plugin` tarball, at the plugin manifest's capabilities version 1, for OpenCode `>=2.4.1 <2.5.0`, with its `conformance.json` report and `SHA256SUMS`; nothing is published to npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.4.1`, pinned by `package-lock.json` to commit `ae5b758c92cc6652d8738ce130b766026cfbbabd`; OpenCode's `@opencode/plugin` 2.4.1, which the host supplies; and Granola's official MCP server at `https://mcp.granola.ai/mcp`.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.4.3`, pinned by `package-lock.json` to commit `a1c2ddc6f4337d061285081cb70a884ce8891f90`; OpenCode's `@opencode/plugin` 2.4.5, which the host supplies; and Granola's official MCP server at `https://mcp.granola.ai/mcp`.
 - **Run by:** the OpenCode hosts that install it, the managed host and a person's own OpenCode. Not `deploy`.
 
 ## Highlights
@@ -42,7 +42,7 @@ alias, meetings as events for automations, and Granola's own MCP tools for notes
 ## 30-second start
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.5
+opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.6
 opencode mcp auth granola
 ```
 
@@ -129,7 +129,7 @@ None.
 | `INPUT_INVALID` | the input does not match the method's schema |
 | `SOURCE_UNKNOWN` | the plugin declares no such source |
 | `SCHEMA_VIOLATION` | an answer does not keep the contract's shape |
-| `PERMISSION_DENIED` | the person's grant does not cover the call |
+| `PERMISSION_DENIED` | the person's grant does not cover the call, or the person declined the change |
 | `PLAN_INVALID` | the plan is missing, or belongs to another method |
 | `PLAN_USED` | the plan was already used by an earlier commit |
 | `GRANT_INVALID` | the action grant did not verify, or was already spent |
