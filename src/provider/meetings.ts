@@ -29,8 +29,6 @@ import {
 import { connectedEmails, readMeetings, readMeetingsPage, resultText, type MeetingFacts } from "./granola.ts"
 import type { Read } from "./client.ts"
 
-/** The plugin's package name, which every page names. */
-const PACKAGE = "@we-the-rebel-alliance/granola-plugin"
 /** The source every event names, and the `source` input the manifest gives. */
 export const SOURCE = "granola"
 /** The most bytes of JSON one page holds: the source's `maxBytes`. */
@@ -228,6 +226,8 @@ interface ListOptions {
   readonly now: number
   /** The plan a probe recorded for the alias, or undefined. */
   readonly plan: string | undefined
+  /** The installed package name, which the page states. */
+  readonly plugin: string
 }
 
 /**
@@ -296,7 +296,7 @@ export async function listEvents(read: Read, input: unknown, options: ListOption
   const cursor = encodeBoundCursor(bindingOf(alias), { t: position.t, i: position.i, ...(marked ? { w: line } : {}) })
   return eventsListResult({ source: SOURCE, account: alias, owner }, page, cursor, more, {
     refused,
-    plugin: PACKAGE,
+    plugin: options.plugin,
     asOf: new Date(now).toISOString(),
     ...(gap === undefined ? {} : { gap }),
   })

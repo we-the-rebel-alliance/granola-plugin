@@ -21056,18 +21056,18 @@ function createProvider(context, plugin2, clock = Date.now) {
   async function serverState(alias) {
     const server = accountName(plugin2, alias);
     const entry = (await context.mcp.list()).data.find((candidate) => candidate.name === server);
-    if (entry === void 0) return { state: "error", reason: `no MCP server is named ${server}`, server };
+    if (entry === void 0) return { state: "error", reason: `no MCP server is named ${server}` };
     switch (entry.status.status) {
       case "connected":
-        return { state: "ready", server };
+        return { state: "ready" };
       case "needs_auth":
-        return { state: "needs_sign_in", reason: redactReason(entry.status.error), server };
+        return { state: "needs_sign_in", reason: redactReason(entry.status.error) };
       case "failed":
-        return { state: "error", reason: redactReason(entry.status.error), server };
+        return { state: "error", reason: redactReason(entry.status.error) };
       case "disabled":
-        return { state: "error", reason: `the MCP server ${server} is disabled`, server };
+        return { state: "error", reason: `the MCP server ${server} is disabled` };
       case "pending":
-        return { state: "error", reason: `the MCP server ${server} has not connected yet`, server };
+        return { state: "error", reason: `the MCP server ${server} has not connected yet` };
     }
   }
   async function call(callContext, alias, tool, input) {
@@ -21219,7 +21219,6 @@ function accountUnnamed(alias) {
 }
 
 // src/provider/meetings.ts
-var PACKAGE = "@we-the-rebel-alliance/granola-plugin";
 var SOURCE2 = "granola";
 var MAX_BYTES2 = 65536;
 var DAY_MS = 864e5;
@@ -21391,7 +21390,7 @@ async function listEvents(read, input, options) {
   const cursor = encodeBoundCursor(bindingOf(alias), { t: position.t, i: position.i, ...marked ? { w: line } : {} });
   return eventsListResult({ source: SOURCE2, account: alias, owner }, page, cursor, more, {
     refused,
-    plugin: PACKAGE,
+    plugin: options.plugin,
     asOf: new Date(now).toISOString(),
     ...gap === void 0 ? {} : { gap }
   });
@@ -21480,7 +21479,8 @@ function eventsListHandler(runtime) {
         alias: call.account,
         owner,
         now,
-        plan: runtime.provider.planOf(call.account, now, PLAN_TTL_MS2)
+        plan: runtime.provider.planOf(call.account, now, PLAN_TTL_MS2),
+        plugin: runtime.packageName
       });
     }
   };

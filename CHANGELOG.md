@@ -2,20 +2,24 @@
 
 ## Unreleased
 
-- A dead-code sweep holds the tree to what it uses. `OBJECT` is gone, and 28 exports no other file imported are now
-  private to their module: `AccountsContext`, `UNTRUSTED_NOTE`, `MarkdownExportOptions`, `MarkdownExportResult`,
-  `SkillFile`, `Limits`, `CallContext`, `ServerState`, `AccountRead`, `Participant`, `MeetingsPage`, `PACKAGE`,
-  `MAX_BYTES`, `FREE_WINDOW_MS`, `VISIBLE_MS`, `UNWINDOWED_PLANS`, `SETTLE_MS`, `ListOptions`, `MeetingsList`, and the
-  test support values `SyntheticMeeting`, `PERSONAL_EMAIL`, `MEETINGS`, `SyntheticAccount`, `Call`, `ConnectionState`,
-  `serverName`, `HostClient` and `SDK_VERSION`. The committed bundle is byte-identical, because an export is a name,
-  not behaviour.
+- A dead-code sweep holds the tree to what it uses. `OBJECT` is gone, along with every other export no file imported:
+  nineteen names in `src/` are private to their module, nine values and types in `test/support/` likewise, and the
+  seven names that `src/handlers/export-markdown.ts` re-exported as a block but nothing read (`COMMIT_ANSWER`,
+  `COMMIT_INPUT`, `EXPORT_INPUT`, `EXPORT_OUTPUT`, `PLAN_ANSWER`, `ExportPlan` and `ExportRequest`) are gone. Two values
+  were read only for a field nothing used: the provider no longer returns a `server` name on an account's connection
+  state, and `listEvents` takes the package name from `package.json` through its options instead of a hard-coded copy.
+  The bundle changes only by those removals.
 - `test/dead-code.test.ts` keeps it that way: every `export` in `src/`, `test/` and `scripts/` must be named by another
-  file, and every error code on the errors page must be one the manifest declares.
+  file, including names in an `export { … }` or `export type { … }` clause; every error code on the errors page must be
+  one the manifest declares; and the two pages that name a contract code for a malformed skill file must name the one
+  `src/skills.ts` raises.
 - `biome.json` skips `.venv` and `site`. The documented local workflow makes both for the docs build, and Biome walked
   them: the lint was OOM-killed before a single rule ran, so `npm run check` could not pass on a machine that had built
   the docs. `test/workflows.test.ts` holds the two exclusions.
 - The errors page and `AGENTS.md` said a malformed skill file fails setup with `OPTIONS_INVALID`. Setup raises
   `SCHEMA_VIOLATION`, as `src/skills.ts` and the errors page's own row already said, so the two lines now agree.
+- `CONTRIBUTING.md` links the contract's two pages where they live, under `docs/reference/`; the `docs/` paths it named
+  are a 404. A test holds the paths to the ones `AGENTS.md` names.
 
 ## 0.0.6 (2026-12-08)
 

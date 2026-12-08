@@ -39,8 +39,6 @@ interface CallContext {
 interface ServerState {
   readonly state: AccountState
   readonly reason?: string
-  /** The MCP server name a person signs in to. */
-  readonly server: string
 }
 
 /** A tool read bound to one call and one alias. */
@@ -111,18 +109,18 @@ export function createProvider(context: ProviderContext, plugin: string, clock: 
   async function serverState(alias: string): Promise<ServerState> {
     const server = accountName(plugin, alias)
     const entry = (await context.mcp.list()).data.find((candidate) => candidate.name === server)
-    if (entry === undefined) return { state: "error", reason: `no MCP server is named ${server}`, server }
+    if (entry === undefined) return { state: "error", reason: `no MCP server is named ${server}` }
     switch (entry.status.status) {
       case "connected":
-        return { state: "ready", server }
+        return { state: "ready" }
       case "needs_auth":
-        return { state: "needs_sign_in", reason: redactReason(entry.status.error), server }
+        return { state: "needs_sign_in", reason: redactReason(entry.status.error) }
       case "failed":
-        return { state: "error", reason: redactReason(entry.status.error), server }
+        return { state: "error", reason: redactReason(entry.status.error) }
       case "disabled":
-        return { state: "error", reason: `the MCP server ${server} is disabled`, server }
+        return { state: "error", reason: `the MCP server ${server} is disabled` }
       case "pending":
-        return { state: "error", reason: `the MCP server ${server} has not connected yet`, server }
+        return { state: "error", reason: `the MCP server ${server} has not connected yet` }
     }
   }
 
