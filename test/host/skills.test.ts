@@ -2,8 +2,8 @@
  * The built bundle in the real OpenCode 2.4.5 host, through the installed `@opencode/sdk`.
  *
  * Proves the skills this repository ships are registered after load (the contract's `register` does not register
- * them), that every declared method still reaches every agent's rules, and that sign-in and status keep the
- * surfaces the last pre-4b release had.
+ * them), that every declared method still reaches every agent's rules, and that sign-in and status answer their
+ * declared surfaces.
  */
 import assert from "node:assert/strict"
 import { existsSync, readFileSync, readdirSync } from "node:fs"
@@ -100,7 +100,7 @@ test("every declared method still reaches every agent's rules", async () => {
       [],
       `${agent.id} holds every declared action`,
     )
-    // The pre-4b release also hid sign_out and never exposed it; the rewrite leaves it out of the manifest, so no rule names it.
+    // sign_out is not a declared method, so no generated rule names it.
     for (const server of SERVERS) assert.equal(actions.has(`${server}_sign_out`), false, `${agent.id} has no sign_out`)
   }
 })
@@ -114,7 +114,7 @@ test("registers one MCP server per account on the real host", async () => {
   )
 })
 
-test("sign-in and status keep their pre-4b surfaces", async () => {
+test("sign-in and status answer their declared surfaces", async () => {
   assert.ok(host !== undefined)
   const session = await host.client.sessions.create({ location: host.location, agent: "build", permissions: [] })
   const status = (

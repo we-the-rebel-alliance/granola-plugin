@@ -17,7 +17,8 @@ pinned to the commit that was reviewed, so every action comes from one reviewed 
 A called workflow reports its checks with the caller's name first, so the caller is `plugin` and the required check is
 the top-level `ci`. Naming the caller `ci` would report `ci / ci`, which is not the name the ruleset requires. The workflow runs on a pull request, a push to `master` and a merge queue.
 
-A docs build that fails stops `ci`, so a broken link or a page missing from `nav` fails the pull request.
+`--strict` turns every warning into an error, so a broken link or a `nav` entry that names a page the documentation
+files do not hold fails the pull request.
 
 The workflow sets `NODE_EXTRA_CA_CERTS` to `/etc/ssl/certs/ca-certificates.crt`, so `actions/setup-node` and `npm ci`
 in the `pack` job trust the certificate of the `boxd-public` runner's egress proxy. The called workflow sets its own.

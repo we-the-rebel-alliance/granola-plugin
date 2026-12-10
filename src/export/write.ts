@@ -18,8 +18,6 @@ interface MarkdownExportResult {
   readonly path: string
   readonly bytes: number
   readonly sha256: string
-  /** Publication succeeded, but private staging cleanup failed and may leave files behind. */
-  readonly cleanupDegraded?: true
 }
 
 /** Why the writer refused. An existing target keeps the EEXIST code that a lost publication race also has. */
@@ -104,9 +102,9 @@ async function unlinkIfPresent(file: string): Promise<void> {
  * parent. Files are published with mode 0600. Default publication uses a hard link (atomic create-if-absent); an
  * explicit overwrite uses rename (atomic replacement, never opening the old target). Both stay on the destination
  * filesystem and have no non-atomic fallback. Cancellation is honoured until publication starts. Successful
- * publication wins a concurrent abort: the caller receives the committed result, not an abort. Cleanup failure after
- * publication returns cleanupDegraded: true. On failure the original operation error is preserved; cleanup is
- * best-effort, so rejection does not guarantee that staging was removed.
+ * publication wins a concurrent abort: the caller receives the committed result, not an abort. On failure the
+ * original operation error is preserved; cleanup is best-effort, so rejection does not guarantee that staging was
+ * removed.
  *
  * SECURITY LIMIT: Node lacks portable dirfd-relative openat/renameat APIs. Identity and realpath rechecks detect
  * observed changes, but cannot prevent an external actor renaming or replacing directories between a check and a
@@ -148,7 +146,6 @@ export async function writeMarkdownExport(options: MarkdownExportOptions): Promi
   const result: MarkdownExportResult = { path: target, bytes, sha256: createHash("sha256").update(data).digest("hex") }
   const staging = await fs.mkdtemp(path.join(parent.canonical, ".markdown-export-"))
   const stagedFile = path.join(staging, "content.md")
-  let cleanupDegraded = false
   try {
     // mkdtemp creates mode 0700 (subject to umask); set it explicitly before use.
     await fs.chmod(staging, 0o700)
@@ -174,13 +171,13 @@ export async function writeMarkdownExport(options: MarkdownExportOptions): Promi
     try {
       await unlinkIfPresent(stagedFile)
     } catch {
-      cleanupDegraded = true
+      // Cleanup is best-effort: the file is gone, or the folder went with it.
     }
     try {
       await fs.rmdir(staging)
     } catch {
-      cleanupDegraded = true
+      // Cleanup is best-effort: the folder is gone, or a concurrent writer took it.
     }
   }
-  return cleanupDegraded ? { ...result, cleanupDegraded: true } : result
+  return result
 }

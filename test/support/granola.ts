@@ -80,7 +80,7 @@ interface Call {
 
 type ConnectionState = "connected" | "needs_auth" | "pending" | "failed" | "disabled"
 
-/** The 21 tools Granola's live server lists, in the names the plugin's manifest declares. */
+/** The 20 Granola tools the manifest declares: every tool except the hidden `sign_out`. */
 const TOOLS = [
   "add_note_to_folder",
   "create_folder",

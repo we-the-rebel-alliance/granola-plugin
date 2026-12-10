@@ -2,7 +2,7 @@
  * The plugin's one entry: `Plugin.define({ id, setup })`, the host gate, the accounts, the bundled skills, and one
  * `register` call.
  *
- * `register` wires doors 1–3 from `handlers`, resolves accounts and generates the access rules. This file never calls
+ * `register` wires doors 1 to 3 from `handlers`, resolves accounts and generates the access rules. This file never calls
  * `ctx.tool`, `ctx.rpc` or `ctx.permission` itself. Skills are registered here because the contract's `register` does
  * not register them.
  */

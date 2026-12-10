@@ -1004,14 +1004,14 @@ var require_foldFlowLines = __commonJS({
     var FOLD_FLOW = "flow";
     var FOLD_BLOCK = "block";
     var FOLD_QUOTED = "quoted";
-    function foldFlowLines(text5, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
+    function foldFlowLines(text4, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
       if (!lineWidth || lineWidth < 0)
-        return text5;
+        return text4;
       if (lineWidth < minContentWidth)
         minContentWidth = 0;
       const endStep = Math.max(1 + minContentWidth, 1 + lineWidth - indent.length);
-      if (text5.length <= endStep)
-        return text5;
+      if (text4.length <= endStep)
+        return text4;
       const folds = [];
       const escapedFolds = {};
       let end = lineWidth - indent.length;
@@ -1028,14 +1028,14 @@ var require_foldFlowLines = __commonJS({
       let escStart = -1;
       let escEnd = -1;
       if (mode === FOLD_BLOCK) {
-        i = consumeMoreIndentedLines(text5, i, indent.length);
+        i = consumeMoreIndentedLines(text4, i, indent.length);
         if (i !== -1)
           end = i + endStep;
       }
-      for (let ch; ch = text5[i += 1]; ) {
+      for (let ch; ch = text4[i += 1]; ) {
         if (mode === FOLD_QUOTED && ch === "\\") {
           escStart = i;
-          switch (text5[i + 1]) {
+          switch (text4[i + 1]) {
             case "x":
               i += 3;
               break;
@@ -1052,12 +1052,12 @@ var require_foldFlowLines = __commonJS({
         }
         if (ch === "\n") {
           if (mode === FOLD_BLOCK)
-            i = consumeMoreIndentedLines(text5, i, indent.length);
+            i = consumeMoreIndentedLines(text4, i, indent.length);
           end = i + indent.length + endStep;
           split = void 0;
         } else {
           if (ch === " " && prev && prev !== " " && prev !== "\n" && prev !== "	") {
-            const next = text5[i + 1];
+            const next = text4[i + 1];
             if (next && next !== " " && next !== "\n" && next !== "	")
               split = i;
           }
@@ -1069,12 +1069,12 @@ var require_foldFlowLines = __commonJS({
             } else if (mode === FOLD_QUOTED) {
               while (prev === " " || prev === "	") {
                 prev = ch;
-                ch = text5[i += 1];
+                ch = text4[i += 1];
                 overflow = true;
               }
               const j = i > escEnd + 1 ? i - 2 : escStart - 1;
               if (escapedFolds[j])
-                return text5;
+                return text4;
               folds.push(j);
               escapedFolds[j] = true;
               end = j + endStep;
@@ -1089,39 +1089,39 @@ var require_foldFlowLines = __commonJS({
       if (overflow && onOverflow)
         onOverflow();
       if (folds.length === 0)
-        return text5;
+        return text4;
       if (onFold)
         onFold();
-      let res = text5.slice(0, folds[0]);
+      let res = text4.slice(0, folds[0]);
       for (let i2 = 0; i2 < folds.length; ++i2) {
         const fold = folds[i2];
-        const end2 = folds[i2 + 1] || text5.length;
+        const end2 = folds[i2 + 1] || text4.length;
         if (fold === 0)
           res = `
-${indent}${text5.slice(0, end2)}`;
+${indent}${text4.slice(0, end2)}`;
         else {
           if (mode === FOLD_QUOTED && escapedFolds[fold])
-            res += `${text5[fold]}\\`;
+            res += `${text4[fold]}\\`;
           res += `
-${indent}${text5.slice(fold + 1, end2)}`;
+${indent}${text4.slice(fold + 1, end2)}`;
         }
       }
       return res;
     }
-    function consumeMoreIndentedLines(text5, i, indent) {
+    function consumeMoreIndentedLines(text4, i, indent) {
       let end = i;
       let start = i + 1;
-      let ch = text5[start];
+      let ch = text4[start];
       while (ch === " " || ch === "	") {
         if (i < start + indent) {
-          ch = text5[++i];
+          ch = text4[++i];
         } else {
           do {
-            ch = text5[++i];
+            ch = text4[++i];
           } while (ch && ch !== "\n");
           end = i;
           start = i + 1;
-          ch = text5[start];
+          ch = text4[start];
         }
       }
       return end;
@@ -16862,8 +16862,8 @@ function credentialValue(value, quoted, key, query) {
   if (v.length < (loose ? 8 : 6)) return false;
   return /\d/.test(v) || /[^A-Za-z0-9]/.test(v) || /.[A-Z]/.test(v);
 }
-function secretFindings(text5) {
-  const value = String(text5 ?? "");
+function secretFindings(text4) {
+  const value = String(text4 ?? "");
   const findings = [];
   const add = (kind, index, assignment) => {
     findings.push(assignment === void 0 ? { kind, index } : { kind, index, assignment });
@@ -16901,8 +16901,8 @@ function secretFindings(text5) {
   }
   return findings;
 }
-function secretKinds(text5) {
-  return [...new Set(secretFindings(text5).map((finding) => finding.kind))];
+function secretKinds(text4) {
+  return [...new Set(secretFindings(text4).map((finding) => finding.kind))];
 }
 
 // node_modules/@we-the-rebel-alliance/plugin-contract/dist/chunks/chunk-RYXFJ53Z.js
@@ -17527,15 +17527,15 @@ var IDENTITY_MAX = 320;
 var REASON_MAX = 160;
 function redactReason(reason) {
   if (typeof reason !== "string" || reason.length === 0) return "No reason was given.";
-  let text5 = reason.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().replace(/([?&][^=\s&]+)=[^&\s]*/g, "$1=\u2026").replace(/\b(Bearer|Basic)\s+\S+/gi, "$1 \u2026").replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g, "\u2026").replace(/\b(?:sk|pk|rk|ghp|gho|ghs|xox[abp])[-_][A-Za-z0-9_-]{12,}\b/g, "\u2026").replace(/\b[A-Za-z0-9_-]{40,}\b/g, "\u2026");
-  if (text5.length === 0) text5 = "No reason was given.";
-  if (text5.length > REASON_MAX) {
+  let text4 = reason.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().replace(/([?&][^=\s&]+)=[^&\s]*/g, "$1=\u2026").replace(/\b(Bearer|Basic)\s+\S+/gi, "$1 \u2026").replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g, "\u2026").replace(/\b(?:sk|pk|rk|ghp|gho|ghs|xox[abp])[-_][A-Za-z0-9_-]{12,}\b/g, "\u2026").replace(/\b[A-Za-z0-9_-]{40,}\b/g, "\u2026");
+  if (text4.length === 0) text4 = "No reason was given.";
+  if (text4.length > REASON_MAX) {
     let end = REASON_MAX - 1;
-    const code2 = text5.charCodeAt(end - 1);
+    const code2 = text4.charCodeAt(end - 1);
     if (end > 0 && code2 >= 55296 && code2 <= 56319) end--;
-    text5 = `${text5.slice(0, end)}\u2026`;
+    text4 = `${text4.slice(0, end)}\u2026`;
   }
-  return text5;
+  return text4;
 }
 function statusShortfall(shortfall) {
   return {
@@ -17658,14 +17658,14 @@ function defaultEventLogPath(name) {
   return join(data, "opencode", "plugin-data", name, "events.jsonl");
 }
 function pseudonym(kind, value) {
-  const text5 = value.trim() === "" ? "unknown" : value;
-  return `${kind}_${createHash("sha256").update(`${kind}\0${text5}`).digest("hex").slice(0, 32)}`;
+  const text4 = value.trim() === "" ? "unknown" : value;
+  return `${kind}_${createHash("sha256").update(`${kind}\0${text4}`).digest("hex").slice(0, 32)}`;
 }
 var SAFE_TEXT_MAX = 128;
 function safeText(value, fallback) {
-  const text5 = value.trim() === "" ? fallback : value;
-  if (secretKinds(text5).length > 0) return "redacted";
-  const plain23 = text5.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+  const text4 = value.trim() === "" ? fallback : value;
+  if (secretKinds(text4).length > 0) return "redacted";
+  const plain23 = text4.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
   if (plain23 === "") return fallback;
   return plain23.length > SAFE_TEXT_MAX ? plain23.slice(0, SAFE_TEXT_MAX) : plain23;
 }
@@ -17751,8 +17751,8 @@ function serialise(value) {
     return void 0;
   }
 }
-function holdsSecret(text5) {
-  return secretKinds(text5).length > 0;
+function holdsSecret(text4) {
+  return secretKinds(text4).length > 0;
 }
 var ACCOUNT = ALIAS_PATTERN;
 var ONE_LINE_RE = /^[^\r\n]+$/;
@@ -17826,11 +17826,11 @@ function isPlainObject2(value) {
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
-function surrogateProblem(text5) {
-  for (let index = 0; index < text5.length; index++) {
-    const unit = text5.charCodeAt(index);
+function surrogateProblem(text4) {
+  for (let index = 0; index < text4.length; index++) {
+    const unit = text4.charCodeAt(index);
     if (unit >= 55296 && unit <= 56319) {
-      const next = text5.charCodeAt(index + 1);
+      const next = text4.charCodeAt(index + 1);
       if (!(next >= 56320 && next <= 57343)) return "holds a lone surrogate";
       index++;
     } else if (unit >= 56320 && unit <= 57343) {
@@ -17849,18 +17849,18 @@ function textProblem(value, what, max = 200) {
   return void 0;
 }
 function accountProblem(value) {
-  const text5 = textProblem(value, "the account", 32);
-  if (text5 !== void 0) return text5;
+  const text4 = textProblem(value, "the account", 32);
+  if (text4 !== void 0) return text4;
   return ACCOUNT_ALIAS.test(value) ? void 0 : "the account is not an alias: lowercase letters, digits and underscores, starting with a letter";
 }
 function kidProblem(value) {
-  const text5 = textProblem(value, "the key id", 64);
-  if (text5 !== void 0) return text5;
+  const text4 = textProblem(value, "the key id", 64);
+  if (text4 !== void 0) return text4;
   return KID.test(value) ? void 0 : "the key id holds a character other than letters, digits, dot, underscore, colon or hyphen";
 }
 function jtiProblem(value) {
-  const text5 = textProblem(value, "the grant id", 128);
-  if (text5 !== void 0) return text5;
+  const text4 = textProblem(value, "the grant id", 128);
+  if (text4 !== void 0) return text4;
   return JTI.test(value) ? void 0 : "the grant id holds a character other than letters, digits, dot, underscore, colon or hyphen";
 }
 function hashProblem(value, what) {
@@ -17875,15 +17875,15 @@ var GrantInputError = class extends Error {
 var INDEX = /^(?:0|[1-9]\d*)$/;
 var MAX_SCOPE_TEXT = 200;
 var CONTROL2 = /[\u0000-\u001f\u007f-\u009f]/;
-function emit(sink, text5) {
-  sink.bytes += Buffer.byteLength(text5, "utf8");
+function emit(sink, text4) {
+  sink.bytes += Buffer.byteLength(text4, "utf8");
   if (sink.bytes > MAX_INPUT_BYTES) throw new GrantInputError(`the canonical JSON is over ${MAX_INPUT_BYTES} bytes`);
-  sink.parts.push(text5);
+  sink.parts.push(text4);
 }
-function emitString(sink, text5) {
-  const surrogate = surrogateProblem(text5);
+function emitString(sink, text4) {
+  const surrogate = surrogateProblem(text4);
   if (surrogate !== void 0) throw new GrantInputError(`a string ${surrogate}`);
-  emit(sink, JSON.stringify(text5));
+  emit(sink, JSON.stringify(text4));
 }
 function dataProperty(value, key, what) {
   const descriptor = Object.getOwnPropertyDescriptor(value, key);
@@ -18007,7 +18007,7 @@ var StrictJsonError = class extends Error {
   }
 };
 var NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/;
-function strictJson(text5, what) {
+function strictJson(text4, what) {
   let index = 0;
   const fail = (detail2) => {
     throw new StrictJsonError(`${what} ${detail2}`);
@@ -18016,22 +18016,22 @@ function strictJson(text5, what) {
     throw new StrictJsonError(`${what} holds a duplicate key`);
   };
   const skip = () => {
-    while (index < text5.length) {
-      const character = text5[index];
+    while (index < text4.length) {
+      const character = text4[index];
       if (character === " " || character === "	" || character === "\n" || character === "\r") index++;
       else break;
     }
   };
   const parseString = () => {
-    if (text5[index] !== '"') fail("is not JSON");
+    if (text4[index] !== '"') fail("is not JSON");
     const start = index;
     index++;
-    while (index < text5.length) {
-      const code2 = text5.charCodeAt(index);
+    while (index < text4.length) {
+      const code2 = text4.charCodeAt(index);
       if (code2 === 34) {
         index++;
         try {
-          return JSON.parse(text5.slice(start, index));
+          return JSON.parse(text4.slice(start, index));
         } catch {
           return fail("is not JSON");
         }
@@ -18046,13 +18046,13 @@ function strictJson(text5, what) {
     return fail("is not JSON");
   };
   const parseNumber = () => {
-    const match = NUMBER.exec(text5.slice(index));
+    const match = NUMBER.exec(text4.slice(index));
     if (match === null) return fail("is not JSON");
     index += match[0].length;
     return Number(match[0]);
   };
   const literal2 = (word, value) => {
-    if (!text5.startsWith(word, index)) fail("is not JSON");
+    if (!text4.startsWith(word, index)) fail("is not JSON");
     index += word.length;
     return value;
   };
@@ -18061,18 +18061,18 @@ function strictJson(text5, what) {
     index++;
     const out = [];
     skip();
-    if (text5[index] === "]") {
+    if (text4[index] === "]") {
       index++;
       return out;
     }
     while (true) {
       out.push(parseValue(depth + 1));
       skip();
-      if (text5[index] === ",") {
+      if (text4[index] === ",") {
         index++;
         continue;
       }
-      if (text5[index] === "]") {
+      if (text4[index] === "]") {
         index++;
         return out;
       }
@@ -18085,7 +18085,7 @@ function strictJson(text5, what) {
     const out = /* @__PURE__ */ Object.create(null);
     const keys = /* @__PURE__ */ new Set();
     skip();
-    if (text5[index] === "}") {
+    if (text4[index] === "}") {
       index++;
       return out;
     }
@@ -18095,15 +18095,15 @@ function strictJson(text5, what) {
       if (keys.has(key)) duplicate();
       keys.add(key);
       skip();
-      if (text5[index] !== ":") fail("is not JSON");
+      if (text4[index] !== ":") fail("is not JSON");
       index++;
       out[key] = parseValue(depth + 1);
       skip();
-      if (text5[index] === ",") {
+      if (text4[index] === ",") {
         index++;
         continue;
       }
-      if (text5[index] === "}") {
+      if (text4[index] === "}") {
         index++;
         return out;
       }
@@ -18112,7 +18112,7 @@ function strictJson(text5, what) {
   };
   const parseValue = (depth) => {
     skip();
-    const character = text5[index];
+    const character = text4[index];
     if (character === "{") return parseObject(depth + 1);
     if (character === "[") return parseArray(depth + 1);
     if (character === '"') return parseString();
@@ -18126,7 +18126,7 @@ function strictJson(text5, what) {
     skip();
     const value = parseValue(1);
     skip();
-    if (index !== text5.length) fail("is not JSON");
+    if (index !== text4.length) fail("is not JSON");
     return { ok: true, value };
   } catch (error2) {
     if (error2 instanceof StrictJsonError) return { ok: false, reason: error2.message };
@@ -18293,48 +18293,48 @@ function requestInvalid(reason) {
 }
 function normalizeRequest(request) {
   if (!isPlainObject2(request)) return requestInvalid("the request is not an object");
-  const record5 = request;
-  const actProblem = textProblem(record5["act"], "the requested action");
+  const record4 = request;
+  const actProblem = textProblem(record4["act"], "the requested action");
   if (actProblem !== void 0) return requestInvalid(actProblem);
-  const act = record5["act"];
-  const actions = record5["actions"];
+  const act = record4["act"];
+  const actions = record4["actions"];
   if (!isPlainObject2(actions)) return requestInvalid("the request has no actions map");
   if (!Object.hasOwn(actions, act)) return { ok: false, code: "GRANT_ACTION_DISALLOWED", reason: "the requested action is not one this verifier accepts" };
   const rule = actions[act];
   if (rule !== "required" && rule !== "optional") return requestInvalid("an action's confirmation rule is neither required nor optional");
-  const keysValue = record5["keys"];
+  const keysValue = record4["keys"];
   if (!isPlainObject2(keysValue)) return requestInvalid("the request has no trusted keys");
   if (!isPlainObject2(keysValue["keys"])) return requestInvalid("the trusted keys are not a map of key id to key");
   const revoked = keysValue["revoked"];
   if (revoked !== void 0 && (!Array.isArray(revoked) || revoked.some((kid) => typeof kid !== "string"))) {
     return requestInvalid("the revoked key ids are not a list of strings");
   }
-  const audience = textProblem(record5["audience"], "the expected audience");
+  const audience = textProblem(record4["audience"], "the expected audience");
   if (audience !== void 0) return requestInvalid(audience);
-  const consumer = textProblem(record5["consumer"], "the expected consumer");
+  const consumer = textProblem(record4["consumer"], "the expected consumer");
   if (consumer !== void 0) return requestInvalid(consumer);
-  const capability = textProblem(record5["capability"], "the expected capability");
+  const capability = textProblem(record4["capability"], "the expected capability");
   if (capability !== void 0) return requestInvalid(capability);
-  const account = accountProblem(record5["account"]);
+  const account = accountProblem(record4["account"]);
   if (account !== void 0) return requestInvalid(account);
-  const manifest2 = hashProblem(record5["manifest"], "the expected manifest hash");
+  const manifest2 = hashProblem(record4["manifest"], "the expected manifest hash");
   if (manifest2 !== void 0) return requestInvalid(manifest2);
   let scope2;
   try {
-    scope2 = canonicalScope(record5["scope"]);
+    scope2 = canonicalScope(record4["scope"]);
   } catch (error2) {
     return requestInvalid(error2 instanceof Error ? error2.message : "the expected scope cannot be read");
   }
-  const now = record5["now"];
+  const now = record4["now"];
   if (typeof now !== "number" || !Number.isFinite(now) || now < 0) return requestInvalid("the current time is not a number of seconds");
-  const store = record5["store"];
+  const store = record4["store"];
   if (typeof store !== "object" || store === null || typeof store.consume !== "function") return requestInvalid("the request has no store");
-  const skew = record5["clockSkewSec"];
+  const skew = record4["clockSkewSec"];
   const clockSkewSec = skew === void 0 ? DEFAULT_CLOCK_SKEW_SEC : skew;
   if (typeof clockSkewSec !== "number" || !Number.isFinite(clockSkewSec) || clockSkewSec < 0 || clockSkewSec > MAX_CLOCK_SKEW_SEC) {
     return requestInvalid(`the clock skew is not between 0 and ${MAX_CLOCK_SKEW_SEC} seconds`);
   }
-  const lifetime = record5["maxLifetimeSec"];
+  const lifetime = record4["maxLifetimeSec"];
   const maxLifetimeSec = lifetime === void 0 ? DEFAULT_MAX_LIFETIME_SEC : lifetime;
   if (typeof maxLifetimeSec !== "number" || !Number.isFinite(maxLifetimeSec) || maxLifetimeSec < 1 || maxLifetimeSec > MAX_LIFETIME_SEC) {
     return requestInvalid(`the maximum lifetime is not between 1 and ${MAX_LIFETIME_SEC} seconds`);
@@ -18342,17 +18342,17 @@ function normalizeRequest(request) {
   return {
     ok: true,
     value: {
-      grant: record5["grant"],
-      input: record5["input"],
+      grant: record4["grant"],
+      input: record4["input"],
       act,
       rule,
       keys: keysValue,
-      audience: record5["audience"],
-      consumer: record5["consumer"],
-      capability: record5["capability"],
-      account: record5["account"],
+      audience: record4["audience"],
+      consumer: record4["consumer"],
+      capability: record4["capability"],
+      account: record4["account"],
       scope: scope2,
-      manifest: record5["manifest"],
+      manifest: record4["manifest"],
       now,
       store,
       clockSkewSec,
@@ -19995,20 +19995,20 @@ var plain5 = (value) => typeof value === "object" && value !== null && !Array.is
 function refusalOf(error2) {
   if (error2 instanceof RegisterError) return error2.refusal;
   if (!plain5(error2) && !(error2 instanceof Error)) return void 0;
-  const record5 = error2;
-  const data = plain5(record5["data"]) ? record5["data"] : {};
-  const message2 = typeof record5["message"] === "string" ? record5["message"] : String(error2);
-  const raw = [record5["code"], data["code"], /^([A-Z][A-Z0-9_]*):/.exec(message2)?.[1]].find((code22) => typeof code22 === "string");
+  const record4 = error2;
+  const data = plain5(record4["data"]) ? record4["data"] : {};
+  const message2 = typeof record4["message"] === "string" ? record4["message"] : String(error2);
+  const raw = [record4["code"], data["code"], /^([A-Z][A-Z0-9_]*):/.exec(message2)?.[1]].find((code22) => typeof code22 === "string");
   if (raw === void 0) return void 0;
   const code2 = errorCodeOf(raw);
   if (code2 === void 0) return void 0;
-  const next = typeof record5["next"] === "string" ? record5["next"] : typeof data["next"] === "string" ? data["next"] : void 0;
+  const next = typeof record4["next"] === "string" ? record4["next"] : typeof data["next"] === "string" ? data["next"] : void 0;
   const fromMessage = /^[A-Z][A-Z0-9_]*:\s*([^]*?)(?:\.\s*Next step:\s*([^]*))?$/.exec(message2.split(/\r?\n/, 1)[0] ?? "");
-  const what = typeof record5["what"] === "string" ? record5["what"] : fromMessage?.[1] ?? message2.replace(/^[A-Z][A-Z0-9_]*:\s*/, "");
+  const what = typeof record4["what"] === "string" ? record4["what"] : fromMessage?.[1] ?? message2.replace(/^[A-Z][A-Z0-9_]*:\s*/, "");
   const step = next ?? fromMessage?.[2];
   if (step === void 0 || step.trim() === "") return void 0;
-  const account = typeof data["account"] === "string" ? data["account"] : typeof record5["account"] === "string" ? record5["account"] : void 0;
-  const shortfall = shortfallOf(data["shortfall"] ?? record5["shortfall"]);
+  const account = typeof data["account"] === "string" ? data["account"] : typeof record4["account"] === "string" ? record4["account"] : void 0;
+  const shortfall = shortfallOf(data["shortfall"] ?? record4["shortfall"]);
   return refusal(code2, redactReason(what), redactReason(step), { ...account === void 0 ? {} : { account }, ...shortfall === void 0 ? {} : { shortfall } });
 }
 function permissionRefusal(error2, what) {
@@ -20099,15 +20099,15 @@ function planStore(options = {}) {
     record(answer, account, method) {
       prune();
       let stored;
-      let text5;
+      let text4;
       try {
         stored = structuredClone(answer);
-        text5 = JSON.stringify(stored);
+        text4 = JSON.stringify(stored);
       } catch {
         return { ok: false, code: "PLAN_INVALID", problems: ["the plan holds a value a copy cannot carry; a plan answer is plain JSON"] };
       }
-      if (text5 === void 0) return { ok: false, code: "PLAN_INVALID", problems: ["the plan is not JSON; a plan answer is a JSON object"] };
-      const bytes = Buffer.byteLength(text5);
+      if (text4 === void 0) return { ok: false, code: "PLAN_INVALID", problems: ["the plan is not JSON; a plan answer is a JSON object"] };
+      const bytes = Buffer.byteLength(text4);
       if (bytes > PLAN_MAX_BYTES) {
         return { ok: false, code: "PLAN_INVALID", problems: [`the plan is ${bytes} bytes of JSON, over the ${PLAN_MAX_BYTES}-byte limit`] };
       }
@@ -20672,8 +20672,8 @@ function toolRegistrations(environment, context, bus) {
         trace.allowedBy = effect === "ask" ? "ask" : "rule";
         const value = await execute(environment, entry, prepared, toolCall(callContext, door), bus);
         environment.telemetry.record({ entry, door, trace, outcome: "ok", durationMs: performance.now() - started, value });
-        const text5 = textAnswerOf(value);
-        return text5 === void 0 ? { output: value, content: textOf(value) } : { output: value, content: text5.content, ...text5.metadata === void 0 ? {} : { metadata: text5.metadata } };
+        const text4 = textAnswerOf(value);
+        return text4 === void 0 ? { output: value, content: textOf(value) } : { output: value, content: text4.content, ...text4.metadata === void 0 ? {} : { metadata: text4.metadata } };
       } catch (error2) {
         if (prepared?.reservation !== void 0) environment.plans.release(prepared.reservation);
         const failure3 = error2 instanceof RegisterError ? error2.refusal : permissionRefusal(error2, `${environment.name}.${entry.name}`);
@@ -20694,9 +20694,9 @@ async function installTools(context, environment, bus) {
 var plain52 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var SAFE_TEXT_MAX2 = 128;
 function safeText2(value, fallback) {
-  const text5 = value.trim() === "" ? fallback : value;
-  if (secretKinds(text5).length > 0) return "redacted";
-  const plainText = text5.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+  const text4 = value.trim() === "" ? fallback : value;
+  if (secretKinds(text4).length > 0) return "redacted";
+  const plainText = text4.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
   if (plainText === "") return fallback;
   return plainText.length > SAFE_TEXT_MAX2 ? plainText.slice(0, SAFE_TEXT_MAX2) : plainText;
 }
@@ -20765,11 +20765,11 @@ function createBus(name, registration) {
       if (!BUS_EVENTS.includes(event)) {
         return { ok: false, reason: "invalid", problems: ["event: must be one of changed, status, account"] };
       }
-      const text5 = serialise(data);
-      if (text5 !== void 0 && holdsSecret(text5)) return { ok: false, reason: "secret" };
+      const text4 = serialise(data);
+      if (text4 !== void 0 && holdsSecret(text4)) return { ok: false, reason: "secret" };
       const checked2 = checkBusData(name, event, data);
       if (!checked2.ok) return { ok: false, reason: "invalid", problems: checked2.problems };
-      if (text5 === void 0) return { ok: false, reason: "invalid", problems: ["data: must be JSON"] };
+      if (text4 === void 0) return { ok: false, reason: "invalid", problems: ["data: must be JSON"] };
       try {
         await registration.events.emit(event, checked2.value);
       } catch {
@@ -20840,17 +20840,17 @@ var TOKEN = new RegExp(
 );
 var ATTRIBUTE = new RegExp(`(${NAME})\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "g");
 var NAMED = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-function decode2(text5) {
-  return text5.replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|(amp|lt|gt|quot|apos));/gi, (whole, decimal, hex3, name) => {
+function decode2(text4) {
+  return text4.replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|(amp|lt|gt|quot|apos));/gi, (whole, decimal, hex3, name) => {
     if (name) return NAMED[name.toLowerCase()];
     const code2 = decimal ? Number(decimal) : Number.parseInt(hex3, 16);
     return code2 > 0 && code2 <= 1114111 ? String.fromCodePoint(code2) : whole;
   });
 }
-function isMarkup(text5) {
-  return new RegExp(`<${NAME}[\\s/>]`).test(text5);
+function isMarkup(text4) {
+  return new RegExp(`<${NAME}[\\s/>]`).test(text4);
 }
-function parse4(text5) {
+function parse4(text4) {
   const root = { name: "", attributes: {}, children: [] };
   const stack = [root];
   const append = (value) => {
@@ -20861,8 +20861,8 @@ function parse4(text5) {
     else children.push(value);
   };
   let offset = 0;
-  for (const match of text5.matchAll(TOKEN)) {
-    append(decode2(text5.slice(offset, match.index)));
+  for (const match of text4.matchAll(TOKEN)) {
+    append(decode2(text4.slice(offset, match.index)));
     offset = match.index + match[0].length;
     const [, cdata, closing, opening, attributes, selfClosing] = match;
     if (cdata !== void 0) append(cdata);
@@ -20875,12 +20875,12 @@ function parse4(text5) {
       if (!selfClosing) stack.push(element);
     }
   }
-  append(decode2(text5.slice(offset)));
+  append(decode2(text4.slice(offset)));
   return root;
 }
-function readAttributes(text5) {
+function readAttributes(text4) {
   const attributes = {};
-  for (const match of text5.matchAll(ATTRIBUTE)) attributes[match[1]] = decode2(match[2] ?? match[3] ?? "");
+  for (const match of text4.matchAll(ATTRIBUTE)) attributes[match[1]] = decode2(match[2] ?? match[3] ?? "");
   return attributes;
 }
 function elements(element) {
@@ -20942,12 +20942,12 @@ function meetingFacts(meeting) {
     ...summary ? { summary } : {}
   };
 }
-function readMeetings(text5) {
-  if (!isMarkup(text5)) return [];
-  return findAll(parse4(text5), "meeting").flatMap((meeting) => meetingFacts(meeting) ?? []);
+function readMeetings(text4) {
+  if (!isMarkup(text4)) return [];
+  return findAll(parse4(text4), "meeting").flatMap((meeting) => meetingFacts(meeting) ?? []);
 }
-function readMeetingsPage(text5) {
-  const root = isMarkup(text5) ? parse4(text5) : { name: "", attributes: {}, children: [] };
+function readMeetingsPage(text4) {
+  const root = isMarkup(text4) ? parse4(text4) : { name: "", attributes: {}, children: [] };
   const pagination = findAll(root, "pagination").at(-1);
   const next = nonEmpty2(pagination?.attributes.next_cursor);
   const status = pagination?.attributes.completion_status?.trim().toLowerCase();
@@ -20959,10 +20959,10 @@ function readMeetingsPage(text5) {
 }
 function accountEmail(result) {
   const candidates = [result.output];
-  const text5 = resultText(result).trim();
-  if (text5.startsWith("{")) {
+  const text4 = resultText(result).trim();
+  if (text4.startsWith("{")) {
     try {
-      candidates.push(JSON.parse(text5));
+      candidates.push(JSON.parse(text4));
     } catch {
     }
   }
@@ -20972,8 +20972,8 @@ function accountEmail(result) {
     const email3 = nested && typeof nested.email === "string" ? nested.email.trim().toLowerCase() : void 0;
     if (email3 && EMAIL.test(email3)) return email3;
   }
-  if (isMarkup(text5)) {
-    const root = parse4(text5);
+  if (isMarkup(text4)) {
+    const root = parse4(text4);
     const element = findAll(root, "connected_user_email")[0];
     const attribute = findAll(root, "meetings_data").map((data) => data.attributes.connected_user_email).find(Boolean);
     const email3 = (element ? textContent(element) : attribute)?.trim().toLowerCase();
@@ -20981,9 +20981,9 @@ function accountEmail(result) {
   }
   return void 0;
 }
-function connectedEmails(text5) {
-  if (!isMarkup(text5)) return [];
-  const root = parse4(text5);
+function connectedEmails(text4) {
+  if (!isMarkup(text4)) return [];
+  const root = parse4(text4);
   const named = [
     ...findAll(root, "connected_user_email").map((element) => textContent(element)),
     ...findAll(root, "meetings_data").flatMap((data) => data.attributes.connected_user_email === void 0 ? [] : [data.attributes.connected_user_email])
@@ -20992,10 +20992,10 @@ function connectedEmails(text5) {
 }
 function accountScopes(result) {
   const candidates = [result.output];
-  const text5 = resultText(result).trim();
-  if (text5.startsWith("{")) {
+  const text4 = resultText(result).trim();
+  if (text4.startsWith("{")) {
     try {
-      candidates.push(JSON.parse(text5));
+      candidates.push(JSON.parse(text4));
     } catch {
     }
   }
@@ -21010,10 +21010,10 @@ function accountScopes(result) {
 }
 function accountPlan(result) {
   const candidates = [result.output];
-  const text5 = resultText(result).trim();
-  if (text5.startsWith("{")) {
+  const text4 = resultText(result).trim();
+  if (text4.startsWith("{")) {
     try {
-      candidates.push(JSON.parse(text5));
+      candidates.push(JSON.parse(text4));
     } catch {
     }
   }
@@ -21252,8 +21252,8 @@ function positionOf(cursor, alias) {
 var isoFloor = (time3) => new Date(Math.floor(time3 / 1e3) * 1e3).toISOString();
 var isoCeil = (time3) => new Date(Math.ceil(time3 / 1e3) * 1e3).toISOString();
 async function getMeetings(listing, ids) {
-  const text5 = resultText(await listing.read("get_meetings", { meeting_ids: ids, max_participants: MAX_PARTICIPANTS, attachments: "none" }));
-  const named = connectedEmails(text5);
+  const text4 = resultText(await listing.read("get_meetings", { meeting_ids: ids, max_participants: MAX_PARTICIPANTS, attachments: "none" }));
+  const named = connectedEmails(text4);
   if (named.some((email3) => email3 !== listing.email)) {
     throw new SourceError({
       code: "ACCOUNT_MISMATCH",
@@ -21261,7 +21261,7 @@ async function getMeetings(listing, ids) {
       next: `Sign ${listing.alias} out and in again with the account it should use, then retry.`
     });
   }
-  const meetings = readMeetings(text5);
+  const meetings = readMeetings(text4);
   if (named.length === 0 && meetings.length > 0) throw accountUnnamed(listing.alias);
   if (named.length > 0) listing.verified = true;
   return meetings;
@@ -21412,8 +21412,8 @@ async function meetingsList(read, alias, now, expectedEmail) {
   }
   if (found.length > 0) {
     const first = [...new Set(found.map((meeting) => meeting.id))].slice(0, DETAIL_BATCH);
-    const text5 = resultText(await read("get_meetings", { meeting_ids: first, max_participants: MAX_PARTICIPANTS, attachments: "none" }));
-    const named = connectedEmails(text5);
+    const text4 = resultText(await read("get_meetings", { meeting_ids: first, max_participants: MAX_PARTICIPANTS, attachments: "none" }));
+    const named = connectedEmails(text4);
     if (named.length === 0) throw accountUnnamed(alias);
     if (expectedEmail !== void 0 && named.some((email3) => email3 !== expectedEmail)) {
       throw new SourceError({
@@ -21565,8 +21565,8 @@ function label(name) {
   return words ? words[0].toUpperCase() + words.slice(1) : name;
 }
 function code(value) {
-  const text5 = oneLine2(value, 200);
-  return text5.includes("`") ? `\`\` ${text5} \`\`` : `\`${text5}\``;
+  const text4 = oneLine2(value, 200);
+  return text4.includes("`") ? `\`\` ${text4} \`\`` : `\`${text4}\``;
 }
 function attributeList(attributes, skip = /* @__PURE__ */ new Set()) {
   return Object.entries(attributes).filter(([name, value]) => !skip.has(name) && value.trim()).map(([name, value]) => `${label(name).toLowerCase()}: ${oneLine2(value)}`).join(", ");
@@ -21574,12 +21574,12 @@ function attributeList(attributes, skip = /* @__PURE__ */ new Set()) {
 function item2(element) {
   const name = element.attributes.name?.trim();
   const details = attributeList(element.attributes, /* @__PURE__ */ new Set(["name"]));
-  const text5 = oneLine2(textContent(element), 2e3);
+  const text4 = oneLine2(textContent(element), 2e3);
   const head = name ? oneLine2(name) : label(element.name);
-  return `${head}${details ? ` (${details})` : ""}${text5 ? `: ${text5}` : ""}`;
+  return `${head}${details ? ` (${details})` : ""}${text4 ? `: ${text4}` : ""}`;
 }
-function trimBlankLines(text5) {
-  return text5.replace(/^\s*\n/, "").replace(/\s+$/, "");
+function trimBlankLines(text4) {
+  return text4.replace(/^\s*\n/, "").replace(/\s+$/, "");
 }
 function block(element) {
   const details = attributeList(element.attributes);
@@ -21613,8 +21613,8 @@ function blocks(parent) {
   flush();
   return result;
 }
-function fromMarkup(text5) {
-  const root = parse4(text5);
+function fromMarkup(text4) {
+  const root = parse4(text4);
   const meetings = findAll(root, "meeting");
   if (!meetings.length) {
     const hints = findAll(root, "not_found_hint");
@@ -21644,27 +21644,27 @@ function fromValue(value) {
     if (Array.isArray(entry)) return entry.flatMap((part) => scalar(part) !== void 0 ? [`${indent}- ${oneLine2(scalar(part), 2e3)}`] : lines(part, depth));
     if (entry && typeof entry === "object") {
       return Object.entries(entry).flatMap(([key, part]) => {
-        const text6 = scalar(part);
-        return text6 !== void 0 ? [`${indent}- ${label(key)}: ${oneLine2(text6, 2e3)}`] : [`${indent}- ${label(key)}:`, ...lines(part, depth + 1)];
+        const text5 = scalar(part);
+        return text5 !== void 0 ? [`${indent}- ${label(key)}: ${oneLine2(text5, 2e3)}`] : [`${indent}- ${label(key)}:`, ...lines(part, depth + 1)];
       });
     }
-    const text5 = scalar(entry);
-    return text5 === void 0 ? [] : [`${indent}- ${oneLine2(text5, 2e3)}`];
+    const text4 = scalar(entry);
+    return text4 === void 0 ? [] : [`${indent}- ${oneLine2(text4, 2e3)}`];
   };
   for (const [key, entry] of Object.entries(value)) {
     if (TITLE_ATTRIBUTES.has(key)) continue;
-    const text5 = scalar(entry);
-    if (text5 !== void 0 && !text5.includes("\n")) details.push([label(key), oneLine2(text5)]);
-    else if (text5 !== void 0) blocks2.push({ heading: label(key), body: trimBlankLines(text5) });
+    const text4 = scalar(entry);
+    if (text4 !== void 0 && !text4.includes("\n")) details.push([label(key), oneLine2(text4)]);
+    else if (text4 !== void 0) blocks2.push({ heading: label(key), body: trimBlankLines(text4) });
     else if (entry !== null) blocks2.push({ heading: label(key), body: lines(entry, 0).join("\n") });
   }
   const title = typeof value.title === "string" ? oneLine2(value.title) : void 0;
   const url2 = safeURL(typeof value.url === "string" ? value.url : void 0);
   return { ...title ? { title } : {}, ...url2 ? { url: url2 } : {}, details, blocks: blocks2, missing: false };
 }
-function json2(text5) {
+function json2(text4) {
   try {
-    return JSON.parse(text5);
+    return JSON.parse(text4);
   } catch {
     return void 0;
   }
@@ -21672,9 +21672,9 @@ function json2(text5) {
 function readNotes(output) {
   const value = typeof output === "string" && output.trimStart().startsWith("{") ? json2(output) : output;
   if (value && typeof value === "object" && !Array.isArray(value)) return fromValue(value);
-  const text5 = typeof output === "string" ? output : "";
-  if (isMarkup(text5)) return fromMarkup(text5);
-  const body = trimBlankLines(text5);
+  const text4 = typeof output === "string" ? output : "";
+  if (isMarkup(text4)) return fromMarkup(text4);
+  const body = trimBlankLines(text4);
   return body ? { details: [], blocks: [{ body }], missing: false } : { details: [], blocks: [], missing: true };
 }
 function frontMatter(document) {
@@ -21737,28 +21737,22 @@ function renderDocument(document) {
 var TRANSCRIPT_TOOL = "get_meeting_transcript";
 var PLAN_REFUSAL = /\btranscripts?\b[^.]*\bpaid\b/i;
 var NOT_ON_PLAN = "not_on_plan";
-var record4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-function text4(result) {
-  if (typeof result.output === "string") return result.output;
-  if (typeof result.content === "string") return result.content;
-  return (Array.isArray(result.content) ? result.content : []).flatMap((part) => record4(part) && part.type === "text" && typeof part.text === "string" ? [part.text] : []).join("\n");
-}
 function structured(result) {
-  if (record4(result.output)) return result.output;
-  const body = text4(result).trim();
+  if (record3(result.output)) return result.output;
+  const body = resultText(result).trim();
   if (!body.startsWith("{")) return void 0;
   try {
     const value = JSON.parse(body);
-    return record4(value) ? value : void 0;
+    return record3(value) ? value : void 0;
   } catch {
     return void 0;
   }
 }
 function readPage(result) {
   const value = structured(result);
-  if (!value || !("transcript" in value)) return { text: text4(result), endsMidUtterance: false };
+  if (!value || !("transcript" in value)) return { text: resultText(result), endsMidUtterance: false };
   const transcript = typeof value.transcript === "string" ? value.transcript : null;
-  const unavailable = record4(value.transcript_unavailable) ? value.transcript_unavailable.reason : value.transcript_unavailable;
+  const unavailable = record3(value.transcript_unavailable) ? value.transcript_unavailable.reason : value.transcript_unavailable;
   const next = value.truncated === true && Number.isSafeInteger(value.next_offset) ? value.next_offset : void 0;
   return {
     text: transcript,
@@ -22012,7 +22006,6 @@ async function writeMarkdownExport(options) {
   const result = { path: target, bytes, sha256: createHash6("sha256").update(data).digest("hex") };
   const staging = await fs2.mkdtemp(path2.join(parent.canonical, ".markdown-export-"));
   const stagedFile = path2.join(staging, "content.md");
-  let cleanupDegraded = false;
   try {
     await fs2.chmod(staging, 448);
     signal?.throwIfAborted();
@@ -22036,15 +22029,13 @@ async function writeMarkdownExport(options) {
     try {
       await unlinkIfPresent(stagedFile);
     } catch {
-      cleanupDegraded = true;
     }
     try {
       await fs2.rmdir(staging);
     } catch {
-      cleanupDegraded = true;
     }
   }
-  return cleanupDegraded ? { ...result, cleanupDegraded: true } : result;
+  return result;
 }
 
 // src/handlers/export-markdown.ts
@@ -22409,8 +22400,8 @@ var SKILLS = fileURLToPath(new URL("../skills/", import.meta.url));
 function invalid(file3, what) {
   return new Error(`SCHEMA_VIOLATION: ${file3} ${what}. Next step: fix the skill file, then reload the plugin.`);
 }
-function frontmatter(text5, file3) {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text5);
+function frontmatter(text4, file3) {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text4);
   if (match === null) throw invalid(file3, "has no frontmatter");
   let data;
   try {
@@ -22426,7 +22417,7 @@ function frontmatter(text5, file3) {
   return {
     name: fields.name,
     description: fields.description,
-    content: text5.slice(match[0].length).trim()
+    content: text4.slice(match[0].length).trim()
   };
 }
 function readSkills(directory = SKILLS) {
@@ -22440,13 +22431,13 @@ function readSkills(directory = SKILLS) {
   if (names.length === 0) throw invalid("skills/", "holds no <name>/SKILL.md");
   return names.map((name) => {
     const file3 = `skills/${name}/SKILL.md`;
-    let text5;
+    let text4;
     try {
-      text5 = readFileSync3(join3(directory, name, "SKILL.md"), "utf8");
+      text4 = readFileSync3(join3(directory, name, "SKILL.md"), "utf8");
     } catch {
       throw invalid(file3, "is missing");
     }
-    const parsed = frontmatter(text5, file3);
+    const parsed = frontmatter(text4, file3);
     if (parsed.name === void 0 || parsed.name === "") throw invalid(file3, "has no frontmatter name");
     if (parsed.name !== name) throw invalid(file3, `names "${parsed.name}", not its directory "${name}"`);
     if (parsed.description === void 0 || parsed.description.trim() === "") throw invalid(file3, "has no frontmatter description");

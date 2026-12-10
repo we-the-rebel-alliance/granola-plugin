@@ -9,6 +9,7 @@ import {
   EVENT_LIMITS,
   type EventsGap,
   type EventsListResult,
+  SourceError,
   type SourceEvent,
   eventsListResult,
   fitPage,
@@ -20,7 +21,6 @@ import {
 } from "@we-the-rebel-alliance/plugin-contract/events"
 import type { Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { decodeBoundCursor, encodeBoundCursor } from "@we-the-rebel-alliance/plugin-contract/cursor"
-import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import {
   accountUnnamed,
   cursorInvalid,
