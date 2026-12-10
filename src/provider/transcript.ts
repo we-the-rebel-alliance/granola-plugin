@@ -8,6 +8,7 @@ import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import { oneLine, readNotes, type Notes, type Transcript, type TranscriptEnd } from "../export/render.ts"
 import { readFailed } from "../export/errors.ts"
 import type { Read } from "./client.ts"
+import { record, resultText } from "./granola.ts"
 
 interface Limits {
   /** Transcript pages read per meeting before giving up on the rest. */
@@ -24,18 +25,10 @@ const PLAN_REFUSAL = /\btranscripts?\b[^.]*\bpaid\b/i
 /** The transcript end reason when the user's Granola plan does not include transcripts. */
 export const NOT_ON_PLAN = "not_on_plan"
 
-const record = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
-
-function text(result: { readonly output?: unknown; readonly content?: unknown }): string {
-  if (typeof result.output === "string") return result.output
-  if (typeof result.content === "string") return result.content
-  return (Array.isArray(result.content) ? result.content : []).flatMap((part) => (record(part) && part.type === "text" && typeof part.text === "string" ? [part.text] : [])).join("\n")
-}
-
 /** Structured output, or text that holds a JSON object. */
 function structured(result: { readonly output?: unknown; readonly content?: unknown }): Record<string, unknown> | undefined {
   if (record(result.output)) return result.output
-  const body = text(result).trim()
+  const body = resultText(result).trim()
   if (!body.startsWith("{")) return undefined
   try {
     const value: unknown = JSON.parse(body)
@@ -56,7 +49,7 @@ interface Page {
 /** One get_meeting_transcript response. Text that is not a JSON object is taken as the whole transcript. */
 function readPage(result: { readonly output?: unknown; readonly content?: unknown }): Page {
   const value = structured(result)
-  if (!value || !("transcript" in value)) return { text: text(result), endsMidUtterance: false }
+  if (!value || !("transcript" in value)) return { text: resultText(result), endsMidUtterance: false }
   const transcript = typeof value.transcript === "string" ? value.transcript : null
   const unavailable = record(value.transcript_unavailable) ? value.transcript_unavailable.reason : value.transcript_unavailable
   const next = value.truncated === true && Number.isSafeInteger(value.next_offset) ? (value.next_offset as number) : undefined

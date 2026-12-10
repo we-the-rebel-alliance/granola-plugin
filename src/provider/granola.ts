@@ -44,7 +44,8 @@ interface MeetingsPage {
 /** An email, as Granola names the signed-in account. */
 const EMAIL = /^[^\s@]+@[^\s@]+$/
 
-const record = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
+/** A JSON object, for reading Granola's structured answers and tool results. */
+export const record = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 
 /** The text of a tool result, or its output when that is already text. */
 export function resultText(result: { readonly output?: unknown; readonly content?: unknown }): string {

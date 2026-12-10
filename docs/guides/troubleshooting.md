@@ -53,4 +53,5 @@ python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
 .venv/bin/mkdocs build --strict
 ```
 
-A strict build fails on a broken link, a page missing from `nav`, or a page not in `docs/`.
+`--strict` turns every warning into an error, so a broken link or a `nav` entry that names a page the documentation
+files do not hold fails the build.

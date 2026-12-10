@@ -5,4 +5,3 @@ site/
 *.tgz
 .DS_Store
 .env*
-/reports/

@@ -16,8 +16,8 @@ feed lists meetings as events, oldest first.
 
 1. Read `tools.granola.events_list` with the account and the cursor your state saved.
 2. Apply the page's events, then save the `cursor` it answers, in the same state update.
-3. If `failed` is not empty, keep the old cursor: a failed event holds the read back. `refused` does not; those items
-   will never be delivered.
+3. An item whose title or summary holds a secret is listed in `refused` and is never delivered; the cursor has
+   already moved past it, so apply the page's events and save its cursor as usual.
 4. Read again on the suggested cadence. `more: true` means another page is ready now, not that the source is done.
 
 ```ts

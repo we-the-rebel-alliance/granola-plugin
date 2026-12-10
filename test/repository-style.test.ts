@@ -1,4 +1,4 @@
-// The repository rules this wave holds: no product brand in the tree's prose, source, tests or scripts, and a docs
+// The repository rules this file holds: no product brand in the tree's prose, source, tests or scripts, and a docs
 // site that sets code in self-hosted OpenMono and text in self-hosted Inter with every face pinned. `dist/` is built
 // output and is not prose: the contract's own sign-in default travels in the bundle, so the brand scan reads the
 // repository's own files instead.
