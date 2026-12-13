@@ -13,7 +13,7 @@ opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.6
 ```
 
 Install from a release tag. There is no `master` install: the tag carries the committed `dist/index.js` and the
-`v0.4.3` contract.
+`v0.5.0` contract.
 
 ## Sign in
 
