@@ -11,7 +11,7 @@ import { dataRoot, methodCall, testRuntime } from "./support/runtime.ts"
 interface AccountEvent {
   readonly type: string
   readonly source: string
-  readonly data: Readonly<Record<string, { readonly value: unknown }>>
+  readonly data: Readonly<Record<string, unknown>>
 }
 
 /** The log the contract's default path gives this plugin, under this test file's own data root. */
@@ -27,7 +27,7 @@ function events(): AccountEvent[] {
 
 /** Each event as `[type, alias]`, so a test reads the order the recorder wrote. */
 function written(): [string, unknown][] {
-  return events().map((event) => [event.type, event.data["account"]?.value])
+  return events().map((event) => [event.type, event.data["account"]])
 }
 
 test("a status that changes an account writes its one event, and an unchanged status writes none", async () => {
@@ -37,11 +37,11 @@ test("a status that changes an account writes its one event, and an unchanged st
 
   await status.run({}, methodCall("default"))
   assert.deepEqual(written(), [
-    ["account.signed_in.v1", "work"],
-    ["account.signed_in.v1", "personal"],
+    ["account.signed_in@1", "work"],
+    ["account.signed_in@1", "personal"],
   ])
   assert.ok(
-    events().every((event) => event.source === `plugin://granola/${version}/local`),
+    events().every((event) => event.source === `plugin://granola/${version}`),
     "every event names the plugin and its version",
   )
 
@@ -51,9 +51,9 @@ test("a status that changes an account writes its one event, and an unchanged st
   fake.setState("personal", "needs_auth")
   await status.run({}, methodCall("default"))
   assert.deepEqual(written(), [
-    ["account.signed_in.v1", "work"],
-    ["account.signed_in.v1", "personal"],
-    ["account.signed_out.v1", "personal"],
+    ["account.signed_in@1", "work"],
+    ["account.signed_in@1", "personal"],
+    ["account.signed_out@1", "personal"],
   ])
 
   await status.run({}, methodCall("default"))

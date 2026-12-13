@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The contract pin moves to `plugin-contract` `v0.5.0`, commit `998140ecede77730e394dbde4dbdbc5fdb253557`, passing `{ telemetry: { version } }` to `register(...)`.
 - A dead-code sweep holds the tree to what it uses. `OBJECT` is gone, along with every other export no file imported:
   eighteen names in `src/` are private to their module, as are nine values and types in `test/support/`, and the
   seven names that `src/handlers/export-markdown.ts` re-exported as a block but nothing read (`COMMIT_ANSWER`,

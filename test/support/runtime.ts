@@ -57,6 +57,7 @@ export function methodCall(account: string, overrides: Partial<MethodCall> = {})
     signal: new AbortController().signal,
     progress: async () => {},
     account,
+    traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
     bus: { emit: async () => ({ ok: true }) } as unknown as MethodCall["bus"],
     unguardedAgents: async () => ({ ok: true, agents: [] }),
     door: "tool",

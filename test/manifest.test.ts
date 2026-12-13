@@ -67,7 +67,7 @@ test("two sources share one service and one read", () => {
   assert.equal(events?.kind, "events")
   assert.equal(snapshot?.id, "granola.meetings.list")
   assert.equal(snapshot?.kind, "snapshot")
-  assert.equal(events?.service?.id, snapshot?.service?.id)
+  assert.equal(typeof events?.service === "object" ? events.service.id : events?.service, typeof snapshot?.service === "object" ? snapshot.service.id : snapshot?.service)
   assert.equal(events?.method, "events_list")
   assert.deepEqual(events?.input, { source: "granola" })
   assert.deepEqual(snapshot?.input, { source: "granola", list: "meetings" })
