@@ -8,6 +8,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs"
 import { join, relative, sep } from "node:path"
 import { test } from "node:test"
 import { fileURLToPath } from "node:url"
+import { parse } from "yaml"
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url))
 const read = (path: string): string => readFileSync(join(ROOT, path), "utf8")
@@ -21,6 +22,19 @@ const BRANDS = [
 ].map((parts) => parts.join(""))
 
 const TEXT = /\.(?:md|json|ya?ml|ts|mjs|js|css|txt)$/
+
+/** One workflow's jobs, as far as the release and the required check are read. */
+interface Workflow {
+  readonly jobs?: Readonly<
+    Record<string, { readonly uses?: unknown; readonly needs?: unknown; readonly with?: Readonly<Record<string, unknown>> }>
+  >
+}
+
+const workflow = (path: string): Workflow => parse(read(path), { logLevel: "error" }) as Workflow
+
+/** A job's `needs`, as a list, so the aggregate check is read the same way GitHub reads it. */
+const needs = (job: { readonly needs?: unknown } | undefined): string[] =>
+  typeof job?.needs === "string" ? [job.needs] : Array.isArray(job?.needs) ? [...(job.needs as string[])] : []
 
 function filesIn(directory: string): string[] {
   return readdirSync(join(ROOT, directory), { recursive: true, withFileTypes: true })
@@ -113,4 +127,59 @@ test("the theme loads no font and the stylesheet sets code in OpenMono and text 
   const pages = filesIn("docs").filter((path) => /\.(?:md|css|ya?ml|html|js)$/.test(path))
   const named = pages.filter((path) => host.test(read(path)))
   assert.deepEqual(named, [], "a page or stylesheet asks a font host")
+})
+
+test("the repository names the release it carries: the package, the contract and the host it runs on", () => {
+  const pkg = JSON.parse(read("package.json")) as {
+    readonly version: string
+    readonly devDependencies?: Readonly<Record<string, string>>
+    readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: string[] } } }
+  }
+  assert.equal(pkg.version, "0.0.7")
+  assert.equal(
+    pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"],
+    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.6.0",
+    "package.json does not pin plugin-contract v0.6.0",
+  )
+  const lock = JSON.parse(read("package-lock.json")) as {
+    readonly packages?: Readonly<Record<string, { readonly resolved?: string }>>
+  }
+  assert.ok(
+    lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved?.includes(
+      "b3af392c48abf670a85706b13230af0db119d63e",
+    ),
+    "package-lock.json does not resolve plugin-contract to the v0.6.0 commit",
+  )
+  assert.deepEqual(pkg.capabilities.plugin.host, { opencode: ">=2.4.5 <2.6.0", tested: ["2.5.1"] })
+})
+
+test("the CI calls the organisation's plugin CI at master, on OpenCode 2.5.1", () => {
+  const plugin = workflow(".github/workflows/ci.yml").jobs?.["plugin"]
+  assert.equal(
+    plugin?.uses,
+    "we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@master",
+    "ci.yml does not call the reusable plugin CI at master",
+  )
+  assert.deepEqual(plugin?.with, { runner: "boxd-public", install: true, "opencode-version": "2.5.1" })
+})
+
+test("the CI calls the organisation's repository standards check, and the required check needs it", () => {
+  const ci = workflow(".github/workflows/ci.yml")
+  const standards = ci.jobs?.["repo-check"]
+  assert.equal(
+    standards?.uses,
+    "we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check.yml@master",
+    "ci.yml does not call the repository standards check at master",
+  )
+  assert.deepEqual(standards?.with, { runner: "boxd-public", kind: "plugin" })
+  assert.ok(needs(ci.jobs?.["ci"]).includes("repo-check"), "the required check does not need repo-check")
+})
+
+test("the release pins the reviewed reusable plugin release commit", () => {
+  const release = workflow(".github/workflows/release.yml").jobs?.["release"]
+  assert.equal(
+    release?.uses,
+    "we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-release.yml@df619fa03ec7fcd69cf0c415170edc204c6418b9",
+    "release.yml does not pin the reviewed reusable plugin release",
+  )
 })

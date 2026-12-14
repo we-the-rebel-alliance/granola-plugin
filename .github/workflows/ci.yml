@@ -4,8 +4,9 @@ name: CI
 # `<caller> / <callee>`, so the caller is `plugin` and the top-level `ci` needs it. A caller named `ci` would report
 # `ci / ci`, which is not the name the ruleset requires.
 #
-# `plugin` calls the organisation's reviewed plugin CI: check, docs, actionlint and the OpenCode install smoke test.
-# The pack test is not part of that workflow, so it stays a job of its own and `ci` needs it too.
+# `plugin` calls the organisation's reviewed plugin CI at `master`: check, docs, actionlint and the OpenCode install
+# smoke test, on OpenCode 2.5.1. The pack test is not part of that workflow, so it stays a job of its own and `ci`
+# needs it too. `repo-check` calls the organisation's repository standards check at `master` (decision 0058).
 #
 # It runs locally too: npm ci --ignore-scripts && npm run check
 #
@@ -34,10 +35,11 @@ concurrency:
 jobs:
   plugin:
     name: plugin
-    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@9845d9676dc7424f09171cec82ebefa97e77b88a
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@master
     with:
       runner: boxd-public
       install: true
+      opencode-version: "2.5.1"
 
   pack:
     name: pack
@@ -87,10 +89,20 @@ jobs:
             exit 1
           fi
 
+  # The organisation's repository standards check (decision 0058): the README's sections and managed header, the
+  # AGENTS.md baseline and its budget, CODEOWNERS, the docs' OpenMono pins, the workflows' pins and runner labels, and
+  # the house style. It runs the same check the owner runs locally with `repo-check --local`.
+  repo-check:
+    name: repo-check
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check.yml@master
+    with:
+      runner: boxd-public
+      kind: plugin
+
   ci:
     name: ci
     if: always()
-    needs: [plugin, pack, docs]
+    needs: [plugin, pack, docs, repo-check]
     runs-on: boxd-public
     timeout-minutes: 5
     steps:
@@ -99,9 +111,11 @@ jobs:
           PLUGIN: ${{ needs.plugin.result }}
           PACK: ${{ needs.pack.result }}
           DOCS: ${{ needs.docs.result }}
+          REPO_CHECK: ${{ needs.repo-check.result }}
         run: |
           set -euo pipefail
-          echo "plugin=$PLUGIN pack=$PACK docs=$DOCS"
+          echo "plugin=$PLUGIN pack=$PACK docs=$DOCS repo-check=$REPO_CHECK"
           test "$PLUGIN" = "success"
           test "$PACK" = "success"
           test "$DOCS" = "success"
+          test "$REPO_CHECK" = "success"

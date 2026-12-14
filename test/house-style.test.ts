@@ -15,13 +15,14 @@ const read = (path: string): string => readFileSync(join(root, path), "utf8")
 // that names the app, so this guard spells it only when it runs.
 const PRODUCT = ["Jel", "ly"].join("")
 
-/** The page's prose: generated sections, fenced code, HTML comments and inline code say nothing about the style. */
+/** The page's prose: generated sections, fenced code, HTML comments and tags, and inline code say nothing about the style. */
 function prose(text: string): string {
   return text
     .replace(/<!--\s*generated:[^>]*-->[\s\S]*?<!--\s*\/generated:[^>]*-->/g, "")
     .replace(/```[\s\S]*?```/g, "")
     .replace(/~~~[\s\S]*?~~~/g, "")
     .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<[^>\n]+>/g, "")
     .replace(/`[^`\n]*`/g, "")
 }
 

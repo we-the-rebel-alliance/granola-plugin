@@ -27,7 +27,7 @@ The options and their defaults, generated from `capabilities.options`.
   the sign-in.
 - `exportDirectory` is where `export_markdown` writes the file `plan_export_markdown` previewed. It may be absolute or
   start with `~/`; the default is `~/Granola`.
-- `allowUntestedHost` starts the plugin outside `>=2.4.1 <2.5.0`. Leave it `false`: the plugin refuses an untested
+- `allowUntestedHost` starts the plugin outside `>=2.4.5 <2.6.0`. Leave it `false`: the plugin refuses an untested
   host with `HOST_UNTESTED` and a next step.
 
 ## One account
