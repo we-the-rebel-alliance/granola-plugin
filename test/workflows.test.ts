@@ -1,6 +1,7 @@
 // The workflow wiring the organisation's standard requires: the reusable workflows, the one required check named
-// `ci`, the merge queue, and the permissions each called workflow needs. The pins are the reviewed commit of
-// we-the-rebel-alliance/.github, so a change to any one of them fails here before it reaches a runner.
+// `ci`, the merge queue, and the permissions each called workflow needs. CI calls its workflows at `master`; the
+// release pins the reviewed commit of we-the-rebel-alliance/.github, so a change to that one fails here before it
+// reaches a runner.
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -11,8 +12,8 @@ import { parse } from "yaml"
 const root = fileURLToPath(new URL("../", import.meta.url))
 const read = (path: string): string => readFileSync(join(root, path), "utf8")
 
-/** The commit of we-the-rebel-alliance/.github that every called workflow pins. */
-const PIN = "9845d9676dc7424f09171cec82ebefa97e77b88a"
+/** The commit of we-the-rebel-alliance/.github that the release workflow pins. CI workflows are called at `master`. */
+const PIN = "df619fa03ec7fcd69cf0c415170edc204c6418b9"
 const WORKFLOWS = join(root, ".github/workflows")
 
 interface Job {
@@ -42,20 +43,33 @@ test("ci calls the reusable plugin CI from a caller named plugin, and the requir
   assert.equal(plugin?.name, "plugin")
   assert.equal(
     plugin?.uses,
-    `we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@${PIN}`,
-    "ci.yml does not call the reviewed reusable plugin CI",
+    "we-the-rebel-alliance/.github/.github/workflows/reusable-plugin-ci.yml@master",
+    "ci.yml does not call the reusable plugin CI at master",
   )
   assert.equal(plugin?.with?.["runner"], "boxd-public")
   assert.equal(plugin?.with?.["install"], true)
+  assert.equal(plugin?.with?.["opencode-version"], "2.5.1")
 
   const aggregate = ci.jobs?.["ci"]
   assert.equal(aggregate?.name, "ci")
   assert.equal(aggregate?.["if"], "always()")
-  assert.deepEqual(needs(aggregate).sort(), ["docs", "pack", "plugin"])
+  assert.deepEqual(needs(aggregate).sort(), ["docs", "pack", "plugin", "repo-check"])
   assert.ok(
     aggregate?.steps?.some((step) => typeof step.run === "string" && step.run.includes("plugin")),
     "ci does not compare the plugin job's result",
   )
+})
+
+test("ci calls the organisation's repository standards check, and the required check needs it", () => {
+  const ci = workflow("ci.yml")
+  const standards = ci.jobs?.["repo-check"]
+  assert.equal(
+    standards?.uses,
+    "we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check.yml@master",
+    "ci.yml does not call the repository standards check at master",
+  )
+  assert.deepEqual(standards?.with, { runner: "boxd-public", kind: "plugin" })
+  assert.ok(needs(ci.jobs?.["ci"]).includes("repo-check"), "ci does not need repo-check")
 })
 
 test("ci runs on a pull request, a push to master and the merge queue, with the standard concurrency", () => {
@@ -122,7 +136,7 @@ test("docs builds the site and publishes it only from a push to master, with eve
   assert.ok(triggers?.workflow_dispatch !== undefined)
 })
 
-test("no workflow carries the git insteadOf workaround, and every pin is the reviewed commit", () => {
+test("no workflow carries the git insteadOf workaround, and the release pin is the reviewed commit", () => {
   const files = readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))
   assert.notDeepEqual(files, [])
   for (const file of files) {

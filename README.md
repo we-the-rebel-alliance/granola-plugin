@@ -1,9 +1,39 @@
 # Granola
 
+<!-- header:start -->
+<!-- header:meta {"title":"Granola","tagline_1":"Granola meeting notes in OpenCode.","tagline_2":"Transcripts, summaries and shared decisions.","strip":"plugin-contract \u00b7 MCP \u00b7 OpenMono docs","licence":"MIT","lang":"TypeScript","has_release":true} -->
+
+<div align="center">
+
 [![ci](https://github.com/we-the-rebel-alliance/granola-plugin/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/we-the-rebel-alliance/granola-plugin/actions/workflows/ci.yml)
-[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/granola-plugin)](https://github.com/we-the-rebel-alliance/granola-plugin/releases)
-[![docs](https://img.shields.io/badge/docs-MkDocs%20Material-blue)](https://we-the-rebel-alliance.github.io/granola-plugin/)
-[![licence: MIT](https://img.shields.io/badge/licence-MIT-yellow.svg)](LICENSE)
+[![docs](https://img.shields.io/badge/docs-mkdocs%20material-blue.svg)](https://we-the-rebel-alliance.github.io/granola-plugin/)
+[![release](https://img.shields.io/github/v/release/we-the-rebel-alliance/granola-plugin?include_prereleases&label=release&logo=github)](https://github.com/we-the-rebel-alliance/granola-plugin/releases)
+[![licence](https://img.shields.io/badge/licence-MIT-yellow.svg)](LICENSE)
+[![runtime](https://img.shields.io/badge/runtime-TypeScript-orange.svg)](#development)
+
+</div>
+
+```text
+  ____                       _
+ / ___|_ __ __ _ _ __   ___ | | __ _
+| |  _| '__/ _` | '_ \ / _ \| |/ _` |
+| |_| | | | (_| | | | | (_) | | (_| |
+ \____|_|  \__,_|_| |_|\___/|_|\__,_|
+
+   Granola meeting notes in OpenCode.
+   Transcripts, summaries and shared decisions.
+```
+
+<div align="center">
+
+**Granola meeting notes in OpenCode. Transcripts, summaries and shared decisions.**
+plugin-contract · MCP · OpenMono docs
+
+[Docs](https://we-the-rebel-alliance.github.io/granola-plugin/) · [Quickstart](#30-second-start) · [Contract](docs/reference/contract.md) · [Development](#development) · [Security](https://github.com/we-the-rebel-alliance/granola-plugin/security/policy)
+
+</div>
+
+<!-- header:end -->
 
 Granola's official MCP server in OpenCode, for people whose meeting notes live in Granola: one Granola account per
 alias, meetings as events for automations, and Granola's own MCP tools for notes, transcripts, folders and summaries.
@@ -22,8 +52,8 @@ alias, meetings as events for automations, and Granola's own MCP tools for notes
 
 - **For:** people whose meeting notes live in Granola, and the agents they run in OpenCode: read meetings as events, search notes and transcripts, export Markdown, and change notes through Granola's official MCP server.
 - **Not for:** another vendor's meeting notes, which that vendor's own connector plugin connects; the plugin runtime and kit, which `we-the-rebel-alliance/plugin-contract` holds; the deployment and its pins, which `we-the-rebel-alliance/deploy` holds.
-- **Publishes:** the GitHub Release at tag `v<version>`: the `@we-the-rebel-alliance/granola-plugin` tarball, at the plugin manifest's capabilities version 1, for OpenCode `>=2.4.1 <2.5.0`, with its `conformance.json` report and `SHA256SUMS`; nothing is published to npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.5.0`, pinned by `package-lock.json` to commit `998140ecede77730e394dbde4dbdbc5fdb253557`; OpenCode's `@opencode/plugin` 2.4.5, which the host supplies; and Granola's official MCP server at `https://mcp.granola.ai/mcp`.
+- **Publishes:** the GitHub Release at tag `v<version>`: the `@we-the-rebel-alliance/granola-plugin` tarball, at the plugin manifest's capabilities version 1, for OpenCode `>=2.4.5 <2.6.0`, with its `conformance.json` report and `SHA256SUMS`; nothing is published to npm.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.6.0`, pinned by `package-lock.json` to commit `b3af392c48abf670a85706b13230af0db119d63e`; OpenCode's `@opencode/plugin` 2.5.1, which the host supplies; and Granola's official MCP server at `https://mcp.granola.ai/mcp`.
 - **Run by:** the OpenCode hosts that install it, the managed host and a person's own OpenCode. Not `deploy`.
 
 ## Highlights
@@ -42,7 +72,7 @@ alias, meetings as events for automations, and Granola's own MCP tools for notes
 ## 30-second start
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.6
+opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.7
 opencode mcp auth granola
 ```
 
@@ -131,7 +161,7 @@ None.
 | `SCHEMA_VIOLATION` | an answer does not keep the contract's shape |
 | `PERMISSION_DENIED` | the person's grant does not cover the call, or the person declined the change |
 | `PLAN_INVALID` | the plan is missing, or belongs to another method |
-| `PLAN_USED` | the plan was already used by an earlier commit |
+| `PLAN_USED` | the plan is already in flight or failed after starting |
 | `GRANT_INVALID` | the action grant did not verify, or was already spent |
 | `HOST_UNTESTED` | OpenCode is outside the plugin's tested range |
 | `OPTIONS_INVALID` | the plugin's options do not match their schema |

@@ -125,7 +125,7 @@ function fakeContext() {
   return { context, host, call }
 }
 
-test("act previews and commits the export once, and keeps a plan to its account", async () => {
+test("act previews and commits the export once, replays its recorded result, and keeps a plan to its account", async () => {
   const root = mkdtempSync(join(tmpdir(), "granola-action-"))
   const exportDirectory = join(root, "Granola")
   const { runtime } = testRuntime({ exportDirectory })
@@ -205,6 +205,8 @@ test("act previews and commits the export once, and keeps a plan to its account"
     assert.equal(existsSync(output.path), true)
     assert.match(output.sha256, /^[0-9a-f]{64}$/)
 
+    // Contract 0.6.0 makes a commit idempotent: the same plan answers the result it recorded, and the handler never
+    // runs a second time.
     const replay = await act(host, {
       installed,
       action: ACTION,
@@ -214,8 +216,10 @@ test("act previews and commits the export once, and keeps a plan to its account"
       planId: preview.preview.planId,
       grantToken: grantFor(preview.preview.planId, "work"),
     })
-    assert.equal(replay.ok, false)
-    if (!replay.ok) assert.equal(replay.failure.code, "PLAN_USED")
+    assert.equal(replay.ok, true, replay.ok ? "" : replay.failure.message)
+    if (!replay.ok) return
+    assert.equal(replay.phase, "commit")
+    assert.deepEqual(replay.result.output, output, "the replay answers the result the commit recorded")
 
     const other = await act(host, {
       installed,

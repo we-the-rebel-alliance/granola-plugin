@@ -14,8 +14,8 @@ const read = (path: string): string => readFileSync(join(root, path), "utf8")
 
 const LABELS = ["For", "Not for", "Publishes", "Consumes", "Run by"] as const
 
-/** The commit of we-the-rebel-alliance/.github that every called workflow pins. */
-const REUSABLE = "9845d9676dc7424f09171cec82ebefa97e77b88a"
+/** The commit of we-the-rebel-alliance/.github that the release workflow pins. */
+const REUSABLE = "df619fa03ec7fcd69cf0c415170edc204c6418b9"
 
 interface Workflow {
   readonly jobs?: Readonly<

@@ -6,7 +6,8 @@
  * into a problem so `state` says `error`, never a false zero.
  *
  * Every status list goes to the account recorder, so an account that becomes ready writes its sign-in event and one
- * that needs sign-in writes its own (contract §19). A state that repeats writes nothing.
+ * that needs sign-in writes its own (contract §19). A state that repeats writes nothing. The call's `traceparent` and
+ * `tracestate` travel with the record, so an `account.*@1` event continues the host's trace instead of starting one.
  */
 import {
   accountStatuses,
@@ -37,7 +38,10 @@ export function statusHandler(runtime: HandlerRuntime, accountEvents: AccountTel
         }
       }
       const statuses = accountStatuses(runtime.accounts, signals)
-      accountEvents.record(statuses)
+      accountEvents.record(statuses, {
+        traceparent: call.traceparent,
+        ...(call.tracestate === undefined ? {} : { tracestate: call.tracestate }),
+      })
       return statusAnswer({
         manifest: runtime.manifest,
         version: runtime.version,

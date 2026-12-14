@@ -42,9 +42,9 @@ complete list. This page says what to do about each one.
 | `SCHEMA_VIOLATION` | An answer did not keep the contract's shape, or a bundled skill file is malformed. The error names the file. |
 | `PERMISSION_DENIED` | The person's own rule refused the call. Change the rule or the `access` level. See [Access](access.md). |
 | `PLAN_INVALID` | The plan is missing or belongs to another method. Plan again. |
-| `PLAN_USED` | The plan was already used. Plan again before the next commit. |
+| `PLAN_USED` | The plan is already in flight or failed after it started. Plan again before the next commit. |
 | `GRANT_INVALID` | The action grant did not verify or was already spent. Ask the person again. |
-| `HOST_UNTESTED` | Install OpenCode 2.4.5. Leave `allowUntestedHost` at `false` outside one migration. |
+| `HOST_UNTESTED` | Install OpenCode 2.5.1. Leave `allowUntestedHost` at `false` outside one migration. |
 | `OPTIONS_INVALID` | The options do not match their schema. See [Configuration](../configuration.md). |
 
 ## A malformed skill file

@@ -3,12 +3,35 @@
  *
  * The fixture records what the plugin answers for two aliases, so the conformance kit can replay it: two pages, an
  * empty page, an unknown source, a cursor another account may not use, a probe, the list snapshot and status. Every
- * value comes from running the real handler, so the recording cannot drift from the code.
+ * value comes from running the real handler, so the recording cannot drift from the code. The answers are redacted as
+ * `plugin-kit record` redacts them, and each event's hash is recomputed over the redacted content, so the fixture the
+ * recorder writes is the one `test/fixture.test.ts` replays.
  */
 import { resolveAccount } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { eventHash } from "@we-the-rebel-alliance/plugin-contract/events"
+import { redactValue } from "@we-the-rebel-alliance/plugin-contract/kit"
 import { manifest, packageName } from "../../src/manifest.ts"
 import { NOW, SINCE } from "./granola.ts"
 import { ALIASES, profiles, refusal, runHandler, testRuntime } from "./runtime.ts"
+
+/** Redact every answer in the recorded tree, then reseal each events page over its redacted content. */
+function redacted<T>(value: T): T {
+  const copy = redactValue(value) as T
+  const reseal = (item: unknown): void => {
+    if (Array.isArray(item)) {
+      for (const each of item) reseal(each)
+      return
+    }
+    if (typeof item !== "object" || item === null) return
+    const record = item as Record<string, unknown>
+    if (Array.isArray(record["events"])) {
+      for (const event of record["events"] as Record<string, unknown>[]) event["hash"] = eventHash(event as never)
+    }
+    for (const each of Object.values(record)) reseal(each)
+  }
+  reseal(copy)
+  return copy
+}
 
 export async function buildFixture(): Promise<Record<string, unknown>> {
   const { runtime } = testRuntime()
@@ -28,7 +51,7 @@ export async function buildFixture(): Promise<Record<string, unknown>> {
   const required = resolveAccount(plan, {})
   const unknown = resolveAccount(plan, { account: "nobodyhere" })
 
-  return {
+  return redacted({
     plugin: packageName,
     accounts: {
       real: false,
@@ -61,5 +84,5 @@ export async function buildFixture(): Promise<Record<string, unknown>> {
     events: { emitted: [], status },
     rpc: { inputs: { plan_export_markdown: { meeting_ids: ["m-01"], content: "notes" } } },
     namespace: manifest.plugin.summary,
-  }
+  })
 }
