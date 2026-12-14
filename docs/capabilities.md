@@ -73,7 +73,9 @@ None.
   a note with everyone who can see the folder, `remove_note_from_folder` deletes, `give_feedback` sends to Granola's
   team, and the rest read or write. Their account is the server an agent calls (`granola`, `granola-work`), so the
   methods take no `account`. `get_meeting_transcript` and `search_transcripts` carry `effect: "ask"`: both return
-  verbatim speech by other people, so they ask first at every access level.
+  verbatim speech by other people, so they ask first at every access level. `give_feedback` carries `effect: "ask"` as
+  well: a report leaves the account for Granola's team, so OpenCode asks the person before it sends, under every access
+  level including `all`.
 - **`sign_out`** is served by Granola but is not declared: the plugin does not expose it, and sign-out stays
   `opencode mcp logout granola` (or `granola-<alias>`). Declaring it would promise a method the plugin does not
   register.

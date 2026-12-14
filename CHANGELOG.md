@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.0.8 (2026-12-14)
+
+Decision 0060 makes `give_feedback` ask the person first at every access level. The change is one narrowing in the
+manifest, and the prose that names it; no other rule or method changes.
+
+- **`give_feedback` carries `effect: "ask"`.** The contract's `effectFor` keeps an ask when the level would otherwise
+  allow the method, so `access: "all"` generates `granola_give_feedback`, and `granola-<alias>_give_feedback` for another
+  alias, with the effect `ask`. Under `ask-changes` the rule already asked, and under `read-only` it stays `deny`.
+  OpenCode's native permission prompt therefore stands between the model and the send, even when Granola's own server
+  instructions invite an agent to report a tool error with this tool. The namespace line used to hold that instruction
+  as a hint; the rule now enforces it.
+- **The prose says the same.** The namespace line, `README.md`, the Access, Capabilities, Configuration and Security
+  pages and both skills name the enforced ask. `AGENTS.md` names the narrowing beside the class rule, without a line
+  over its budget.
+- **`test/access.test.ts` holds it.** It reads the real manifest through the contract's `rulesFor` and `evaluate`: ask
+  under `all` and `ask-changes`, `deny` under `read-only`, one rule per alias, and the neighbouring rules unchanged.
+  The recorded status answer is 0.0.8 on host 2.5.1.
+
 ## 0.0.7 (2026-12-14)
 
 Moves the plugin to OpenCode 2.5.1 and plugin-contract v0.6.0, and adopts the organisation's repository standards

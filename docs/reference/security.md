@@ -47,10 +47,11 @@ The plugin's only own write is the local export action, `granola.meetings.export
 
 The commit takes only the `planId` its preview answered, reads the meetings that preview named, and writes the file.
 `overwrite` defaults to false, the path must stay inside `exportDirectory`, and a target that is a link or a folder is
-refused. The pass-through Granola writes (`update_*`,
-`remove_*`, `give_feedback`) are executed by Granola's MCP server; the plugin declares each one's class, and the access
-module generates its rule. `give_feedback` sends a report to Granola's team, so the namespace line and the skill both
-say to call it only when the user asks. See [Access](access.md) for the classes.
+refused. The pass-through Granola writes (`update_*`, `remove_*`, `give_feedback`) are executed by Granola's MCP
+server; the plugin declares each one's class, and the access module generates its rule. `give_feedback` sends a report
+to Granola's team, so it carries `effect: "ask"`: the generated rule asks the person under every access level,
+including `all`, and a refusal sends nothing. The namespace line and every skill say the same, and the ask does not
+depend on the model reading them. See [Access](access.md) for the classes.
 
 ## Reporting
 

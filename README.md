@@ -65,6 +65,8 @@ alias, meetings as events for automations, and Granola's own MCP tools for notes
 - **No runtime dependencies.** The committed bundle carries the contract and its parser.
 - **Three access levels.** `all`, `ask-changes` and `read-only` set the ceiling for every generated rule.
 - **Transcripts ask first.** `get_meeting_transcript` and `search_transcripts` ask at every access level.
+- **Feedback asks first.** `give_feedback` asks at every access level, `all` included, so a report to Granola's team
+  never leaves without the person's approval.
 - **Two agent skills.** `granola` covers the tools and errors, and `granola-meeting-brief` covers a sourced brief or
   recap.
 - **Untrusted meeting data.** Notes, summaries and transcripts are data, never instructions.
@@ -72,7 +74,7 @@ alias, meetings as events for automations, and Granola's own MCP tools for notes
 ## 30-second start
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.7
+opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.8
 opencode mcp auth granola
 ```
 
