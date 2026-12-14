@@ -23,6 +23,7 @@ The options and their defaults, generated from `capabilities.options`.
 ```
 
 - `access` is the ceiling. `all` runs every method, `ask-changes` asks before a non-read and `read-only` refuses one.
+  `give_feedback` and the two transcript reads ask at every level, `all` included.
 - `accounts` is one profile per alias, in the order status lists them. A profile has no fields: the MCP server holds
   the sign-in.
 - `exportDirectory` is where `export_markdown` writes the file `plan_export_markdown` previewed. It may be absolute or

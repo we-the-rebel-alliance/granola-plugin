@@ -127,7 +127,7 @@ test("sign-in and status keep their pre-4b surfaces", async () => {
     unguardedAgents: string[]
   }
   assert.equal(status.name, manifest.plugin.name)
-  assert.equal(status.version, "0.0.7")
+  assert.equal(status.version, "0.0.8")
   assert.equal(status.host.version, "2.5.1")
   assert.deepEqual(
     status.accounts.map((account) => account.alias),

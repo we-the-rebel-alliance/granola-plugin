@@ -59,7 +59,7 @@ fixtures/ scripts/  the recorded two-account answers; the esbuild bundle and the
 2. **Every method that reads an account takes `account`.** Never assume `default`; resolve with the contract's
    `accounts` module. A pass-through MCP tool takes no account: its server name is the alias.
 3. **Classify every method truthfully.** A delete is `delete`, a send is `send`, a share is `share`, a local file is
-   `export`. If in doubt, choose the stricter class.
+   `export`, and a narrowing is `effect: "ask"` or `"deny"`. If in doubt, choose the stricter class.
 4. **Writes plan, then commit.** Never write in a `read` method. This plugin's only own write is the local export:
    `plan_export_markdown` checks the request and the path and writes nothing, and `export_markdown` commits that plan
    with only the `planId`, reads the meetings and writes the file. `overwrite` defaults to false and the access rule is

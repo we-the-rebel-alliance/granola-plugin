@@ -34,6 +34,7 @@ test("methods classify every callable, including every reachable pass-through MC
   assert.equal(methods["mcp:add_note_to_folder"]?.class, "share")
   assert.equal(methods["mcp:remove_note_from_folder"]?.class, "delete")
   assert.equal(methods["mcp:give_feedback"]?.class, "send")
+  assert.equal(methods["mcp:give_feedback"]?.effect, "ask")
   assert.equal(methods["mcp:get_meeting_transcript"]?.effect, "ask")
   assert.equal(methods["mcp:search_transcripts"]?.effect, "ask")
   assert.equal(methods["plan_export_markdown"]?.class, "read")
