@@ -32,8 +32,10 @@ reads the `work` account and no other. A permission rule for one alias never rea
 Cursors are bound to the account. A cursor issued for `work` and passed with `personal` is `CURSOR_INVALID`, never a
 silent restart.
 
-## Status
+## Status and account listing
 
-`status` lists every alias in the order the options name them, with `ready`, `needs_sign_in` or `error`. The owner is
-present once `probe` or `events_list` has read it for that alias. A failure's reason is one line of
+`status` lists every alias in the order the options name them, with `ready`, `needs_sign_in` or `error`. `accounts_list`
+takes no account and returns every configured alias with its server, non-secret identity label and `active` state
+without changing active credentials. Disconnecting or revoking one alias clears only that alias's cached owner and
+plan state. The owner is present once `probe` or `events_list` has read it for that alias. A failure's reason is one line of
 at most 160 characters, with query values, bearer credentials and token-shaped words replaced.

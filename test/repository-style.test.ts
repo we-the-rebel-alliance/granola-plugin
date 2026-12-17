@@ -138,17 +138,17 @@ test("the repository names the release it carries: the package, the contract and
   assert.equal(pkg.version, "0.0.8")
   assert.equal(
     pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"],
-    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.6.0",
-    "package.json does not pin plugin-contract v0.6.0",
+    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.0",
+    "package.json does not pin plugin-contract v0.8.0",
   )
   const lock = JSON.parse(read("package-lock.json")) as {
     readonly packages?: Readonly<Record<string, { readonly resolved?: string }>>
   }
   assert.ok(
     lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved?.includes(
-      "b3af392c48abf670a85706b13230af0db119d63e",
+      "97fdf34a7deb0aebacf364b94174312a9ed41eff",
     ),
-    "package-lock.json does not resolve plugin-contract to the v0.6.0 commit",
+    "package-lock.json does not resolve plugin-contract to the v0.8.0 commit",
   )
   assert.deepEqual(pkg.capabilities.plugin.host, { opencode: ">=2.4.5 <2.6.0", tested: ["2.5.1"] })
 })

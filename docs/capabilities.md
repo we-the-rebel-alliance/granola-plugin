@@ -8,6 +8,7 @@ Every method, source, action and bus event the manifest declares.
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
 | `status` | read | none | none |
+| `accounts_list` | read | none | none |
 | `probe` | read | optional | `get_account_info` |
 | `events_list` | read | optional | `get_account_info`, `search_meetings`, `get_meetings` |
 | `plan_export_markdown` | read | optional | none |

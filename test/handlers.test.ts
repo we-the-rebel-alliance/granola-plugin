@@ -1,7 +1,12 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { accountsOf } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
-import { ACCOUNTS, EXPECTED, FREE_PLAN, NOW, PERSONAL_MEETINGS, SINCE, WORK_EMAIL, createFakeMCP } from "./support/granola.ts"
+import { inlineOutputSchema } from "@we-the-rebel-alliance/plugin-contract/outputs"
+import { ACCOUNTS_SCHEMA } from "../src/handlers/accounts.ts"
+import { manifest, packageName, version } from "../src/manifest.ts"
+import { createProvider } from "../src/provider/client.ts"
+import { ACCOUNTS, EXPECTED, FREE_PLAN, NOW, PAID_PLAN, PERSONAL_MEETINGS, SINCE, WORK_EMAIL, createFakeMCP } from "./support/granola.ts"
 import { refusal, runHandler, testRuntime } from "./support/runtime.ts"
 
 const events = (input: Record<string, unknown>, account: string, runtime: ReturnType<typeof testRuntime>["runtime"]) =>
@@ -173,4 +178,91 @@ test("provider refusals keep the contract's form", async () => {
     () => runHandler(runtime, "probe", { source: "other" }, "work"),
     (error: unknown) => error instanceof SourceError && error.code === "SOURCE_UNKNOWN",
   )
+})
+
+test("accounts_list returns every configured alias with active state without mutating active credentials", async () => {
+  const multiAccounts = {
+    default: { email: "default@example.test", plan: PAID_PLAN, meetings: [] },
+    work: ACCOUNTS.work!,
+    personal: ACCOUNTS.personal!,
+  }
+  const fake = createFakeMCP(multiAccounts, { now: NOW, states: { personal: "needs_auth" } })
+  let activateCalls = 0
+  const integration = {
+    connection: {
+      active: async (integrationID: string) => {
+        if (integrationID === "mcp_default") return { type: "credential" as const, id: "cred_default", label: "Default Granola" }
+        if (integrationID === "mcp_work") return { type: "credential" as const, id: "cred_work", label: "Work Granola" }
+        return undefined
+      },
+    },
+    credential: {
+      activate: async () => {
+        activateCalls += 1
+      },
+    },
+  }
+  const context = {
+    ...fake.context,
+    mcp: {
+      list: async () => {
+        const listed = await fake.context.mcp.list()
+        return {
+          data: listed.data.map((entry) => ({
+            ...entry,
+            integrationID: entry.name === "granola" ? "mcp_default" : entry.name === "granola-work" ? "mcp_work" : "mcp_personal",
+          })),
+        }
+      },
+    },
+    integration,
+  }
+  const plan = accountsOf(manifest, { accounts: { default: {}, work: {}, personal: {} } })
+  assert.equal(plan.ok, true)
+  if (!plan.ok) return
+  const provider = createProvider(context as never, manifest.plugin.name, () => NOW)
+  const runtime = {
+    manifest,
+    packageName,
+    version,
+    hostVersion: "2.5.1",
+    accounts: plan.value.accounts,
+    accountProblems: [],
+    exportDirectory: "/tmp/opencode/granola-export",
+    provider,
+    clock: () => NOW,
+  }
+
+  await runHandler(runtime, "probe", {}, "work")
+  const listed = (await runHandler(runtime, "accounts_list", {}, "default")) as {
+    accounts: Array<{ account: string; server: string; integrationID?: string; credentialID?: string; label?: string; email?: string; active: boolean }>
+    trust: string
+  }
+  const compiled = inlineOutputSchema(ACCOUNTS_SCHEMA)
+  assert.equal(compiled.problem, undefined)
+  assert.equal(compiled.check?.(listed).ok, true)
+  assert.equal(activateCalls, 0)
+  assert.deepEqual(listed, {
+    accounts: [
+      { account: "default", server: "granola", integrationID: "mcp_default", credentialID: "cred_default", label: "Default Granola", active: true },
+      { account: "work", server: "granola-work", integrationID: "mcp_work", credentialID: "cred_work", label: "Work Granola", email: WORK_EMAIL, active: true },
+      { account: "personal", server: "granola-personal", integrationID: "mcp_personal", active: false },
+    ],
+    trust: "untrusted",
+  })
+
+  // Revoking work clears only work's cached state and leaves default and personal intact.
+  provider.revoke("work")
+  fake.setState("work", "needs_auth")
+  const afterRevoke = (await runHandler(runtime, "accounts_list", {}, "default")) as typeof listed
+  assert.equal(afterRevoke.accounts[0]?.active, true)
+  assert.equal(afterRevoke.accounts[1]?.active, false)
+  assert.equal(afterRevoke.accounts[1]?.email, undefined)
+  assert.equal(afterRevoke.accounts[2]?.active, false)
+})
+
+test("accounts_list rejects unexpected input fields", async () => {
+  const { runtime } = testRuntime()
+  const message = await refusal(() => runHandler(runtime, "accounts_list", { extra: "work" }, "default"))
+  assert.match(message, /^INPUT_INVALID: /)
 })

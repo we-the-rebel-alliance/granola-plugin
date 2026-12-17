@@ -16,14 +16,14 @@ test("the package and the manifest name one plugin", () => {
 test("methods classify every callable, including every reachable pass-through MCP tool", () => {
   const methods = manifest.methods
   const names = Object.keys(methods)
-  assert.equal(names.length, 25)
+  assert.equal(names.length, 26)
   const classes: Record<string, string[]> = {}
   for (const [name, item] of Object.entries(methods)) {
     const bucket = classes[item.class] ?? []
     bucket.push(name)
     classes[item.class] = bucket
   }
-  assert.equal(classes["read"]?.length, 14)
+  assert.equal(classes["read"]?.length, 15)
   assert.equal(classes["write"]?.length, 7)
   assert.equal(classes["send"]?.length, 1)
   assert.equal(classes["share"]?.length, 1)
@@ -44,6 +44,7 @@ test("methods classify every callable, including every reachable pass-through MC
   assert.equal(methods["export_markdown"]?.commits, "plan_export_markdown")
   assert.equal(methods["export_markdown"]?.accounts, "none")
   assert.equal(methods["status"]?.accounts, "none")
+  assert.equal(methods["accounts_list"]?.accounts, "none")
   assert.equal(methods["events_list"]?.accounts, "optional")
   assert.equal(methods["probe"]?.accounts, "optional")
   for (const [name, item] of Object.entries(methods)) {

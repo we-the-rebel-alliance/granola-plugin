@@ -1,11 +1,12 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { accountsOf, registerAccounts, resolveAccount } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import { registerMcpAccounts, type AccountsContext, type GranolaAccountsRegistration } from "../src/accounts.ts"
 import { manifest } from "../src/manifest.ts"
-import { MCP_URL } from "../src/provider/client.ts"
+import { MCP_URL, type AccountListEntry } from "../src/provider/client.ts"
 
 /** The transforms registration needs, recording the MCP servers it sets. */
-function fakeContext(): { context: { integration: { transform: (callback: (editor: unknown) => void) => Promise<unknown> }; mcp: { transform: (callback: (editor: unknown) => void) => Promise<unknown> } }; servers: Map<string, unknown> } {
+function fakeContext(): { context: AccountsContext; servers: Map<string, unknown> } {
   const servers = new Map<string, unknown>()
   return {
     servers,
@@ -32,6 +33,106 @@ test("one MCP server per alias, named granola and granola-<alias>", async () => 
   assert.deepEqual([...servers.keys()].sort(), ["granola-personal", "granola-work"])
   for (const config of servers.values()) assert.deepEqual(config, { type: "remote", url: MCP_URL, oauth: {} })
   assert.deepEqual(registration.accounts.map((account) => account.name).sort(), ["granola-personal", "granola-work"])
+})
+
+test("default, work and personal aliases register, resolve and revoke independently", async () => {
+  const { context, servers } = fakeContext()
+  const revoked: string[] = []
+  const registration: GranolaAccountsRegistration = await registerMcpAccounts(
+    context,
+    manifest,
+    { accounts: { default: {}, work: {}, personal: {} } },
+    { onRevoke: (alias) => void revoked.push(alias) },
+  )
+  assert.deepEqual(registration.problems, [])
+  assert.deepEqual([...servers.keys()].sort(), ["granola", "granola-personal", "granola-work"])
+  assert.deepEqual(
+    registration.accounts.map((account) => account.name),
+    ["granola", "granola-work", "granola-personal"],
+  )
+
+  const plan = accountsOf(manifest, { accounts: { default: {}, work: {}, personal: {} } })
+  assert.equal(plan.ok, true)
+  if (!plan.ok) return
+  assert.deepEqual(resolveAccount(plan.value.accounts, { account: "default" }), { ok: true, alias: "default" })
+  assert.deepEqual(resolveAccount(plan.value.accounts, { account: "work" }), { ok: true, alias: "work" })
+  assert.deepEqual(resolveAccount(plan.value.accounts, { account: "personal" }), { ok: true, alias: "personal" })
+
+  await registration.revoke("work")
+  await registration.revoke("unknown")
+  assert.deepEqual(revoked, ["work"])
+  await registration.dispose()
+})
+
+test("disconnecting one alias via event stream revokes only that alias", async () => {
+  const servers = new Map<string, unknown>()
+  const states: Record<"default" | "work" | "personal", "connected" | "needs_auth"> = {
+    default: "connected",
+    work: "connected",
+    personal: "connected",
+  }
+  const activeCreds: Record<string, { type: "credential"; id: string; label: string } | undefined> = {
+    mcp_default: { type: "credential", id: "cred_default", label: "Default User" },
+    mcp_work: { type: "credential", id: "cred_work", label: "Work User" },
+    mcp_personal: { type: "credential", id: "cred_personal", label: "Personal User" },
+  }
+  let emitEvent: ((event: unknown) => void) | undefined
+  let closeEvents: (() => void) | undefined
+  const context: AccountsContext = {
+    integration: {
+      transform: async () => undefined,
+      connection: {
+        active: async (integrationID) => activeCreds[integrationID],
+      },
+    },
+    mcp: {
+      transform: async (callback) =>
+        callback({
+          set: (name: string, config: unknown) => void servers.set(name, config),
+        }),
+      list: async () => ({
+        data: [
+          { name: "granola", status: { status: states.default }, integrationID: "mcp_default" },
+          { name: "granola-work", status: { status: states.work }, integrationID: "mcp_work" },
+          { name: "granola-personal", status: { status: states.personal }, integrationID: "mcp_personal" },
+        ],
+      }),
+    },
+    event: {
+      subscribe: ({ signal }) => ({
+        async *[Symbol.asyncIterator]() {
+          while (signal?.aborted !== true) {
+            const next = await new Promise<unknown | undefined>((resolve) => {
+              emitEvent = resolve
+              closeEvents = () => resolve(undefined)
+              signal?.addEventListener("abort", () => resolve(undefined), { once: true })
+            })
+            if (next === undefined) break
+            yield next
+          }
+        },
+      }),
+    },
+  }
+
+  const revoked: string[] = []
+  const registration = await registerMcpAccounts(
+    context,
+    manifest,
+    { accounts: { default: {}, work: {}, personal: {} } },
+    { onRevoke: (alias) => void revoked.push(alias) },
+  )
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  states.work = "needs_auth"
+  activeCreds.mcp_work = undefined
+  emitEvent?.({ type: "mcp.status.changed", data: { server: "granola-work" } })
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  closeEvents?.()
+  await registration.dispose()
+
+  assert.deepEqual(revoked, ["work"])
+  const sampleEntry: AccountListEntry = { account: "default", server: "granola", active: true }
+  assert.equal(sampleEntry.active, true)
 })
 
 test("with no accounts option there is one default alias and one granola server", async () => {
