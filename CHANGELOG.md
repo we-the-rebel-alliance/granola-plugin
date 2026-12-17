@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **`accounts_list` and per-alias disconnect cleanup.** Adds `accounts_list` (`accounts: "none"`) returning every
+  configured alias with its server, non-secret owner label and `active` flag without mutating active credentials, and
+  clears only the targeted alias's cached owner and plan state on disconnect or revoke.
+- **`plugin-contract` 0.8.0.** Updates the pin to `v0.8.0` (`97fdf34a7deb0aebacf364b94174312a9ed41eff`).
+
 ## 0.0.8 (2026-12-14)
 
 Decision 0060 makes `give_feedback` ask the person first at every access level. The change is one narrowing in the

@@ -22,6 +22,21 @@ type Result = Awaited<ReturnType<Tool["execute"]>>
 export interface ProviderContext {
   readonly tool: Pick<Plugin.Context["tool"], "list">
   readonly mcp: Pick<Plugin.Context["mcp"], "list">
+  readonly integration?: {
+    readonly connection: Pick<Plugin.Context["integration"]["connection"], "active">
+    readonly get?: Plugin.Context["integration"]["get"]
+  }
+}
+
+/** One configured account's non-secret summary for `accounts_list`. */
+export interface AccountListEntry {
+  readonly account: string
+  readonly server: string
+  readonly integrationID?: string
+  readonly credentialID?: string
+  readonly label?: string
+  readonly email?: string
+  readonly active: boolean
 }
 
 /** What a handler knows about the call: enough to run a vendor tool as the same session and agent. */
@@ -61,6 +76,10 @@ export interface Provider {
   owner(alias: string): Owner | undefined
   /** The account's live MCP connection state, for `status`. */
   serverState(alias: string): Promise<ServerState>
+  /** Non-secret account entry for `accounts_list`, without mutating active credentials. */
+  accountInfo(alias: string): Promise<AccountListEntry>
+  /** Clear cached state for one revoked/disconnected alias without touching any other alias. */
+  revoke(alias: string): void
   /** Read `get_account_info`, record the owner and plan for the alias, and return them. */
   probe(call: CallContext, alias: string): Promise<AccountRead>
   /** Ensure the alias's owner is known: the cached one, or one `get_account_info` read. */
@@ -199,11 +218,52 @@ export function createProvider(context: ProviderContext, plugin: string, clock: 
     return entry !== undefined && now - entry.at <= ttlMs && now >= entry.at ? entry.plan : undefined
   }
 
+  function cleanLabel(value: unknown): string | undefined {
+    if (typeof value !== "string") return undefined
+    const cleaned = value.replace(/\p{Cc}+/gu, " ").replace(/\s+/g, " ").trim()
+    return cleaned === "" ? undefined : cleaned.slice(0, 200)
+  }
+
+  async function accountInfo(alias: string): Promise<AccountListEntry> {
+    const server = accountName(plugin, alias)
+    const entry = (await context.mcp.list()).data.find((candidate) => candidate.name === server)
+    const integrationID = typeof entry?.integrationID === "string" && entry.integrationID !== "" ? entry.integrationID : undefined
+    let credentialID: string | undefined
+    let label: string | undefined
+    if (integrationID !== undefined && context.integration !== undefined) {
+      const activeConnection = await context.integration.connection.active(integrationID).catch(() => undefined)
+      if (activeConnection?.type === "credential") {
+        if (typeof activeConnection.id === "string" && activeConnection.id !== "") credentialID = activeConnection.id
+        label = cleanLabel(activeConnection.label)
+      }
+    }
+    const cachedOwner = owners.get(alias)
+    const email = cachedOwner?.id.startsWith("mailto:") ? cachedOwner.id.slice("mailto:".length) : undefined
+    if (label === undefined && cachedOwner !== undefined) label = cleanLabel(cachedOwner.label)
+    const active = entry?.status.status === "connected"
+    return {
+      account: alias,
+      server,
+      ...(integrationID === undefined ? {} : { integrationID }),
+      ...(credentialID === undefined ? {} : { credentialID }),
+      ...(label === undefined ? {} : { label }),
+      ...(email === undefined ? {} : { email }),
+      active,
+    }
+  }
+
+  function revoke(alias: string): void {
+    owners.delete(alias)
+    plans.delete(alias)
+  }
+
   return {
     call,
     reader: (callContext, alias) => (tool, input) => call(callContext, alias, tool, input),
     owner,
     serverState,
+    accountInfo,
+    revoke,
     probe,
     ensureOwner,
     recordEmail,

@@ -59,3 +59,21 @@ test("has() asks the alias's own server", async () => {
   assert.equal(await runtime.provider.has("work", "get_meetings"), true)
   assert.equal(await runtime.provider.has("work", "not_a_tool"), false)
 })
+
+test("revoke() clears only the targeted alias's cached owner and plan", async () => {
+  const { runtime } = testRuntime()
+  await runtime.provider.probe(methodCall("work"), "work")
+  await runtime.provider.probe(methodCall("personal"), "personal")
+  assert.equal(runtime.provider.owner("work")?.id, "mailto:ada@example.test")
+  assert.equal(runtime.provider.owner("personal")?.id, "mailto:ada.personal@example.test")
+
+  runtime.provider.revoke("work")
+  assert.equal(runtime.provider.owner("work"), undefined)
+  assert.equal(runtime.provider.planOf("work", NOW, PLAN_TTL_MS), undefined)
+  assert.equal(runtime.provider.owner("personal")?.id, "mailto:ada.personal@example.test")
+  assert.equal(runtime.provider.planOf("personal", NOW, PLAN_TTL_MS), "business")
+
+  // Re-signing in as a different email on work succeeds after revoke instead of throwing ACCOUNT_MISMATCH.
+  const updated = runtime.provider.recordEmail("work", "new-work@example.test")
+  assert.equal(updated.id, "mailto:new-work@example.test")
+})

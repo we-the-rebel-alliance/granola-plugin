@@ -53,7 +53,7 @@ alias, meetings as events for automations, and Granola's own MCP tools for notes
 - **For:** people whose meeting notes live in Granola, and the agents they run in OpenCode: read meetings as events, search notes and transcripts, export Markdown, and change notes through Granola's official MCP server.
 - **Not for:** another vendor's meeting notes, which that vendor's own connector plugin connects; the plugin runtime and kit, which `we-the-rebel-alliance/plugin-contract` holds; the deployment and its pins, which `we-the-rebel-alliance/deploy` holds.
 - **Publishes:** the GitHub Release at tag `v<version>`: the `@we-the-rebel-alliance/granola-plugin` tarball, at the plugin manifest's capabilities version 1, for OpenCode `>=2.4.5 <2.6.0`, with its `conformance.json` report and `SHA256SUMS`; nothing is published to npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.6.0`, pinned by `package-lock.json` to commit `b3af392c48abf670a85706b13230af0db119d63e`; OpenCode's `@opencode/plugin` 2.5.1, which the host supplies; and Granola's official MCP server at `https://mcp.granola.ai/mcp`.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.8.0`, pinned by `package-lock.json` to commit `97fdf34a7deb0aebacf364b94174312a9ed41eff`; OpenCode's `@opencode/plugin` 2.5.1, which the host supplies; and Granola's official MCP server at `https://mcp.granola.ai/mcp`.
 - **Run by:** the OpenCode hosts that install it, the managed host and a person's own OpenCode. Not `deploy`.
 
 ## Highlights
@@ -99,6 +99,7 @@ The declaration below is generated from the manifest.
 | Method | Class | Accounts | Operations |
 |---|---|---|---|
 | `status` | read | none | none |
+| `accounts_list` | read | none | none |
 | `probe` | read | optional | `get_account_info` |
 | `events_list` | read | optional | `get_account_info`, `search_meetings`, `get_meetings` |
 | `plan_export_markdown` | read | optional | none |

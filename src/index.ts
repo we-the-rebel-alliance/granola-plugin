@@ -47,8 +47,13 @@ export default Plugin.define({
     const skills = readSkills()
 
     // The vendor's MCP server holds the credentials: one server per alias, named <plugin> or <plugin>-<alias>.
-    const accountRegistration = await registerMcpAccounts(context, manifest, options)
-    const provider = createProvider({ tool: context.tool, mcp: context.mcp }, manifest.plugin.name)
+    const provider = createProvider(
+      { tool: context.tool, mcp: context.mcp, integration: context.integration },
+      manifest.plugin.name,
+    )
+    const accountRegistration = await registerMcpAccounts(context, manifest, options, {
+      onRevoke: (alias) => provider.revoke(alias),
+    })
 
     const handlers = handlersFor({
       manifest,
@@ -65,6 +70,7 @@ export default Plugin.define({
     const registration = await register(context, manifest, handlers, { telemetry: { version } })
     const skillRegistration = await registerSkills(context, skills)
     return async () => {
+      await accountRegistration.dispose()
       await skillRegistration.dispose()
       await registration.dispose()
     }
