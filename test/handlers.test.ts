@@ -141,7 +141,7 @@ test("status lists every alias, with its owner and its live server state", async
   const status = (await runHandler(runtime, "status", {}, "default")) as { name: string; state: string; accounts: { alias: string; state: string; owner?: { id: string } }[]; unguardedAgents: string[]; nextStep: string | null; host: { range: string } }
   assert.equal(status.name, "granola")
   assert.equal(status.state, "ready")
-  assert.equal(status.host.range, ">=2.4.5 <2.6.0")
+  assert.equal(status.host.range, ">=2.5.1 <2.7.0")
   assert.deepEqual(status.accounts.map((account) => account.alias), ["work", "personal"])
   assert.deepEqual(status.accounts.map((account) => account.state), ["ready", "ready"])
   assert.deepEqual(status.accounts.map((account) => account.owner?.id), [`mailto:${WORK_EMAIL}`, "mailto:ada.personal@example.test"])
@@ -225,7 +225,7 @@ test("accounts_list returns every configured alias with active state without mut
     manifest,
     packageName,
     version,
-    hostVersion: "2.5.1",
+    hostVersion: "2.6.4",
     accounts: plan.value.accounts,
     accountProblems: [],
     exportDirectory: "/tmp/opencode/granola-export",

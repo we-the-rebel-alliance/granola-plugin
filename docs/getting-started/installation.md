@@ -2,18 +2,18 @@
 
 ## Before you start
 
-- OpenCode `>=2.4.5 <2.6.0`. The plugin is tested on 2.5.1; another release is refused with `HOST_UNTESTED`.
+- OpenCode `>=2.5.1 <2.7.0`. The plugin is tested on 2.6.4; another release is refused with `HOST_UNTESTED`.
 - Node.js 24, which OpenCode runs on.
 - A Granola account that can sign in to Granola's MCP server.
 
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.8
+opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.9
 ```
 
 Install from a release tag. There is no `master` install: the tag carries the committed `dist/index.js` and the
-`v0.8.0` contract.
+`v0.9.0` contract.
 
 ## Sign in
 

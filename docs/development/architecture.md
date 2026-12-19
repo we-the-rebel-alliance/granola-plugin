@@ -22,7 +22,7 @@ assertions on `<alias>:<operation>`, and the access rules inserted into every ag
 ## The call path
 
 1. OpenCode loads `dist/index.js` through the package's `./server` export and calls `setup(ctx)`.
-2. `assertHost` refuses an OpenCode release outside `>=2.4.5 <2.6.0`, unless `allowUntestedHost` is set.
+2. `assertHost` refuses an OpenCode release outside `>=2.5.1 <2.7.0`, unless `allowUntestedHost` is set.
 3. `accountsOf` reads the aliases from the options; `registerAccounts` adds one remote MCP server per alias through
    `ctx.mcp.transform`, named `granola` or `granola-<alias>`. A server it could not add becomes a `status` problem.
 4. `readSkills` reads and validates every `skills/*/SKILL.md`; `registerSkills` adds each one through

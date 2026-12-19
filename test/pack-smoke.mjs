@@ -1,9 +1,9 @@
-// Packs the repository, installs the packed tarball, starts it in the stock OpenCode 2.5.1 host, and proves
+// Packs the repository, installs the packed tarball, starts it in the stock OpenCode 2.6.4 host, and proves
 // `opencode plugin add` accepts the same tarball.
 //
 //   npm run test:pack
 //
-// OpenCode 2.5.1's `plugin add` refuses a `file:` or plain local path ("Plugin target must be an npm registry package
+// OpenCode 2.6.4's `plugin add` refuses a `file:` or plain local path ("Plugin target must be an npm registry package
 // or Git package specifier"), and its Git dependency preparation fails in this embedded build. The test therefore
 // serves the exact packed tarball from a loopback npm registry for `plugin add`, and starts a second install from the
 // tarball's local path in the project configuration. Both use the same bytes `npm pack` produced.
@@ -84,7 +84,7 @@ function expectedFiles() {
   ].sort()
 }
 
-/** The stock OpenCode 2.5.1 binary: OPENCODE_BIN_2_5_1, else the one on PATH, else the npm release. */
+/** The stock OpenCode 2.6.4 binary: OPENCODE_BIN_2_5_1, else the one on PATH, else the npm release. */
 function opencodeBinary() {
   const given = process.env["OPENCODE_BIN_2_5_1"]
   if (given) {
@@ -96,9 +96,9 @@ function opencodeBinary() {
   const dir = join(WORK, "opencode-cli")
   mkdirSync(dir)
   writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "granola-pack-cli", private: true }))
-  run("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", "@opencode/cli@2.5.1"], dir)
+  run("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", "@opencode/cli@2.6.4"], dir)
   const path = join(dir, "node_modules", "@opencode", `cli-${platform()}-${arch()}`, "bin", "opencode")
-  assert.ok(existsSync(path), `@opencode/cli@2.5.1 has a binary for ${platform()}-${arch()}`)
+  assert.ok(existsSync(path), `@opencode/cli@2.6.4 has a binary for ${platform()}-${arch()}`)
   return path
 }
 
@@ -185,7 +185,7 @@ async function serve(binary, project, home) {
   }
 }
 
-test("the packed tarball installs, is added by opencode plugin add, and starts in OpenCode 2.5.1", async () => {
+test("the packed tarball installs, is added by opencode plugin add, and starts in OpenCode 2.6.4", async () => {
   const binary = opencodeBinary()
   assert.match(run(binary, ["--version"], WORK).trim(), /opencode v2\.5\.1/)
 
@@ -240,7 +240,7 @@ test("the packed tarball installs, is added by opencode plugin add, and starts i
   }
 
   // A project that loads the installed tarball by local path starts it in the stock host.
-  console.log("# starting the installed tarball in OpenCode 2.5.1")
+  console.log("# starting the installed tarball in OpenCode 2.6.4")
   const startProject = join(WORK, "start-project")
   mkdirSync(startProject)
   run("git", ["init", "--quiet", startProject], startProject)

@@ -5,7 +5,7 @@ name: CI
 # `ci / ci`, which is not the name the ruleset requires.
 #
 # `plugin` calls the organisation's reviewed plugin CI at `master`: check, docs, actionlint and the OpenCode install
-# smoke test, on OpenCode 2.5.1. The pack test is not part of that workflow, so it stays a job of its own and `ci`
+# smoke test, on OpenCode 2.6.4. The pack test is not part of that workflow, so it stays a job of its own and `ci`
 # needs it too. `repo-check` calls the organisation's repository standards check at `master` (decision 0058).
 #
 # It runs locally too: npm ci --ignore-scripts && npm run check
@@ -39,7 +39,7 @@ jobs:
     with:
       runner: boxd-public
       install: true
-      opencode-version: "2.5.1"
+      opencode-version: "2.6.4"
 
   pack:
     name: pack
