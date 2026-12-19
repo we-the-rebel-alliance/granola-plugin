@@ -48,7 +48,7 @@ test("ci calls the reusable plugin CI from a caller named plugin, and the requir
   )
   assert.equal(plugin?.with?.["runner"], "boxd-public")
   assert.equal(plugin?.with?.["install"], true)
-  assert.equal(plugin?.with?.["opencode-version"], "2.5.1")
+  assert.equal(plugin?.with?.["opencode-version"], "2.6.4")
 
   const aggregate = ci.jobs?.["ci"]
   assert.equal(aggregate?.name, "ci")

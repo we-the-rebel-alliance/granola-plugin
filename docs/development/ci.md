@@ -6,11 +6,11 @@ one reviewed set.
 
 ## `.github/workflows/ci.yml`
 
-- **`plugin`** calls `reusable-plugin-ci.yml` at `master` with `opencode-version: "2.5.1"`. Its `check` job runs lint,
+- **`plugin`** calls `reusable-plugin-ci.yml` at `master` with `opencode-version: "2.6.4"`. Its `check` job runs lint,
   the type check, the committed bundle check, the tests, `plugin-kit check` and `plugin-kit docs --check`; its `docs`
   job runs `mkdocs build --strict`; its `actionlint` job lints the workflows; its `install` job installs the pushed
-  commit in OpenCode 2.5.1.
-- **`pack`** runs `npm run test:pack`, which packs the tarball, installs it and starts it in OpenCode 2.5.1. The
+  commit in OpenCode 2.6.4.
+- **`pack`** runs `npm run test:pack`, which packs the tarball, installs it and starts it in OpenCode 2.6.4. The
   reusable `check` does not run it, so it stays a job of its own.
 - **`docs`** builds the site with the pinned `docs/requirements.txt`, then proves the built site carries the OpenMono
   and Inter faces and asks no font host. The reusable `docs` job builds the site but does not read the faces.

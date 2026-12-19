@@ -2,7 +2,7 @@
 
 CI calls the organisation's reusable plugin workflow. `plugin / check` runs the plugin's checks, `plugin / docs` builds
 this site with `mkdocs build --strict`, `plugin / actionlint` lints the workflows, and `plugin / install` installs the
-pushed commit in OpenCode 2.5.1. The `pack` job runs the pack smoke test, the `docs` job builds the site and proves its
+pushed commit in OpenCode 2.6.4. The `pack` job runs the pack smoke test, the `docs` job builds the site and proves its
 faces, the `repo-check` job runs the organisation's repository standards check, and the top-level `ci` check passes only
 when `plugin`, `pack`, `docs` and `repo-check` passed.
 
@@ -21,7 +21,7 @@ python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
 1. `biome check .` for lint;
 2. `tsc -p tsconfig.json` for the type check;
 3. `npm test`, which bundles `dist/index.js` and runs the unit, fixture and real 2.5.1 host tests;
-4. `npm run test:pack`, which packs the tarball, installs it and starts it in OpenCode 2.5.1;
+4. `npm run test:pack`, which packs the tarball, installs it and starts it in OpenCode 2.6.4;
 5. `plugin-kit check`, the conformance, doc file set and forbidden pattern checks;
 6. `plugin-kit docs --check`, which fails when a generated section drifts.
 
