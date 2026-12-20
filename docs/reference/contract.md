@@ -37,7 +37,7 @@ A release is an annotated tag `v<version>` on a `master` commit whose CI passed.
 | Artefact | Holds | Schema or API version |
 |---|---|---|
 | `@we-the-rebel-alliance/granola-plugin` tarball | `dist/index.js`, the two skills, the icons, `README.md`, `LICENSE` and `NOTICE` | the plugin manifest at `capabilities` version 1, for OpenCode `>=2.5.1 <2.7.0` |
-| `conformance.json` | the report of `npx plugin-kit check --json` | the `plugin-kit` report at `v0.9.0` |
+| `conformance.json` | the report of `npx plugin-kit check --json` | the `plugin-kit` report at `v0.10.0` |
 | `SHA256SUMS` | the SHA-256 sum of the tarball and `conformance.json` | `sha256sum` output |
 
 Nothing is published to npm. A consumer installs the tag with
@@ -48,7 +48,7 @@ tag carries, so an install needs no build step. See [Release](../development/rel
 
 | Taken | From | Pinned by |
 |---|---|---|
-| `@we-the-rebel-alliance/plugin-contract` | `we-the-rebel-alliance/plugin-contract` | tag `v0.9.0`, which `package-lock.json` resolves to commit `d4a0d0db5b48e06d883555ab9fb39ba94e6c692a`; bundled into `dist/index.js` |
+| `@we-the-rebel-alliance/plugin-contract` | `we-the-rebel-alliance/plugin-contract` | tag `v0.10.0`, which `package-lock.json` resolves to commit `2b82d278d07186852382fba26b51f974f3529466`; bundled into `dist/index.js` |
 | `@opencode/plugin` 2.6.4 | OpenCode | the version in `package.json` and the integrity in `package-lock.json`; the host supplies it at run time |
 | `@opencode/sdk` 2.6.4 | OpenCode | the version in `package.json` and the integrity in `package-lock.json`; the host test only |
 | `@opencode/client` 2.5.1 | OpenCode, through `@opencode/sdk` 2.6.4 | its integrity in `package-lock.json`; the host test's type only |
