@@ -81,7 +81,7 @@ The host chooses an available account method and verifies the selected account a
 ## 30-second start
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.9
+opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.10
 opencode mcp auth granola
 ```
 
