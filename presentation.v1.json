@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "provider": {
+    "id": "granola",
+    "label": "Granola"
+  },
+  "artwork": [
+    {
+      "iconIndex": 0,
+      "purpose": "provider",
+      "background": "either"
+    },
+    {
+      "iconIndex": 1,
+      "purpose": "provider",
+      "background": "either",
+      "size": 128
+    },
+    {
+      "iconIndex": 2,
+      "purpose": "provider",
+      "background": "either",
+      "size": 256
+    }
+  ],
+  "connection": {
+    "accountLabel": "Granola account",
+    "instructions": "Sign in with the Granola account that holds your meeting notes. Review the access to notes and transcripts before continuing."
+  }
+}
