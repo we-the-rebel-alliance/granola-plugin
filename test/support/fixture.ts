@@ -14,7 +14,7 @@ import { redactValue } from "@we-the-rebel-alliance/plugin-contract/kit"
 import { manifest, packageName } from "../../src/manifest.ts"
 import { NOW, SINCE } from "./granola.ts"
 import { createSigner, grantCases } from "./grants.ts"
-import { ALIASES, profiles, refusal, runHandler, testRuntime } from "./runtime.ts"
+import { ALIASES, normalizeExportPath, profiles, refusal, runHandler, testRuntime } from "./runtime.ts"
 
 /** One action's preview input and the two methods that answer it. */
 interface PlanCase {
@@ -104,8 +104,8 @@ export async function buildFixture(): Promise<Record<string, unknown>> {
     const commit = (await runHandler(runtime, subject.commit, { planId: "plan_fixture" }, "work", { plan: preview })) as Record<string, unknown>
     recorded.push({
       id: subject.id,
-      preview: preview as unknown as Recorded["preview"],
-      commit: (commit.output ?? commit) as unknown,
+      preview: normalizeExportPath(preview, runtime.exportDirectory) as unknown as Recorded["preview"],
+      commit: normalizeExportPath(commit.output ?? commit, runtime.exportDirectory) as unknown,
       input: subject.input,
       plan: subject.preview,
       planId: "plan_fixture",

@@ -7,7 +7,7 @@ import { ACCOUNTS_SCHEMA } from "../src/handlers/accounts.ts"
 import { manifest, packageName, version } from "../src/manifest.ts"
 import { createProvider } from "../src/provider/client.ts"
 import { ACCOUNTS, EXPECTED, FREE_PLAN, NOW, PAID_PLAN, PERSONAL_MEETINGS, SINCE, WORK_EMAIL, createFakeMCP } from "./support/granola.ts"
-import { refusal, runHandler, testRuntime } from "./support/runtime.ts"
+import { dataRoot, refusal, runHandler, testRuntime } from "./support/runtime.ts"
 
 const events = (input: Record<string, unknown>, account: string, runtime: ReturnType<typeof testRuntime>["runtime"]) =>
   runHandler(runtime, "events_list", { source: "granola", ...input }, account) as Promise<{ source: string; account: string; owner: { id: string }; events: { external_id: string }[]; cursor: string; more: boolean; gap?: { reason: string }; asOf: string }>
@@ -228,7 +228,7 @@ test("accounts_list returns every configured alias with active state without mut
     hostVersion: "2.6.4",
     accounts: plan.value.accounts,
     accountProblems: [],
-    exportDirectory: "/tmp/opencode/granola-export",
+    exportDirectory: `${dataRoot}/granola-export`,
     provider,
     clock: () => NOW,
   }

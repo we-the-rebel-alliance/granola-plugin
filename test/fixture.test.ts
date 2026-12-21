@@ -4,7 +4,7 @@ import { test } from "node:test"
 import { eventHash } from "@we-the-rebel-alliance/plugin-contract/events"
 import { redactText, redactValue } from "@we-the-rebel-alliance/plugin-contract/kit"
 import { manifest, packageName, version } from "../src/manifest.ts"
-import { refusal, runHandler, testRuntime } from "./support/runtime.ts"
+import { normalizeExportPath, refusal, runHandler, testRuntime } from "./support/runtime.ts"
 
 interface Case {
   readonly name?: string
@@ -99,9 +99,9 @@ test("every recorded action's preview and commit is what the handlers answer now
     assert.ok(declared, `${recorded.id} is declared`)
     const input = fixture.rpc.inputs[declared.preview] ?? {}
     const preview = (await runHandler(runtime, declared.preview, input, "work")) as Record<string, unknown>
-    const { output, changes, trust } = preview as { output?: unknown; changes: unknown; trust: unknown }
+    const { output, changes, trust } = normalizeExportPath(preview, runtime.exportDirectory) as { output?: unknown; changes: unknown; trust: unknown }
     assert.deepEqual(recorded.preview.answer, { ...(output === undefined ? {} : { output }), changes, trust }, `${recorded.id}'s preview`)
     const commit = (await runHandler(runtime, declared.commit, { planId: "plan_fixture" }, "work", { plan: preview })) as { output: unknown }
-    assert.deepEqual(recorded.commit.answer, commit.output ?? commit, `${recorded.id}'s commit`)
+    assert.deepEqual(recorded.commit.answer, normalizeExportPath(commit.output ?? commit, runtime.exportDirectory), `${recorded.id}'s commit`)
   }
 })
