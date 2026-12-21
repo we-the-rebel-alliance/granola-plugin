@@ -9,7 +9,7 @@
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.10
+opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.11
 ```
 
 Install from a release tag. There is no `master` install: the tag carries the committed `dist/index.js` and the
