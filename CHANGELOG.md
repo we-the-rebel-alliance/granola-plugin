@@ -34,6 +34,8 @@ Wave 4 (`#79`) makes every Granola write a preview a person approves before the 
 
 ## Unreleased
 
+- **`plugin-contract` `v0.0.0-beta`.** Moves the pin to `v0.0.0-beta`, commit
+  `06404083bb6a9f201e05c95410afefcbee0ca570`, and widens the pin guards to accept a prerelease suffix.
 - **`accounts_list` and per-alias disconnect cleanup.** Adds `accounts_list` (`accounts: "none"`) returning every
   configured alias with its server, non-secret owner label and `active` flag without mutating active credentials, and
   clears only the targeted alias's cached owner and plan state on disconnect or revoke.

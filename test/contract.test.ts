@@ -88,7 +88,7 @@ test("the contract names the pins the lockfile records and the vendor endpoint t
     packages: Record<string, { resolved?: string }>
   }
   const spec = pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]
-  const tag = /#(v\d+\.\d+\.\d+)$/.exec(spec ?? "")?.[1]
+  const tag = /#(v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(spec ?? "")?.[1]
   const commit = /#([0-9a-f]{40})$/.exec(
     lock.packages["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved ?? "",
   )?.[1]

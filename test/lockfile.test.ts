@@ -42,8 +42,8 @@ test("the committed lock pins the contract at the tag's commit over HTTPS", () =
     readonly devDependencies: Readonly<Record<string, string>>
   }
   const spec = manifest.devDependencies["@we-the-rebel-alliance/plugin-contract"] ?? ""
-  const tag = /#(v\d+\.\d+\.\d+)$/.exec(spec)?.[1]
-  assert.match(tag ?? "", /^v\d+\.\d+\.\d+$/)
+  const tag = /#(v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(spec)?.[1]
+  assert.match(tag ?? "", /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/)
   assert.equal(spec, `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#${tag}`)
   const entry = lock.packages["node_modules/@we-the-rebel-alliance/plugin-contract"]
   assert.equal(entry?.version, tag?.slice(1))
