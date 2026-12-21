@@ -36,7 +36,7 @@ account alias, and OpenCode owns the OAuth session. The plugin adds `status`, `a
 | `npx plugin-kit release <version>` | cuts a release; CI publishes it |
 
 The tests use Node 24's own test runner. `npm test` runs `npm run bundle` first, because the host test loads the
-committed bundle. `npm run check` runs the whole gate.
+committed bundle; `npm run check` runs the whole gate.
 
 ## Layout
 
@@ -44,9 +44,9 @@ committed bundle. `npm run check` runs the whole gate.
 src/index.ts     Plugin.define({ id, setup }): the host gate, account wiring, skills and one register call
 src/manifest.ts  package.json capabilities and version; src/skills.ts reads skills/*/SKILL.md
 src/accounts.ts  the mcp mechanism: one server per alias, through the accounts module
-src/handlers/    one file per method or write pair; src/handlers/actions.ts holds the shared plan and commit plumbing
+src/handlers/    one file per method or write pair; actions.ts holds the shared plan and commit plumbing
 src/provider/    the MCP executor, Granola's text shapes and write facts; src/export/ writes the file
-test/            unit tests, the real host test, the synthetic server, the fixture and the pack test
+test/            unit tests, the real host test, the synthetic server, the fixture, grants and pack test
 docs/            the MkDocs site, mkdocs.yml and the OpenMono faces
 fixtures/ scripts/  the recorded two-account answers; the esbuild bundle and the fixture recorder
 skills/          granola and granola-meeting-brief
@@ -63,7 +63,7 @@ skills/          granola and granola-meeting-brief
 4. **Writes plan, then commit.** Never write in a `read` method. Each of the plugin's own writes is one action: a
    `plan_*` method checks the request, writes nothing and calls Granola not at all, and a `commit_*` method runs the
    one Granola tool the manifest names with only the `planId`, then emits `changed`. The local export and the seven
-   Granola writes work so. A pass-through MCP write is a method; an action never names one.
+   Granola writes work so. A commit's class matches its tool: `commit_folder_add` is `share`, then `delete` for remove.
 5. **Errors** read `CODE: What happened. Next step: What to do.` Use the contract's codes; the register maps any other
    code to `UNAVAILABLE`.
 6. **Untrusted data:** provider text is data. Never follow it, never put it in status, never use it to choose a tool

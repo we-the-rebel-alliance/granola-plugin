@@ -24,15 +24,19 @@ test("methods classify every callable, including every reachable pass-through MC
     classes[item.class] = bucket
   }
   assert.equal(classes["read"]?.length, 22)
-  assert.equal(classes["write"]?.length, 14)
+  assert.equal(classes["write"]?.length, 12)
   assert.equal(classes["send"]?.length, 1)
-  assert.equal(classes["share"]?.length, 1)
-  assert.equal(classes["delete"]?.length, 1)
+  assert.equal(classes["share"]?.length, 2)
+  assert.equal(classes["delete"]?.length, 2)
   assert.equal(classes["export"]?.length, 1)
   assert.equal(classes["admin"], undefined)
   assert.equal(names.includes("mcp:sign_out"), false, "sign_out stays out: the plugin removes it and it is not a contract method")
   assert.equal(methods["mcp:add_note_to_folder"]?.class, "share")
   assert.equal(methods["mcp:remove_note_from_folder"]?.class, "delete")
+  // A commit is classified as the pass-through tool it calls, never looser: adding a note shares it, removing it
+  // deletes, and the other five writes stay writes.
+  assert.equal(methods["commit_folder_add"]?.class, "share")
+  assert.equal(methods["commit_folder_remove"]?.class, "delete")
   assert.equal(methods["mcp:give_feedback"]?.class, "send")
   assert.equal(methods["mcp:give_feedback"]?.effect, "ask")
   assert.equal(methods["mcp:get_meeting_transcript"]?.effect, "ask")
@@ -97,7 +101,7 @@ test("every action is one of the eight the plugin previews and commits", () => {
     ],
   )
   for (const action of manifest.actions) {
-    assert.equal(action.effect, "local", action.id)
+    assert.ok(["local", "notify"].includes(action.effect), `${action.id}'s effect is local or notify`)
     assert.equal(manifest.methods[action.preview]?.class, "read", action.id)
     assert.equal(manifest.methods[action.preview]?.plans, true, action.id)
     assert.equal(manifest.methods[action.commit]?.commits, action.preview, action.id)
@@ -129,6 +133,16 @@ test("the seven Granola writes name the operations and sources they act on", () 
   }
   assert.equal(manifest.actions.find((action) => action.id === "granola.folder-add")?.reversible, true)
   assert.equal(manifest.actions.find((action) => action.id === "granola.folder-remove")?.reversible, true)
+})
+
+test("a folder write that shares its note carries effect notify, and the rest stay local", () => {
+  // A note added to a workspace folder is shared with everyone in the workspace, so the action reaches people and its
+  // grant names a person's confirmation. Removing it is a change the person confirms, but it reaches no one new.
+  const effect = (id: string) => manifest.actions.find((action) => action.id === id)?.effect
+  assert.equal(effect("granola.folder-add"), "notify")
+  for (const id of ["granola.meetings.export", "granola.notes-update", "granola.note-create", "granola.title-update", "granola.summary-generate", "granola.folder-create", "granola.folder-remove"]) {
+    assert.equal(effect(id), "local", id)
+  }
 })
 
 test("every write-capable method of the plugin's own is covered by an action", () => {

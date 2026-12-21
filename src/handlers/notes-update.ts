@@ -161,6 +161,9 @@ function requestOf(call: MethodCall): NotesUpdateRequest {
   return parseRequest(plannedRequest(call, "commit_notes_update"))
 }
 
+/** The most changes lines a plan may carry: the register refuses a longer list, so a preview caps itself here. */
+const CHANGES_MAX = 20
+
 /** `plan_notes_update`: preview edits to one meeting's private notes, without writing. */
 export function planNotesUpdateHandler(_runtime: HandlerRuntime): MethodHandler {
   return {
@@ -171,13 +174,16 @@ export function planNotesUpdateHandler(_runtime: HandlerRuntime): MethodHandler 
     async run(input, call) {
       const request = parseRequest(input)
       checkBudget(request as unknown as Record<string, unknown>)
-      const changes = request.operations.map((operation, index) => {
+      const lines = request.operations.map((operation, index) => {
         const at = `Edit ${index + 1}`
         if (operation.op === "append") return `${at}: append ${operation.text?.length ?? 0} characters to the end of the private notes of ${request.meetingID}.`
         if (operation.op === "prepend") return `${at}: add ${operation.text?.length ?? 0} characters at the start of the private notes of ${request.meetingID}.`
         return `${at}: replace ${operation.oldText?.length ?? 0} characters in the private notes of ${request.meetingID}${operation.replaceAll === true ? ", every occurrence" : ""}.`
       })
-      if (request.purpose === "notes") changes.push("The AI summary reflects these notes once it is generated again.")
+      if (request.purpose === "notes") lines.push("The AI summary reflects these notes once it is generated again.")
+      // The register keeps at most 20 changes: a plan with 20 edits and a purpose note would make 21, so the tail is
+      // summarised rather than dropped, and the count is always the person's own.
+      const changes = lines.length <= CHANGES_MAX ? lines : [...lines.slice(0, CHANGES_MAX - 1), `...and ${lines.length - (CHANGES_MAX - 1)} more changes.`]
       return planAnswer(
         "commit_notes_update",
         call.account,

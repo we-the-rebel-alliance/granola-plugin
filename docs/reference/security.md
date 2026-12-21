@@ -13,7 +13,9 @@ through the model: the commit reads the meetings and writes the file itself.
 
 A `plan_*` write preview calls Granola not at all: it checks the request and answers the planId its `commit_*` takes.
 The commit sends the one Granola tool the manifest names, as the account the plan was made for, and answers only the
-outcome word and the identifiers the tool named. Note text, a title and a summary never come back as output.
+outcome word and the identifiers the tool named. Note text, a title and a summary never come back as output. A commit
+also checks that the plan's output names the account it runs as, so a plan the register kept for another alias is
+refused with `PLAN_INVALID` before any tool runs.
 
 ## Credentials
 
@@ -56,9 +58,11 @@ refused.
 The seven Granola writes have the same shape: `granola.notes-update` (`plan_notes_update`, `commit_notes_update`),
 `granola.note-create`, `granola.title-update`, `granola.summary-generate`, `granola.folder-create`,
 `granola.folder-add` and `granola.folder-remove`. Each `plan_*` is a read that calls Granola not at all; each
-`commit_*` is class `write`, takes only the `planId`, runs the one tool the manifest names for the plan's account, and
-emits `changed`. A folder write says in its preview that adding a note shares it with everyone who can see the folder,
-and that removing one may revoke their access.
+`commit_*` runs the one tool the manifest names for the plan's account and emits `changed`.
+`commit_folder_add` is class `share`, because a note added to a workspace folder is shared with everyone in the
+workspace, and its action carries `effect: "notify"`, so the grant it takes names a person's confirmation.
+`commit_folder_remove` is class `delete`. A folder write says in its preview that adding a note shares it with everyone
+who can see the folder, and that removing one may revoke their access.
 
 The pass-through Granola writes (`update_*`, `remove_*`, `give_feedback`) are executed by Granola's MCP
 server; the plugin declares each one's class, and the access module generates its rule. `give_feedback` sends a report

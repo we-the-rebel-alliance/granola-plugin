@@ -59,15 +59,28 @@ function invalidPlan(method: string): SourceError {
   })
 }
 
+/** A plan made for another account: the register resolves a commit's account from its plan, so this cannot pass. */
+function wrongAccount(method: string, account: string): SourceError {
+  return new SourceError({
+    code: "PLAN_INVALID",
+    what: `the plan ${method} kept was made for another account than ${account}`,
+    next: `Preview the change again as ${account}, then commit the planId it answers.`,
+  })
+}
+
 /**
  * The tool input the plan holds for this method. A direct call cannot forge one: the register keeps the preview's own
- * answer, and this function refuses anything that does not name this commit and carry an object request.
+ * answer, and this function refuses anything that does not name this commit, carry an object request, and name the
+ * account the commit runs as.
  */
 export function plannedRequest(call: MethodCall, method: string): Readonly<Record<string, unknown>> {
   const plan = call.plan
   if (typeof plan !== "object" || plan === null || Array.isArray(plan)) throw invalidPlan(method)
   const answer = plan as Record<string, unknown>
   if (answer.method !== method) throw invalidPlan(method)
+  const output = answer.output
+  const plannedAccount = typeof output === "object" && output !== null && !Array.isArray(output) ? (output as Record<string, unknown>).account : undefined
+  if (plannedAccount !== call.account) throw wrongAccount(method, call.account)
   const request = answer.request
   if (typeof request !== "object" || request === null || Array.isArray(request)) throw invalidPlan(method)
   return request as Readonly<Record<string, unknown>>

@@ -24,9 +24,9 @@ Every method, source, action and bus event the manifest declares.
 | `plan_folder_create` | read | optional | none |
 | `commit_folder_create` | write | none | `create_folder` |
 | `plan_folder_add` | read | optional | none |
-| `commit_folder_add` | write | none | `add_note_to_folder` |
+| `commit_folder_add` | share | none | `add_note_to_folder` |
 | `plan_folder_remove` | read | optional | none |
-| `commit_folder_remove` | write | none | `remove_note_from_folder` |
+| `commit_folder_remove` | delete | none | `remove_note_from_folder` |
 | `mcp:add_note_to_folder` | share | none | `add_note_to_folder` |
 | `mcp:create_folder` | write | none | `create_folder` |
 | `mcp:create_meeting_note_from_transcript` | write | none | `create_meeting_note_from_transcript` |
@@ -65,7 +65,7 @@ Every method, source, action and bus event the manifest declares.
 | `granola.title-update` | local | `plan_title_update` | `commit_title_update` |
 | `granola.summary-generate` | local | `plan_summary_generate` | `commit_summary_generate` |
 | `granola.folder-create` | local | `plan_folder_create` | `commit_folder_create` |
-| `granola.folder-add` | local | `plan_folder_add` | `commit_folder_add` |
+| `granola.folder-add` | notify | `plan_folder_add` | `commit_folder_add` |
 | `granola.folder-remove` | local | `plan_folder_remove` | `commit_folder_remove` |
 
 ### Bus events
@@ -92,14 +92,18 @@ Every method, source, action and bus event the manifest declares.
   preview named, and answers its path, size and SHA-256 checksum. It is class `export`, so it asks under `ask-changes`
   and is off under `read-only`. `overwrite` defaults to false, and the access rule is the confirmation.
 - **The seven Granola writes plan, then commit.** Each `plan_*` method is a read: it checks the request and calls
-  Granola not at all. Each `commit_*` method is class `write`, takes only the `planId`, runs the one tool the manifest
-  names for the account the plan was made for, and emits `changed` for `granola.meetings`. They are
+  Granola not at all. Each `commit_*` method takes only the `planId`, runs the one tool the manifest names for the
+  account the plan was made for, and emits `changed` for `granola.meetings`. They are
   `plan_notes_update` and `commit_notes_update` (`update_private_notes`), `plan_note_create` and `commit_note_create`
   (`create_meeting_note_from_transcript`), `plan_title_update` and `commit_title_update` (`update_meeting_title`),
   `plan_summary_generate` and `commit_summary_generate` (`generate_summary`), `plan_folder_create` and
   `commit_folder_create` (`create_folder`), `plan_folder_add` and `commit_folder_add` (`add_note_to_folder`), and
   `plan_folder_remove` and `commit_folder_remove` (`remove_note_from_folder`). The preview's answer names what will
   change, so a host confirms it in one sentence list.
+- **`commit_folder_add` is class `share` and `commit_folder_remove` is class `delete`.** They match the pass-through
+  tools they call: adding a note shares it with everyone who can see the folder, and removing it may revoke their
+  access. The action `granola.folder-add` carries `effect: "notify"` for the same reason, so a host shows who is reached
+  and the commit's grant names a person's confirmation. The other six commits are class `write`.
 - **`commit_note_create` bounds the transcript to 40,000 characters.** The host keeps at most 64 KB of one plan, so a
   longer transcript is sent in parts, each part its own preview and commit; the first part's answer names the
   `upload_id` the next one sends.
@@ -116,8 +120,8 @@ Every method, source, action and bus event the manifest declares.
 - **The sources** are `granola.meetings` (an events feed of `meeting` items, private, free, 64 KB per answer, note URLs
   on `notes.granola.ai`) and `granola.meetings.list` (a `list` snapshot, private, free, 64 KB). They share the service
   `granola.meetings`, so a person turns one service on or off.
-- **Eight actions, one bus event.** The plugin's own writes are the local export and the seven Granola writes above,
-  each declared as an action with a `plan_*` preview and a `commit_*` commit: `granola.meetings.export`,
+- **Eight actions, one bus event.** The plugin's own writes are the export and the seven Granola writes above, each
+  declared as an action with a `plan_*` preview and a `commit_*` commit: `granola.meetings.export`,
   `granola.notes-update`, `granola.note-create`, `granola.title-update`, `granola.summary-generate`,
   `granola.folder-create`, `granola.folder-add` and `granola.folder-remove`. Every commit changes a note or a folder
   the `granola.meetings` source lists, so every commit emits `changed`, and an app re-reads through `events_list`

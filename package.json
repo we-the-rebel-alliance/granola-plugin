@@ -219,7 +219,7 @@
         "accounts": "optional"
       },
       "commit_folder_add": {
-        "class": "write",
+        "class": "share",
         "commits": "plan_folder_add",
         "accounts": "none",
         "operations": [
@@ -232,7 +232,7 @@
         "accounts": "optional"
       },
       "commit_folder_remove": {
-        "class": "write",
+        "class": "delete",
         "commits": "plan_folder_remove",
         "accounts": "none",
         "operations": [
@@ -562,7 +562,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "description": "A Granola meeting UUID, public note ID (not_…) or note link."
+              "description": "A Granola meeting UUID, public note ID (not_\u2026) or note link."
             },
             "purpose": {
               "title": "Purpose",
@@ -874,7 +874,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "description": "A Granola meeting UUID, public note ID (not_…) or note link."
+              "description": "A Granola meeting UUID, public note ID (not_\u2026) or note link."
             },
             "title": {
               "title": "New title",
@@ -937,7 +937,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "description": "A Granola meeting UUID, public note ID (not_…) or note link."
+              "description": "A Granola meeting UUID, public note ID (not_\u2026) or note link."
             },
             "template_id": {
               "title": "Template",
@@ -1069,7 +1069,7 @@
       },
       {
         "id": "granola.folder-add",
-        "effect": "local",
+        "effect": "notify",
         "reversible": true,
         "preview": "plan_folder_add",
         "commit": "commit_folder_add",
@@ -1086,14 +1086,14 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "description": "A Granola meeting UUID, public note ID (not_…) or note link; only notes the user owns or collaborates on can be added."
+              "description": "A Granola meeting UUID, public note ID (not_\u2026) or note link; only notes the user owns or collaborates on can be added."
             },
             "folder_id": {
               "title": "Folder",
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "description": "A folder UUID or public fol_… ID from list_meeting_folders. Check its visibility first."
+              "description": "A folder UUID or public fol_\u2026 ID from list_meeting_folders. Check its visibility first."
             }
           }
         },
@@ -1151,14 +1151,14 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "description": "A Granola meeting UUID, public note ID (not_…) or note link, as the folder lists it."
+              "description": "A Granola meeting UUID, public note ID (not_\u2026) or note link, as the folder lists it."
             },
             "folder_id": {
               "title": "Folder",
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
-              "description": "A folder UUID or public fol_… ID from list_meeting_folders."
+              "description": "A folder UUID or public fol_\u2026 ID from list_meeting_folders."
             }
           }
         },

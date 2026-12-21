@@ -29,8 +29,11 @@ const ALLOWED = ["title", "meeting_started_at", "transcript", "meeting_ended_at"
 /** ISO 8601 with a timezone offset or Z: Granola keeps the offset as the meeting's instant. */
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/
 
-/** An address as Granola writes one, at most 320 characters. */
-const EMAIL = /^(?:[A-Za-z0-9_'+.-]*[A-Za-z0-9_+-])@(?:[A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/
+/**
+ * An address as Granola writes one: no leading, trailing or consecutive dots in the local part, and at most 320
+ * characters. A name-only attendee is allowed, so this only refuses an address that would be wrong to send.
+ */
+const EMAIL = /^[A-Za-z0-9_'+&-]+(?:\.[A-Za-z0-9_'+&-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/
 
 /** One attendee the note names. */
 interface Attendee {
@@ -94,7 +97,7 @@ const INPUT = {
 const OUTPUT = {
   type: "object",
   additionalProperties: false,
-  required: ["account", "title", "transcript_chars", "trust"],
+  required: ["account", "transcript_chars", "trust"],
   properties: {
     account: { title: "Account", type: "string" },
     meeting_id: { title: "Meeting", type: "string" },
@@ -220,14 +223,24 @@ function parseRequest(raw: Readonly<Record<string, unknown>>): NoteCreateRequest
   }
 }
 
-/** The request as the plan holds it, and as Granola's input takes it. */
+/**
+ * The request as the plan holds it, and as Granola's input takes it. A later part of a transcript sends only the
+ * fields Granola's live contract accepts with an `upload_id`: the part's text, whether more follow, and the end.
+ */
 function requestBody(request: NoteCreateRequest): Record<string, unknown> {
+  if (request.uploadID !== undefined) {
+    return {
+      upload_id: request.uploadID,
+      transcript: request.transcript,
+      ...(request.moreParts === undefined ? {} : { more_parts: request.moreParts }),
+      ...(request.endedAt === undefined ? {} : { meeting_ended_at: request.endedAt }),
+    }
+  }
   return {
     ...(request.title === undefined ? {} : { title: request.title }),
     ...(request.startedAt === undefined ? {} : { meeting_started_at: request.startedAt }),
     transcript: request.transcript,
     ...(request.endedAt === undefined ? {} : { meeting_ended_at: request.endedAt }),
-    ...(request.uploadID === undefined ? {} : { upload_id: request.uploadID }),
     ...(request.moreParts === undefined ? {} : { more_parts: request.moreParts }),
     ...(request.platform === undefined ? {} : { meeting_platform: request.platform }),
     ...(request.transcriptType === undefined ? {} : { transcript_type: request.transcriptType }),
@@ -267,7 +280,7 @@ export function planNoteCreateHandler(_runtime: HandlerRuntime): MethodHandler {
         call.account,
         {
           account: call.account,
-          title: request.title ?? "",
+          ...(request.title === undefined ? {} : { title: request.title }),
           transcript_chars: request.transcript.length,
           ...(request.uploadID === undefined ? {} : { upload_id: request.uploadID }),
           ...(request.moreParts === undefined ? {} : { more_parts: request.moreParts }),
@@ -291,12 +304,13 @@ export function commitNoteCreateHandler(runtime: HandlerRuntime): MethodHandler 
       const request = requestOf(call)
       const facts = writeFacts(await runtime.provider.call(call, call.account, "create_meeting_note_from_transcript", requestBody(request)))
       await announceChanged(call, "note-create")
-      const uploadID = request.moreParts === true ? facts.uploadID : request.uploadID
+      // A first part answers the upload_id the caller sends with the next part; a later part names the same one.
+      const uploadID = request.moreParts === true ? (facts.uploadID ?? request.uploadID) : request.uploadID
       return commitAnswer(call.account, {
         account: call.account,
         ...(facts.meetingID === undefined ? {} : { meeting_id: facts.meetingID }),
         ...(facts.url === undefined ? {} : { url: facts.url }),
-        title: request.title ?? "",
+        ...(request.title === undefined ? {} : { title: request.title }),
         transcript_chars: request.transcript.length,
         ...(uploadID === undefined ? {} : { upload_id: uploadID }),
         ...(request.moreParts === undefined ? {} : { more_parts: request.moreParts }),

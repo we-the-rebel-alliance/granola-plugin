@@ -11,8 +11,26 @@ import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 /** The most characters Granola takes for a note ID or a public note ID. */
 const NOTE_MAX = 200
 
-/** A person's text, as one of the methods takes it: no control characters beyond a newline, and a bounded length. */
+/** A one-line value's control characters: every control character, and the two line separators. */
 const CONTROL = /[\p{Cc}\u2028\u2029]/gu
+
+/** The two characters a person's text keeps: a newline separates a transcript's utterances, a tab indents a list. */
+const KEPT = new Set(["\n", "\t"])
+
+/**
+ * A person's text keeps its newlines and tabs. A transcript is one utterance per line and a note is Markdown, so a
+ * cleanup that dropped a newline or a tab would silently join every line. Every other control character, and the two
+ * line separators, are removed; a carriage return has become a newline before this runs.
+ */
+function stripControls(text: string): string {
+  let kept = ""
+  for (const character of text) {
+    const code = character.codePointAt(0) ?? 0
+    const control = code < 0x20 || (code >= 0x7f && code <= 0x9f)
+    if (!control || KEPT.has(character)) kept += character
+  }
+  return kept.replace(/[\u2028\u2029]/gu, "")
+}
 
 /** A request the preview's own checks refuse, beyond the method's JSON Schema. */
 export function invalidRequest(what: string, next: string): SourceError {
@@ -55,9 +73,13 @@ export function titleText(value: unknown, max: number, field = "title"): string 
   return text
 }
 
-/** A person's text: its length is checked, and its characters are kept as written apart from control characters. */
+/**
+ * A person's text: its length is checked and its characters are kept as written except for the control characters that
+ * would corrupt a line. Newlines and tabs survive, so a transcript keeps one utterance per line and a Markdown note
+ * keeps its paragraphs and its bullets.
+ */
 export function prose(value: unknown, max: number, field: string): string {
-  const text = typeof value === "string" ? value.replace(/\r\n/g, "\n").replace(CONTROL, "") : ""
+  const text = typeof value === "string" ? stripControls(value.replace(/\r\n/g, "\n").replace(/\r/g, "\n")) : ""
   const trimmed = text.trim()
   if (trimmed === "") throw invalidRequest(`${field} is empty`, `Pass ${field} of 1 to ${max} characters.`)
   if (text.length > max) {

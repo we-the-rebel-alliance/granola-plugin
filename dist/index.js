@@ -25344,7 +25344,7 @@ function safeNoteURL(value) {
 function writeFacts(result) {
   const answer = objectOf(result);
   if (answer === void 0) return {};
-  const outcome = word(answer.outcome);
+  const outcome = word(answer.outcome) ?? word(answer.status);
   const meetingID = identifier(answer.meeting_id);
   const folderID = identifier(answer.folder_id);
   const newID = identifier(answer.id);
@@ -25376,11 +25376,21 @@ function invalidPlan(method) {
     next: `Preview the change again, then commit the planId it answers.`
   });
 }
+function wrongAccount(method, account) {
+  return new SourceError({
+    code: "PLAN_INVALID",
+    what: `the plan ${method} kept was made for another account than ${account}`,
+    next: `Preview the change again as ${account}, then commit the planId it answers.`
+  });
+}
 function plannedRequest(call, method) {
   const plan = call.plan;
   if (typeof plan !== "object" || plan === null || Array.isArray(plan)) throw invalidPlan(method);
   const answer = plan;
   if (answer.method !== method) throw invalidPlan(method);
+  const output = answer.output;
+  const plannedAccount = typeof output === "object" && output !== null && !Array.isArray(output) ? output.account : void 0;
+  if (plannedAccount !== call.account) throw wrongAccount(method, call.account);
   const request = answer.request;
   if (typeof request !== "object" || request === null || Array.isArray(request)) throw invalidPlan(method);
   return request;
@@ -25402,6 +25412,16 @@ function checkBudget(request) {
 // src/handlers/notes-shared.ts
 var NOTE_MAX = 200;
 var CONTROL4 = /[\p{Cc}\u2028\u2029]/gu;
+var KEPT = /* @__PURE__ */ new Set(["\n", "	"]);
+function stripControls(text4) {
+  let kept = "";
+  for (const character of text4) {
+    const code2 = character.codePointAt(0) ?? 0;
+    const control = code2 < 32 || code2 >= 127 && code2 <= 159;
+    if (!control || KEPT.has(character)) kept += character;
+  }
+  return kept.replace(/[\u2028\u2029]/gu, "");
+}
 function invalidRequest(what, next) {
   return new SourceError({ code: "INPUT_INVALID", what, next });
 }
@@ -25434,7 +25454,7 @@ function titleText(value, max, field = "title") {
   return text4;
 }
 function prose(value, max, field) {
-  const text4 = typeof value === "string" ? value.replace(/\r\n/g, "\n").replace(CONTROL4, "") : "";
+  const text4 = typeof value === "string" ? stripControls(value.replace(/\r\n/g, "\n").replace(/\r/g, "\n")) : "";
   const trimmed = text4.trim();
   if (trimmed === "") throw invalidRequest(`${field} is empty`, `Pass ${field} of 1 to ${max} characters.`);
   if (text4.length > max) {
@@ -25576,7 +25596,7 @@ var PLAN_ANSWER3 = {
     method: { type: "string", const: "commit_folder_create" },
     account: { type: "string" },
     output: OUTPUT3,
-    changes: { type: "array", maxItems: 4, items: { type: "string", minLength: 1, maxLength: 500 } },
+    changes: { type: "array", maxItems: 5, items: { type: "string", minLength: 1, maxLength: 500 } },
     trust: { type: "string", const: UNTRUSTED },
     request: INPUT3
   }
@@ -25595,8 +25615,9 @@ function parseRequest3(raw) {
   if (representation !== void 0 && (typeof representation !== "string" || representation.length > DESCRIPTION_MAX)) {
     throw invalidRequest(`description is not text of at most ${DESCRIPTION_MAX} characters`, `Pass a description of at most ${DESCRIPTION_MAX} characters, or leave it out.`);
   }
+  const description = typeof representation === "string" ? prose(representation, DESCRIPTION_MAX, "description").trim() : void 0;
   const visibility = raw.visibility === void 0 ? "private" : oneOf(raw.visibility, VISIBILITY, "visibility");
-  return { title, ...representation === void 0 ? {} : { description: representation }, visibility };
+  return { title, ...description === void 0 || description === "" ? {} : { description }, visibility };
 }
 function requestOf2(call) {
   return parseRequest3(plannedRequest(call, "commit_folder_create"));
@@ -25610,6 +25631,7 @@ function planFolderCreateHandler(_runtime) {
       const request = parseRequest3(input);
       checkBudget(request);
       const changes = [`Create the ${request.visibility} folder ${oneLine2(request.title, 100)}.`];
+      if (request.description !== void 0) changes.push(`Its description reads: ${oneLine2(request.description, 300)}.`);
       if (request.visibility === "workspace") changes.push("Everyone in the workspace sees the folder, and notes added to it are shared with them.");
       return planAnswer2(
         "commit_folder_create",
@@ -25748,7 +25770,7 @@ var PLATFORM_MAX = 100;
 var TYPE_MAX = 100;
 var ALLOWED4 = ["title", "meeting_started_at", "transcript", "meeting_ended_at", "upload_id", "more_parts", "meeting_platform", "transcript_type", "attendees", "source", "allow_duplicate"];
 var ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
-var EMAIL2 = /^(?:[A-Za-z0-9_'+.-]*[A-Za-z0-9_+-])@(?:[A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}$/;
+var EMAIL2 = /^[A-Za-z0-9_'+&-]+(?:\.[A-Za-z0-9_'+&-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/;
 var ATTENDEE_INPUT = {
   type: "object",
   additionalProperties: false,
@@ -25788,7 +25810,7 @@ var INPUT5 = {
 var OUTPUT5 = {
   type: "object",
   additionalProperties: false,
-  required: ["account", "title", "transcript_chars", "trust"],
+  required: ["account", "transcript_chars", "trust"],
   properties: {
     account: { title: "Account", type: "string" },
     meeting_id: { title: "Meeting", type: "string" },
@@ -25907,12 +25929,19 @@ function parseRequest5(raw) {
   };
 }
 function requestBody(request) {
+  if (request.uploadID !== void 0) {
+    return {
+      upload_id: request.uploadID,
+      transcript: request.transcript,
+      ...request.moreParts === void 0 ? {} : { more_parts: request.moreParts },
+      ...request.endedAt === void 0 ? {} : { meeting_ended_at: request.endedAt }
+    };
+  }
   return {
     ...request.title === void 0 ? {} : { title: request.title },
     ...request.startedAt === void 0 ? {} : { meeting_started_at: request.startedAt },
     transcript: request.transcript,
     ...request.endedAt === void 0 ? {} : { meeting_ended_at: request.endedAt },
-    ...request.uploadID === void 0 ? {} : { upload_id: request.uploadID },
     ...request.moreParts === void 0 ? {} : { more_parts: request.moreParts },
     ...request.platform === void 0 ? {} : { meeting_platform: request.platform },
     ...request.transcriptType === void 0 ? {} : { transcript_type: request.transcriptType },
@@ -25945,7 +25974,7 @@ function planNoteCreateHandler(_runtime) {
         call.account,
         {
           account: call.account,
-          title: request.title ?? "",
+          ...request.title === void 0 ? {} : { title: request.title },
           transcript_chars: request.transcript.length,
           ...request.uploadID === void 0 ? {} : { upload_id: request.uploadID },
           ...request.moreParts === void 0 ? {} : { more_parts: request.moreParts },
@@ -25966,12 +25995,12 @@ function commitNoteCreateHandler(runtime) {
       const request = requestOf4(call);
       const facts = writeFacts(await runtime.provider.call(call, call.account, "create_meeting_note_from_transcript", requestBody(request)));
       await announceChanged(call, "note-create");
-      const uploadID = request.moreParts === true ? facts.uploadID : request.uploadID;
+      const uploadID = request.moreParts === true ? facts.uploadID ?? request.uploadID : request.uploadID;
       return commitAnswer(call.account, {
         account: call.account,
         ...facts.meetingID === void 0 ? {} : { meeting_id: facts.meetingID },
         ...facts.url === void 0 ? {} : { url: facts.url },
-        title: request.title ?? "",
+        ...request.title === void 0 ? {} : { title: request.title },
         transcript_chars: request.transcript.length,
         ...uploadID === void 0 ? {} : { upload_id: uploadID },
         ...request.moreParts === void 0 ? {} : { more_parts: request.moreParts },
@@ -26100,6 +26129,7 @@ function toolInput(request) {
 function requestOf5(call) {
   return parseRequest6(plannedRequest(call, "commit_notes_update"));
 }
+var CHANGES_MAX = 20;
 function planNotesUpdateHandler(_runtime) {
   return {
     description: "Preview edits to one Granola meeting's private notes: append, prepend or replace, with the purpose that decides whether the AI summary reflects them. It writes nothing and answers the planId commit_notes_update commits. Show the edits to the user first.",
@@ -26108,13 +26138,14 @@ function planNotesUpdateHandler(_runtime) {
     async run(input, call) {
       const request = parseRequest6(input);
       checkBudget(request);
-      const changes = request.operations.map((operation, index) => {
+      const lines = request.operations.map((operation, index) => {
         const at = `Edit ${index + 1}`;
         if (operation.op === "append") return `${at}: append ${operation.text?.length ?? 0} characters to the end of the private notes of ${request.meetingID}.`;
         if (operation.op === "prepend") return `${at}: add ${operation.text?.length ?? 0} characters at the start of the private notes of ${request.meetingID}.`;
         return `${at}: replace ${operation.oldText?.length ?? 0} characters in the private notes of ${request.meetingID}${operation.replaceAll === true ? ", every occurrence" : ""}.`;
       });
-      if (request.purpose === "notes") changes.push("The AI summary reflects these notes once it is generated again.");
+      if (request.purpose === "notes") lines.push("The AI summary reflects these notes once it is generated again.");
+      const changes = lines.length <= CHANGES_MAX ? lines : [...lines.slice(0, CHANGES_MAX - 1), `...and ${lines.length - (CHANGES_MAX - 1)} more changes.`];
       return planAnswer2(
         "commit_notes_update",
         call.account,
@@ -26234,7 +26265,7 @@ var OUTPUT7 = {
     account: { title: "Account", type: "string" },
     meeting_id: { title: "Meeting", type: "string" },
     template_id: { title: "Template", type: "string" },
-    started: { title: "Generation started", type: "boolean" },
+    started: { title: "Started", type: "boolean", description: "false in a preview: nothing has started until the commit runs, which answers true." },
     outcome: { title: "Outcome", type: "string" },
     trust: { type: "string", enum: [UNTRUSTED] }
   }
@@ -26258,12 +26289,19 @@ var COMMIT_ANSWER7 = {
   required: ["account", "output", "trust"],
   properties: { account: { type: "string" }, output: OUTPUT7, trust: { type: "string", const: UNTRUSTED } }
 };
+function templateReference(value) {
+  const ref = typeof value === "string" ? value.trim() : "";
+  if (ref === "" || ref.length > 200 || new RegExp("\\p{Cc}", "u").test(ref) || /\s/.test(ref)) {
+    throw invalidRequest("template_id is not a template ID", "Pass an ID from list_templates, or leave template_id out for Granola's standard summary.");
+  }
+  return ref;
+}
 function parseRequest7(raw) {
   const extra = extraFields(raw, ALLOWED6);
   if (extra.length > 0) throw invalidRequest(`the request carries ${extra.join(", ")}`, "Pass only meeting_id and template_id.");
   const meetingID = noteReference(raw.meeting_id);
   const rawTemplate = raw.template_id;
-  const templateID = rawTemplate === void 0 ? void 0 : noteReference(rawTemplate, "template_id");
+  const templateID = rawTemplate === void 0 ? void 0 : templateReference(rawTemplate);
   return { meetingID, ...templateID === void 0 ? {} : { templateID } };
 }
 function requestOf6(call) {
@@ -26280,7 +26318,8 @@ function planSummaryGenerateHandler(_runtime) {
       return planAnswer2(
         "commit_summary_generate",
         call.account,
-        { account: call.account, meeting_id: request.meetingID, ...request.templateID === void 0 ? {} : { template_id: request.templateID }, started: true, trust: UNTRUSTED },
+        // The preview has started nothing: the commit is what starts the generation, and it answers true.
+        { account: call.account, meeting_id: request.meetingID, ...request.templateID === void 0 ? {} : { template_id: request.templateID }, started: false, trust: UNTRUSTED },
         { meeting_id: request.meetingID, ...request.templateID === void 0 ? {} : { template_id: request.templateID } },
         [
           `Start a new AI summary for the meeting ${request.meetingID}${request.templateID === void 0 ? "" : `, from the template ${oneLine2(request.templateID, 200)}`}.`,

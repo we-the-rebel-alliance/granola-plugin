@@ -41,7 +41,7 @@ const OUTPUT = {
     account: { title: "Account", type: "string" },
     meeting_id: { title: "Meeting", type: "string" },
     template_id: { title: "Template", type: "string" },
-    started: { title: "Generation started", type: "boolean" },
+    started: { title: "Started", type: "boolean", description: "false in a preview: nothing has started until the commit runs, which answers true." },
     outcome: { title: "Outcome", type: "string" },
     trust: { type: "string", enum: [UNTRUSTED] },
   },
@@ -68,13 +68,22 @@ const COMMIT_ANSWER = {
   properties: { account: { type: "string" }, output: OUTPUT, trust: { type: "string", const: UNTRUSTED } },
 } as const
 
+/** A template reference Granola took from list_templates: one ID, with no whitespace and no control characters. */
+function templateReference(value: unknown): string {
+  const ref = typeof value === "string" ? value.trim() : ""
+  if (ref === "" || ref.length > 200 || /\p{Cc}/u.test(ref) || /\s/.test(ref)) {
+    throw invalidRequest("template_id is not a template ID", "Pass an ID from list_templates, or leave template_id out for Granola's standard summary.")
+  }
+  return ref
+}
+
 /** The request the preview's own checks accept, or the refusal it earns. */
 function parseRequest(raw: Readonly<Record<string, unknown>>): SummaryRequest {
   const extra = extraFields(raw, ALLOWED)
   if (extra.length > 0) throw invalidRequest(`the request carries ${extra.join(", ")}`, "Pass only meeting_id and template_id.")
   const meetingID = noteReference(raw.meeting_id)
   const rawTemplate = raw.template_id
-  const templateID = rawTemplate === undefined ? undefined : noteReference(rawTemplate, "template_id")
+  const templateID = rawTemplate === undefined ? undefined : templateReference(rawTemplate)
   return { meetingID, ...(templateID === undefined ? {} : { templateID }) }
 }
 
@@ -96,7 +105,8 @@ export function planSummaryGenerateHandler(_runtime: HandlerRuntime): MethodHand
       return planAnswer(
         "commit_summary_generate",
         call.account,
-        { account: call.account, meeting_id: request.meetingID, ...(request.templateID === undefined ? {} : { template_id: request.templateID }), started: true, trust: UNTRUSTED },
+        // The preview has started nothing: the commit is what starts the generation, and it answers true.
+        { account: call.account, meeting_id: request.meetingID, ...(request.templateID === undefined ? {} : { template_id: request.templateID }), started: false, trust: UNTRUSTED },
         { meeting_id: request.meetingID, ...(request.templateID === undefined ? {} : { template_id: request.templateID }) },
         [
           `Start a new AI summary for the meeting ${request.meetingID}${request.templateID === undefined ? "" : `, from the template ${oneLine(request.templateID, 200)}`}.`,

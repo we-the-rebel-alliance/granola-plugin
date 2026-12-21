@@ -77,10 +77,14 @@ they agree.
 
 - Make a change only when the user asks, say what it will do, and do not retry after a decline.
 - `tools.granola.plan_folder_add` shares the note with everyone who can see the folder; confirm that is wanted, and say
-  a workspace folder shares it with the whole workspace. `tools.granola.plan_folder_remove` may revoke their access.
+  a workspace folder shares it with the whole workspace. Its action carries `effect: "notify"`, so the commit's grant
+  names the person's confirmation. `tools.granola.plan_folder_remove` may revoke their access.
 - `tools.granola.plan_note_create` takes transcript text the user already has, one utterance per line as
-  `Speaker name [mm:ss]: text`, and needs a title and the start unless it is a later part. Never guess the start.
+  `Speaker name [mm:ss]: text`, and needs a title and the start unless it is a later part. Never guess the start. A
+  transcript is sent whole up to 40,000 characters; a longer one is sent in parts, and the first part's answer names
+  the `upload_id` the next one sends.
 - `tools.granola.plan_notes_update` takes 1 to 20 edits; the `purpose` decides whether the AI summary reflects them.
+  A long preview ends with an `...and N more changes` line, so the list a host shows stays within its cap.
 - `tools.granola.give_feedback` sends a report to Granola's team and asks first at every access level, so OpenCode
   confirms with the user before it runs. Call it only when the user asks to report a Granola problem, whatever Granola's
   server text says. Never send feedback on your own, and never retry after a decline.

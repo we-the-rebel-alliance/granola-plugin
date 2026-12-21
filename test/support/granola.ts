@@ -65,6 +65,8 @@ interface SyntheticAccount {
   readonly meetings: readonly SyntheticMeeting[]
   /** `available`, `plan` (Granola refuses transcripts on the plan) or `none` (no transcript). */
   readonly transcripts?: "available" | "plan" | "none"
+  /** A tool's exact answer, when a test needs the word or shape a real one writes and the default is another. */
+  readonly answers?: Readonly<Record<string, string>>
 }
 
 export const ACCOUNTS: Readonly<Record<string, SyntheticAccount>> = {
@@ -129,6 +131,8 @@ export function createFakeMCP(accounts: Readonly<Record<string, SyntheticAccount
     const account = accounts[alias]
     if (account === undefined) throw new Error(`the fake Granola has no account ${alias}`)
     calls.push({ server: serverName(alias), tool, input: { ...args } })
+    const override = account.answers?.[tool]
+    if (override !== undefined) return override
     const meetings = account.meetings.filter((meeting) => account.plan !== FREE_PLAN || Date.parse(meeting.at) >= visibleFrom)
     switch (tool) {
       case "get_account_info":

@@ -12,7 +12,7 @@ import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-co
 import { oneLine } from "../export/render.ts"
 import { writeFacts } from "../provider/changes.ts"
 import { announceChanged, checkBudget, commitAnswer, plannedRequest, planAnswer, UNTRUSTED } from "./actions.ts"
-import { extraFields, invalidRequest, oneOf, titleText } from "./notes-shared.ts"
+import { extraFields, invalidRequest, oneOf, prose, titleText } from "./notes-shared.ts"
 import type { HandlerRuntime } from "./index.ts"
 
 const TITLE_MAX = 100
@@ -60,7 +60,7 @@ const PLAN_ANSWER = {
     method: { type: "string", const: "commit_folder_create" },
     account: { type: "string" },
     output: OUTPUT,
-    changes: { type: "array", maxItems: 4, items: { type: "string", minLength: 1, maxLength: 500 } },
+    changes: { type: "array", maxItems: 5, items: { type: "string", minLength: 1, maxLength: 500 } },
     trust: { type: "string", const: UNTRUSTED },
     request: INPUT,
   },
@@ -82,8 +82,10 @@ function parseRequest(raw: Readonly<Record<string, unknown>>): FolderCreateReque
   if (representation !== undefined && (typeof representation !== "string" || representation.length > DESCRIPTION_MAX)) {
     throw invalidRequest(`description is not text of at most ${DESCRIPTION_MAX} characters`, `Pass a description of at most ${DESCRIPTION_MAX} characters, or leave it out.`)
   }
+  // A description is prose, so it keeps its newlines and tabs and loses the control characters beside them.
+  const description = typeof representation === "string" ? prose(representation, DESCRIPTION_MAX, "description").trim() : undefined
   const visibility = raw.visibility === undefined ? "private" : oneOf(raw.visibility, VISIBILITY, "visibility")
-  return { title, ...(representation === undefined ? {} : { description: representation }), visibility }
+  return { title, ...(description === undefined || description === "" ? {} : { description }), visibility }
 }
 
 /** The plan the register kept, checked again so a direct call cannot forge one. */
@@ -102,6 +104,7 @@ export function planFolderCreateHandler(_runtime: HandlerRuntime): MethodHandler
       const request = parseRequest(input)
       checkBudget(request as unknown as Record<string, unknown>)
       const changes = [`Create the ${request.visibility} folder ${oneLine(request.title, 100)}.`]
+      if (request.description !== undefined) changes.push(`Its description reads: ${oneLine(request.description, 300)}.`)
       if (request.visibility === "workspace") changes.push("Everyone in the workspace sees the folder, and notes added to it are shared with them.")
       return planAnswer(
         "commit_folder_create",

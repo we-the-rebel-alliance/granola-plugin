@@ -126,9 +126,9 @@ The declaration below is generated from the manifest.
 | `plan_folder_create` | read | optional | none |
 | `commit_folder_create` | write | none | `create_folder` |
 | `plan_folder_add` | read | optional | none |
-| `commit_folder_add` | write | none | `add_note_to_folder` |
+| `commit_folder_add` | share | none | `add_note_to_folder` |
 | `plan_folder_remove` | read | optional | none |
-| `commit_folder_remove` | write | none | `remove_note_from_folder` |
+| `commit_folder_remove` | delete | none | `remove_note_from_folder` |
 | `mcp:add_note_to_folder` | share | none | `add_note_to_folder` |
 | `mcp:create_folder` | write | none | `create_folder` |
 | `mcp:create_meeting_note_from_transcript` | write | none | `create_meeting_note_from_transcript` |
@@ -167,7 +167,7 @@ The declaration below is generated from the manifest.
 | `granola.title-update` | local | `plan_title_update` | `commit_title_update` |
 | `granola.summary-generate` | local | `plan_summary_generate` | `commit_summary_generate` |
 | `granola.folder-create` | local | `plan_folder_create` | `commit_folder_create` |
-| `granola.folder-add` | local | `plan_folder_add` | `commit_folder_add` |
+| `granola.folder-add` | notify | `plan_folder_add` | `commit_folder_add` |
 | `granola.folder-remove` | local | `plan_folder_remove` | `commit_folder_remove` |
 
 ### Bus events

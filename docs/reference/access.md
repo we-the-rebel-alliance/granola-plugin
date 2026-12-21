@@ -23,8 +23,9 @@ Every method has one class, and the class decides how `access` treats it:
 - **write** changes a note, a folder, a title or a summary. The seven `commit_*` methods are writes.
 - **send** reaches another person or Granola's team. `give_feedback` sends a report to Granola and carries
   `effect: "ask"`, so the host asks the person before it sends, whatever the level.
-- **share** reaches everyone who can see a folder. `add_note_to_folder` shares a note, so confirm it is wanted.
-- **delete** removes a note from a folder.
+- **share** reaches everyone who can see a folder. `add_note_to_folder` shares a note, so confirm it is wanted, and so
+  does `commit_folder_add`; the action `granola.folder-add` carries `effect: "notify"` for the same reason.
+- **delete** removes a note from a folder. `commit_folder_remove` is this class, as `remove_note_from_folder` is.
 - **export** writes a local Markdown file. `export_markdown` is the one class `export` method.
 
 ## Confirmation
@@ -43,19 +44,23 @@ Eight declared actions preview, then commit. `plan_export_markdown` and `export_
 preview checks the request and the path and answers the file it will write, and the commit writes it. The seven Granola
 writes have the same shape:
 
-| Action | Preview | Commit |
-|---|---|---|
-| `granola.notes-update` | `plan_notes_update` | `commit_notes_update` |
-| `granola.note-create` | `plan_note_create` | `commit_note_create` |
-| `granola.title-update` | `plan_title_update` | `commit_title_update` |
-| `granola.summary-generate` | `plan_summary_generate` | `commit_summary_generate` |
-| `granola.folder-create` | `plan_folder_create` | `commit_folder_create` |
-| `granola.folder-add` | `plan_folder_add` | `commit_folder_add` |
-| `granola.folder-remove` | `plan_folder_remove` | `commit_folder_remove` |
+| Action | Preview | Commit | Class and effect |
+|---|---|---|---|
+| `granola.notes-update` | `plan_notes_update` | `commit_notes_update` | write, local |
+| `granola.note-create` | `plan_note_create` | `commit_note_create` | write, local |
+| `granola.title-update` | `plan_title_update` | `commit_title_update` | write, local |
+| `granola.summary-generate` | `plan_summary_generate` | `commit_summary_generate` | write, local |
+| `granola.folder-create` | `plan_folder_create` | `commit_folder_create` | write, local |
+| `granola.folder-add` | `plan_folder_add` | `commit_folder_add` | share, notify |
+| `granola.folder-remove` | `plan_folder_remove` | `commit_folder_remove` | delete, local |
 
 A `plan_*` method writes nothing, calls Granola not at all, and answers the planId its `commit_*` takes. The commit
 runs the one Granola tool the manifest names, as the account the plan was made for, and emits `changed` for
 `granola.meetings`. `overwrite` defaults to false on the export, the export path must stay inside the export folder,
 and the access rule is the confirmation for every commit.
+
+`commit_folder_add` is class `share` and its action carries `effect: "notify"`, because a note added to a workspace
+folder is shared with everyone in the workspace. A host shows that people are reached before the commit runs, and the
+grant the commit needs names a person's confirmation.
 
 The plugin emits one bus event, `changed`, after every commit.

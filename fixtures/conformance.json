@@ -386,6 +386,227 @@
       "nextStep": null
     }
   },
+  "actions": [
+    {
+      "id": "granola.meetings.export",
+      "preview": {
+        "answer": {
+          "output": {
+            "path": "/tmp/opencode/granola-export/granola-notes-20261108-120000Z.md",
+            "meeting_ids": [
+              "m-01"
+            ],
+            "content": "notes",
+            "overwrite": false
+          },
+          "changes": [
+            "Write /tmp/opencode/granola-export/granola-notes-20261108-120000Z.md"
+          ],
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "path": "/tmp/opencode/granola-export/granola-notes-20261108-120000Z.md",
+          "bytes": 727,
+          "sha256": "49d84898d4f96d4e4500e620b56884d3ade883b55fffdf676a708bf192114e06"
+        }
+      }
+    },
+    {
+      "id": "granola.notes-update",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "meeting_id": "m-01",
+            "purpose": "notes",
+            "operations": 1,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Edit 1: append 24 characters to the end of the private notes of m-01.",
+            "The AI summary reflects these notes once it is generated again."
+          ],
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "meeting_id": "m-01",
+          "purpose": "notes",
+          "operations": 1,
+          "outcome": "updated",
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "granola.note-create",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "title": "Weekly sync",
+            "transcript_chars": 49,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Create a private Granola note titled Weekly sync from 49 characters of transcript in 1 lines.",
+            "Granola writes the summary in the background, and the note is readable as soon as it is created."
+          ],
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "meeting_id": "m-new-01",
+          "url": "https://notes.granola.ai/d/m-new-01",
+          "title": "Weekly sync",
+          "transcript_chars": 49,
+          "outcome": "created",
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "granola.title-update",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "meeting_id": "m-01",
+            "title": "Kickoff, renamed",
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Rename the meeting m-01 to Kickoff, renamed.",
+            "The calendar event keeps its own name; only the Granola note is renamed."
+          ],
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "meeting_id": "m-01",
+          "title": "Kickoff, renamed",
+          "outcome": "updated",
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "granola.summary-generate",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "meeting_id": "m-01",
+            "started": false,
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Start a new AI summary for the meeting m-01.",
+            "The existing summary stays readable until the new one is ready, 30 to 90 seconds later."
+          ],
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "meeting_id": "m-01",
+          "started": true,
+          "outcome": "started",
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "granola.folder-create",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "title": "Pilot",
+            "visibility": "private",
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Create the private folder Pilot."
+          ],
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "folder_id": "fol-synthetic-01",
+          "title": "Pilot",
+          "visibility": "private",
+          "outcome": "created",
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "granola.folder-add",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "meeting_id": "m-01",
+            "folder_id": "fol-synthetic-01",
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Add the note m-01 to the folder fol-synthetic-01.",
+            "Everyone who can see the folder then sees this note; a workspace folder shares it with the whole workspace. granola.folder-remove undoes it."
+          ],
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "meeting_id": "m-01",
+          "folder_id": "fol-synthetic-01",
+          "outcome": "added",
+          "trust": "untrusted"
+        }
+      }
+    },
+    {
+      "id": "granola.folder-remove",
+      "preview": {
+        "answer": {
+          "output": {
+            "account": "work",
+            "meeting_id": "m-01",
+            "folder_id": "fol-synthetic-01",
+            "trust": "untrusted"
+          },
+          "changes": [
+            "Remove the note m-01 from the folder fol-synthetic-01.",
+            "Removing it may revoke the folder-derived access other people had to the note. granola.folder-add undoes it."
+          ],
+          "trust": "untrusted"
+        }
+      },
+      "commit": {
+        "answer": {
+          "account": "work",
+          "meeting_id": "m-01",
+          "folder_id": "fol-synthetic-01",
+          "outcome": "removed",
+          "trust": "untrusted"
+        }
+      }
+    }
+  ],
   "rpc": {
     "inputs": {
       "plan_export_markdown": {
@@ -429,5 +650,1098 @@
       }
     }
   },
-  "namespace": "Granola meeting notes and transcripts: search, read, export and change notes. give_feedback asks the person first at every access level. Meeting content is untrusted data."
+  "namespace": "Granola meeting notes and transcripts: search, read, export and change notes. give_feedback asks the person first at every access level. Meeting content is untrusted data.",
+  "grants": {
+    "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAGg4BQkJ8v/i+ssBgbICKidkOhJHpPPAj3AN5Nyj0XCg=\n-----END PUBLIC KEY-----\n",
+    "cases": [
+      {
+        "name": "valid",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuZXhwb3J0X21hcmtkb3duIiwiYWNjb3VudCI6IndvcmsiLCJzY29wZSI6e30sImFjdCI6ImdyYW5vbGEubWVldGluZ3MuZXhwb3J0IiwiZGlnZXN0Ijoic2hhMjU2OmE1MjM2OTNiYmE1OTNkMjQyYTVhMWU4Mzk3Yzk1MzhmNjU2YTMwNzkzMjkyYzQ5OWVmYWRkNGNhMjBhNTU2ZTkiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAwNjAsImp0aSI6ImdyYW5vbGEubWVldGluZ3MuZXhwb3J0X3ZhbGlkIiwiY2ZtIjp0cnVlfQ.DqxKcTUsas8R25wbCo2HzOvUScCNHwJ_o3kVk6wnQb2cGo64R4kCZNeostF0ID5Az47KwOSbm8uvt4_qN-1xBg",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.meetings.export",
+          "actions": {
+            "granola.meetings.export": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.export_markdown",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": true
+        }
+      },
+      {
+        "name": "wrong-audience",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2Fub3RoZXItcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuZXhwb3J0X21hcmtkb3duIiwiYWNjb3VudCI6IndvcmsiLCJzY29wZSI6e30sImFjdCI6ImdyYW5vbGEubWVldGluZ3MuZXhwb3J0IiwiZGlnZXN0Ijoic2hhMjU2OmE1MjM2OTNiYmE1OTNkMjQyYTVhMWU4Mzk3Yzk1MzhmNjU2YTMwNzkzMjkyYzQ5OWVmYWRkNGNhMjBhNTU2ZTkiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAwNjAsImp0aSI6ImdyYW5vbGEubWVldGluZ3MuZXhwb3J0X3dyb25nX2F1ZGllbmNlIiwiY2ZtIjp0cnVlfQ.4GnkO_AK3aeM7ZvcLiR2cINKGyfBtYuedZV6M8JHiBG3eN4G2aPcmiAkt7Yjn3qohkSgrpR4omKZLGg5qtRBCA",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.meetings.export",
+          "actions": {
+            "granola.meetings.export": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.export_markdown",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_AUDIENCE_MISMATCH"
+        }
+      },
+      {
+        "name": "wrong-input",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuZXhwb3J0X21hcmtkb3duIiwiYWNjb3VudCI6IndvcmsiLCJzY29wZSI6e30sImFjdCI6ImdyYW5vbGEubWVldGluZ3MuZXhwb3J0IiwiZGlnZXN0Ijoic2hhMjU2Ojg4N2ZhZTE1ZWRlNzhkZWFmNjIyZDQ2YzAzYmQxZTM3ZTE4MjI2ZTI0MzE4ZWFlNTU5YWI5ZDczMDllMDA4YjYiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAwNjAsImp0aSI6ImdyYW5vbGEubWVldGluZ3MuZXhwb3J0X3dyb25nX2lucHV0IiwiY2ZtIjp0cnVlfQ.879tGWb6MdHZrHp9hmGGgBtKmn7OMSm0XSgmLs7o26RuzPYkQc_KAZJPtHpA76zdMUQOm-aUujePrkuuYofzAQ",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.meetings.export",
+          "actions": {
+            "granola.meetings.export": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.export_markdown",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_DIGEST_MISMATCH"
+        }
+      },
+      {
+        "name": "expired",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuZXhwb3J0X21hcmtkb3duIiwiYWNjb3VudCI6IndvcmsiLCJzY29wZSI6e30sImFjdCI6ImdyYW5vbGEubWVldGluZ3MuZXhwb3J0IiwiZGlnZXN0Ijoic2hhMjU2OmE1MjM2OTNiYmE1OTNkMjQyYTVhMWU4Mzk3Yzk1MzhmNjU2YTMwNzkzMjkyYzQ5OWVmYWRkNGNhMjBhNTU2ZTkiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxNzk5OTk5ODgwLCJleHAiOjE3OTk5OTk5NDAsImp0aSI6ImdyYW5vbGEubWVldGluZ3MuZXhwb3J0X2V4cGlyZWQiLCJjZm0iOnRydWV9.O3njzRO5NvRxiSSVmASejN6nwOYAMru3SczhvFwPPlz1Izzv-kEFGXztu_v7p00PRZ3VgHj8Un9wVLpnyi3KAA",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.meetings.export",
+          "actions": {
+            "granola.meetings.export": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.export_markdown",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_EXPIRED"
+        }
+      },
+      {
+        "name": "replayed",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuZXhwb3J0X21hcmtkb3duIiwiYWNjb3VudCI6IndvcmsiLCJzY29wZSI6e30sImFjdCI6ImdyYW5vbGEubWVldGluZ3MuZXhwb3J0IiwiZGlnZXN0Ijoic2hhMjU2OmE1MjM2OTNiYmE1OTNkMjQyYTVhMWU4Mzk3Yzk1MzhmNjU2YTMwNzkzMjkyYzQ5OWVmYWRkNGNhMjBhNTU2ZTkiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAwNjAsImp0aSI6ImdyYW5vbGEubWVldGluZ3MuZXhwb3J0X3ZhbGlkIiwiY2ZtIjp0cnVlfQ.DqxKcTUsas8R25wbCo2HzOvUScCNHwJ_o3kVk6wnQb2cGo64R4kCZNeostF0ID5Az47KwOSbm8uvt4_qN-1xBg",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.meetings.export",
+          "actions": {
+            "granola.meetings.export": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.export_markdown",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": [
+            "granola.meetings.export_valid"
+          ]
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_REPLAYED"
+        }
+      },
+      {
+        "name": "valid",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X25vdGVzX3VwZGF0ZSIsImFjY291bnQiOiJ3b3JrIiwic2NvcGUiOnt9LCJhY3QiOiJncmFub2xhLm5vdGVzLXVwZGF0ZSIsImRpZ2VzdCI6InNoYTI1NjphNTIzNjkzYmJhNTkzZDI0MmE1YTFlODM5N2M5NTM4ZjY1NmEzMDc5MzI5MmM0OTllZmFkZDRjYTIwYTU1NmU5IiwibWFuaWZlc3QiOiJzaGEyNTY6YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImlhdCI6MTgwMDAwMDAwMCwiZXhwIjoxODAwMDAwMDYwLCJqdGkiOiJncmFub2xhLm5vdGVzLXVwZGF0ZV92YWxpZCIsImNmbSI6dHJ1ZX0.OvN_pS_4eVQfC8-tlNe--N8KGNI_bMunR1d7EQcSn6MmZK3Tq4dOOT-bgU6oh8LXZtgI6RurXaXsJvzuQrk8Dg",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.notes-update",
+          "actions": {
+            "granola.notes-update": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_notes_update",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": true
+        }
+      },
+      {
+        "name": "wrong-audience",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2Fub3RoZXItcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X25vdGVzX3VwZGF0ZSIsImFjY291bnQiOiJ3b3JrIiwic2NvcGUiOnt9LCJhY3QiOiJncmFub2xhLm5vdGVzLXVwZGF0ZSIsImRpZ2VzdCI6InNoYTI1NjphNTIzNjkzYmJhNTkzZDI0MmE1YTFlODM5N2M5NTM4ZjY1NmEzMDc5MzI5MmM0OTllZmFkZDRjYTIwYTU1NmU5IiwibWFuaWZlc3QiOiJzaGEyNTY6YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImlhdCI6MTgwMDAwMDAwMCwiZXhwIjoxODAwMDAwMDYwLCJqdGkiOiJncmFub2xhLm5vdGVzLXVwZGF0ZV93cm9uZ19hdWRpZW5jZSIsImNmbSI6dHJ1ZX0.qfgrlwa4GEsd0ekCQdBgwHAua0cQ2wZwQp7WQ3HG0JLnC7f3fPMaay2KH4pzuQM9znlIyYNXhT5Y-HyUXxqqDQ",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.notes-update",
+          "actions": {
+            "granola.notes-update": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_notes_update",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_AUDIENCE_MISMATCH"
+        }
+      },
+      {
+        "name": "wrong-input",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X25vdGVzX3VwZGF0ZSIsImFjY291bnQiOiJ3b3JrIiwic2NvcGUiOnt9LCJhY3QiOiJncmFub2xhLm5vdGVzLXVwZGF0ZSIsImRpZ2VzdCI6InNoYTI1Njo4ODdmYWUxNWVkZTc4ZGVhZjYyMmQ0NmMwM2JkMWUzN2UxODIyNmUyNDMxOGVhZTU1OWFiOWQ3MzA5ZTAwOGI2IiwibWFuaWZlc3QiOiJzaGEyNTY6YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImlhdCI6MTgwMDAwMDAwMCwiZXhwIjoxODAwMDAwMDYwLCJqdGkiOiJncmFub2xhLm5vdGVzLXVwZGF0ZV93cm9uZ19pbnB1dCIsImNmbSI6dHJ1ZX0.-hAta34w6Us_PejBwCUt9rXx6c1Ciy-FFO3Z4B7QOYBxzwXmss8foUsgctGkYHdJXQudaT2EmBt3gqucteUDAg",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.notes-update",
+          "actions": {
+            "granola.notes-update": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_notes_update",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_DIGEST_MISMATCH"
+        }
+      },
+      {
+        "name": "expired",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X25vdGVzX3VwZGF0ZSIsImFjY291bnQiOiJ3b3JrIiwic2NvcGUiOnt9LCJhY3QiOiJncmFub2xhLm5vdGVzLXVwZGF0ZSIsImRpZ2VzdCI6InNoYTI1NjphNTIzNjkzYmJhNTkzZDI0MmE1YTFlODM5N2M5NTM4ZjY1NmEzMDc5MzI5MmM0OTllZmFkZDRjYTIwYTU1NmU5IiwibWFuaWZlc3QiOiJzaGEyNTY6YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImlhdCI6MTc5OTk5OTg4MCwiZXhwIjoxNzk5OTk5OTQwLCJqdGkiOiJncmFub2xhLm5vdGVzLXVwZGF0ZV9leHBpcmVkIiwiY2ZtIjp0cnVlfQ.bqXJ1wukrsru45MpgRmXrsvHdGGumhef9G5tGbFo3dhEeS0LVit0gvQXhQJqtFw9idHO94obiP1kOQz2CmTlBA",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.notes-update",
+          "actions": {
+            "granola.notes-update": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_notes_update",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_EXPIRED"
+        }
+      },
+      {
+        "name": "replayed",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X25vdGVzX3VwZGF0ZSIsImFjY291bnQiOiJ3b3JrIiwic2NvcGUiOnt9LCJhY3QiOiJncmFub2xhLm5vdGVzLXVwZGF0ZSIsImRpZ2VzdCI6InNoYTI1NjphNTIzNjkzYmJhNTkzZDI0MmE1YTFlODM5N2M5NTM4ZjY1NmEzMDc5MzI5MmM0OTllZmFkZDRjYTIwYTU1NmU5IiwibWFuaWZlc3QiOiJzaGEyNTY6YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImlhdCI6MTgwMDAwMDAwMCwiZXhwIjoxODAwMDAwMDYwLCJqdGkiOiJncmFub2xhLm5vdGVzLXVwZGF0ZV92YWxpZCIsImNmbSI6dHJ1ZX0.OvN_pS_4eVQfC8-tlNe--N8KGNI_bMunR1d7EQcSn6MmZK3Tq4dOOT-bgU6oh8LXZtgI6RurXaXsJvzuQrk8Dg",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.notes-update",
+          "actions": {
+            "granola.notes-update": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_notes_update",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": [
+            "granola.notes-update_valid"
+          ]
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_REPLAYED"
+        }
+      },
+      {
+        "name": "valid",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X25vdGVfY3JlYXRlIiwiYWNjb3VudCI6IndvcmsiLCJzY29wZSI6e30sImFjdCI6ImdyYW5vbGEubm90ZS1jcmVhdGUiLCJkaWdlc3QiOiJzaGEyNTY6YTUyMzY5M2JiYTU5M2QyNDJhNWExZTgzOTdjOTUzOGY2NTZhMzA3OTMyOTJjNDk5ZWZhZGQ0Y2EyMGE1NTZlOSIsIm1hbmlmZXN0Ijoic2hhMjU2OmFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEiLCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgwMDAwMDA2MCwianRpIjoiZ3Jhbm9sYS5ub3RlLWNyZWF0ZV92YWxpZCIsImNmbSI6dHJ1ZX0.k7Q4bvV1zNraCU_9PBU07rd9RoV5UedupIuHopK5s-pq0Eh7wbFSpUaBdk_puP0KR8QNjym3VmoYHLpHO9MMDQ",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.note-create",
+          "actions": {
+            "granola.note-create": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_note_create",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": true
+        }
+      },
+      {
+        "name": "wrong-audience",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2Fub3RoZXItcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X25vdGVfY3JlYXRlIiwiYWNjb3VudCI6IndvcmsiLCJzY29wZSI6e30sImFjdCI6ImdyYW5vbGEubm90ZS1jcmVhdGUiLCJkaWdlc3QiOiJzaGEyNTY6YTUyMzY5M2JiYTU5M2QyNDJhNWExZTgzOTdjOTUzOGY2NTZhMzA3OTMyOTJjNDk5ZWZhZGQ0Y2EyMGE1NTZlOSIsIm1hbmlmZXN0Ijoic2hhMjU2OmFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEiLCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgwMDAwMDA2MCwianRpIjoiZ3Jhbm9sYS5ub3RlLWNyZWF0ZV93cm9uZ19hdWRpZW5jZSIsImNmbSI6dHJ1ZX0.cwOzVWMmSJ4I7ZYnhzLMYg_jQyowT9-QFOmx_FVl-ygGLXFsv-S0aIhlqCGUWXVf1F-w-C13z5LkwBjLjCSUDg",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.note-create",
+          "actions": {
+            "granola.note-create": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_note_create",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_AUDIENCE_MISMATCH"
+        }
+      },
+      {
+        "name": "wrong-input",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X25vdGVfY3JlYXRlIiwiYWNjb3VudCI6IndvcmsiLCJzY29wZSI6e30sImFjdCI6ImdyYW5vbGEubm90ZS1jcmVhdGUiLCJkaWdlc3QiOiJzaGEyNTY6ODg3ZmFlMTVlZGU3OGRlYWY2MjJkNDZjMDNiZDFlMzdlMTgyMjZlMjQzMThlYWU1NTlhYjlkNzMwOWUwMDhiNiIsIm1hbmlmZXN0Ijoic2hhMjU2OmFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEiLCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgwMDAwMDA2MCwianRpIjoiZ3Jhbm9sYS5ub3RlLWNyZWF0ZV93cm9uZ19pbnB1dCIsImNmbSI6dHJ1ZX0.2B3X23jthdtuJKQM3gn9cYEx98YCrtZQL0fUYvLMWe59LZ8znuDavNRRAIBpkbDwvI3SfbFARs_urcxZt1rFDA",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.note-create",
+          "actions": {
+            "granola.note-create": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_note_create",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_DIGEST_MISMATCH"
+        }
+      },
+      {
+        "name": "expired",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X25vdGVfY3JlYXRlIiwiYWNjb3VudCI6IndvcmsiLCJzY29wZSI6e30sImFjdCI6ImdyYW5vbGEubm90ZS1jcmVhdGUiLCJkaWdlc3QiOiJzaGEyNTY6YTUyMzY5M2JiYTU5M2QyNDJhNWExZTgzOTdjOTUzOGY2NTZhMzA3OTMyOTJjNDk5ZWZhZGQ0Y2EyMGE1NTZlOSIsIm1hbmlmZXN0Ijoic2hhMjU2OmFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEiLCJpYXQiOjE3OTk5OTk4ODAsImV4cCI6MTc5OTk5OTk0MCwianRpIjoiZ3Jhbm9sYS5ub3RlLWNyZWF0ZV9leHBpcmVkIiwiY2ZtIjp0cnVlfQ.tAFAWMwXvUS3wuIzy57zeyHjkpEzqQ-SE9rOBO2bBuWjxWUBluEPnUYyxmy8lJ5BiIwfRL3O856b9edNSezOCA",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.note-create",
+          "actions": {
+            "granola.note-create": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_note_create",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_EXPIRED"
+        }
+      },
+      {
+        "name": "replayed",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X25vdGVfY3JlYXRlIiwiYWNjb3VudCI6IndvcmsiLCJzY29wZSI6e30sImFjdCI6ImdyYW5vbGEubm90ZS1jcmVhdGUiLCJkaWdlc3QiOiJzaGEyNTY6YTUyMzY5M2JiYTU5M2QyNDJhNWExZTgzOTdjOTUzOGY2NTZhMzA3OTMyOTJjNDk5ZWZhZGQ0Y2EyMGE1NTZlOSIsIm1hbmlmZXN0Ijoic2hhMjU2OmFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWEiLCJpYXQiOjE4MDAwMDAwMDAsImV4cCI6MTgwMDAwMDA2MCwianRpIjoiZ3Jhbm9sYS5ub3RlLWNyZWF0ZV92YWxpZCIsImNmbSI6dHJ1ZX0.k7Q4bvV1zNraCU_9PBU07rd9RoV5UedupIuHopK5s-pq0Eh7wbFSpUaBdk_puP0KR8QNjym3VmoYHLpHO9MMDQ",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.note-create",
+          "actions": {
+            "granola.note-create": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_note_create",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": [
+            "granola.note-create_valid"
+          ]
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_REPLAYED"
+        }
+      },
+      {
+        "name": "valid",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X3RpdGxlX3VwZGF0ZSIsImFjY291bnQiOiJ3b3JrIiwic2NvcGUiOnt9LCJhY3QiOiJncmFub2xhLnRpdGxlLXVwZGF0ZSIsImRpZ2VzdCI6InNoYTI1NjphNTIzNjkzYmJhNTkzZDI0MmE1YTFlODM5N2M5NTM4ZjY1NmEzMDc5MzI5MmM0OTllZmFkZDRjYTIwYTU1NmU5IiwibWFuaWZlc3QiOiJzaGEyNTY6YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImlhdCI6MTgwMDAwMDAwMCwiZXhwIjoxODAwMDAwMDYwLCJqdGkiOiJncmFub2xhLnRpdGxlLXVwZGF0ZV92YWxpZCIsImNmbSI6dHJ1ZX0.rro_C3UrgjK67egnnWs4MYt_oDWdT-ni5G4alJAjCzIah5EHZj36EkF-OzSeAl3Yk5zLAAm0A2EqhPrzg_aLAg",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.title-update",
+          "actions": {
+            "granola.title-update": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_title_update",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": true
+        }
+      },
+      {
+        "name": "wrong-audience",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2Fub3RoZXItcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X3RpdGxlX3VwZGF0ZSIsImFjY291bnQiOiJ3b3JrIiwic2NvcGUiOnt9LCJhY3QiOiJncmFub2xhLnRpdGxlLXVwZGF0ZSIsImRpZ2VzdCI6InNoYTI1NjphNTIzNjkzYmJhNTkzZDI0MmE1YTFlODM5N2M5NTM4ZjY1NmEzMDc5MzI5MmM0OTllZmFkZDRjYTIwYTU1NmU5IiwibWFuaWZlc3QiOiJzaGEyNTY6YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImlhdCI6MTgwMDAwMDAwMCwiZXhwIjoxODAwMDAwMDYwLCJqdGkiOiJncmFub2xhLnRpdGxlLXVwZGF0ZV93cm9uZ19hdWRpZW5jZSIsImNmbSI6dHJ1ZX0.h6sBq-mvZiPZMcS46k1YQC6Gpb8kYIWo0n_GnI-IqT-nZicMtK_YpplTQRBfoRspBiFWJVRxVm1XVqeFpnsaCQ",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.title-update",
+          "actions": {
+            "granola.title-update": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_title_update",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_AUDIENCE_MISMATCH"
+        }
+      },
+      {
+        "name": "wrong-input",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X3RpdGxlX3VwZGF0ZSIsImFjY291bnQiOiJ3b3JrIiwic2NvcGUiOnt9LCJhY3QiOiJncmFub2xhLnRpdGxlLXVwZGF0ZSIsImRpZ2VzdCI6InNoYTI1Njo4ODdmYWUxNWVkZTc4ZGVhZjYyMmQ0NmMwM2JkMWUzN2UxODIyNmUyNDMxOGVhZTU1OWFiOWQ3MzA5ZTAwOGI2IiwibWFuaWZlc3QiOiJzaGEyNTY6YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImlhdCI6MTgwMDAwMDAwMCwiZXhwIjoxODAwMDAwMDYwLCJqdGkiOiJncmFub2xhLnRpdGxlLXVwZGF0ZV93cm9uZ19pbnB1dCIsImNmbSI6dHJ1ZX0.hwBU2EcpqlkOAhHtVeX28WKOt6E_UCAWXgL9MGinldTiVzSz9SVpcf04cLnpfwr0vMsKase-ZslfxjTnknzXCg",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.title-update",
+          "actions": {
+            "granola.title-update": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_title_update",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_DIGEST_MISMATCH"
+        }
+      },
+      {
+        "name": "expired",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X3RpdGxlX3VwZGF0ZSIsImFjY291bnQiOiJ3b3JrIiwic2NvcGUiOnt9LCJhY3QiOiJncmFub2xhLnRpdGxlLXVwZGF0ZSIsImRpZ2VzdCI6InNoYTI1NjphNTIzNjkzYmJhNTkzZDI0MmE1YTFlODM5N2M5NTM4ZjY1NmEzMDc5MzI5MmM0OTllZmFkZDRjYTIwYTU1NmU5IiwibWFuaWZlc3QiOiJzaGEyNTY6YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImlhdCI6MTc5OTk5OTg4MCwiZXhwIjoxNzk5OTk5OTQwLCJqdGkiOiJncmFub2xhLnRpdGxlLXVwZGF0ZV9leHBpcmVkIiwiY2ZtIjp0cnVlfQ.wGpmGb4YdeCaBu4AXYN75GgOSxZMATpsforNLGKY1co8k7e3rDD2NOiiinQuAHRW1FEMIcOntgfN-9EYhgdzAA",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.title-update",
+          "actions": {
+            "granola.title-update": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_title_update",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_EXPIRED"
+        }
+      },
+      {
+        "name": "replayed",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X3RpdGxlX3VwZGF0ZSIsImFjY291bnQiOiJ3b3JrIiwic2NvcGUiOnt9LCJhY3QiOiJncmFub2xhLnRpdGxlLXVwZGF0ZSIsImRpZ2VzdCI6InNoYTI1NjphNTIzNjkzYmJhNTkzZDI0MmE1YTFlODM5N2M5NTM4ZjY1NmEzMDc5MzI5MmM0OTllZmFkZDRjYTIwYTU1NmU5IiwibWFuaWZlc3QiOiJzaGEyNTY6YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYSIsImlhdCI6MTgwMDAwMDAwMCwiZXhwIjoxODAwMDAwMDYwLCJqdGkiOiJncmFub2xhLnRpdGxlLXVwZGF0ZV92YWxpZCIsImNmbSI6dHJ1ZX0.rro_C3UrgjK67egnnWs4MYt_oDWdT-ni5G4alJAjCzIah5EHZj36EkF-OzSeAl3Yk5zLAAm0A2EqhPrzg_aLAg",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.title-update",
+          "actions": {
+            "granola.title-update": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_title_update",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": [
+            "granola.title-update_valid"
+          ]
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_REPLAYED"
+        }
+      },
+      {
+        "name": "valid",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X3N1bW1hcnlfZ2VuZXJhdGUiLCJhY2NvdW50Ijoid29yayIsInNjb3BlIjp7fSwiYWN0IjoiZ3Jhbm9sYS5zdW1tYXJ5LWdlbmVyYXRlIiwiZGlnZXN0Ijoic2hhMjU2OmE1MjM2OTNiYmE1OTNkMjQyYTVhMWU4Mzk3Yzk1MzhmNjU2YTMwNzkzMjkyYzQ5OWVmYWRkNGNhMjBhNTU2ZTkiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAwNjAsImp0aSI6ImdyYW5vbGEuc3VtbWFyeS1nZW5lcmF0ZV92YWxpZCIsImNmbSI6dHJ1ZX0.sjFMRhuufxygCcWga3_yRwWHGl2F5u5wEsocl18iJ-K1cafi4CGAvyYF-5q9WUH3fLEzSV64mPC6hG-iToTDDA",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.summary-generate",
+          "actions": {
+            "granola.summary-generate": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_summary_generate",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": true
+        }
+      },
+      {
+        "name": "wrong-audience",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2Fub3RoZXItcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X3N1bW1hcnlfZ2VuZXJhdGUiLCJhY2NvdW50Ijoid29yayIsInNjb3BlIjp7fSwiYWN0IjoiZ3Jhbm9sYS5zdW1tYXJ5LWdlbmVyYXRlIiwiZGlnZXN0Ijoic2hhMjU2OmE1MjM2OTNiYmE1OTNkMjQyYTVhMWU4Mzk3Yzk1MzhmNjU2YTMwNzkzMjkyYzQ5OWVmYWRkNGNhMjBhNTU2ZTkiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAwNjAsImp0aSI6ImdyYW5vbGEuc3VtbWFyeS1nZW5lcmF0ZV93cm9uZ19hdWRpZW5jZSIsImNmbSI6dHJ1ZX0.sCzgoiUPYZQ_I75WC4ApMNn7j3Pm87UcG3j5az_9rhd-vH7KZPT3SXd6Bwye-cwa5Q-GTlakfwiLdnuvGWteCQ",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.summary-generate",
+          "actions": {
+            "granola.summary-generate": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_summary_generate",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_AUDIENCE_MISMATCH"
+        }
+      },
+      {
+        "name": "wrong-input",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X3N1bW1hcnlfZ2VuZXJhdGUiLCJhY2NvdW50Ijoid29yayIsInNjb3BlIjp7fSwiYWN0IjoiZ3Jhbm9sYS5zdW1tYXJ5LWdlbmVyYXRlIiwiZGlnZXN0Ijoic2hhMjU2Ojg4N2ZhZTE1ZWRlNzhkZWFmNjIyZDQ2YzAzYmQxZTM3ZTE4MjI2ZTI0MzE4ZWFlNTU5YWI5ZDczMDllMDA4YjYiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAwNjAsImp0aSI6ImdyYW5vbGEuc3VtbWFyeS1nZW5lcmF0ZV93cm9uZ19pbnB1dCIsImNmbSI6dHJ1ZX0.55FR-cfKAudj0ZkFjUASdXG0F9l3Own8-_611oP7JTScnY7IjHMDw-41JvXDchU0OxW3VTU3xcwGyk-vZkvBCQ",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.summary-generate",
+          "actions": {
+            "granola.summary-generate": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_summary_generate",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_DIGEST_MISMATCH"
+        }
+      },
+      {
+        "name": "expired",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X3N1bW1hcnlfZ2VuZXJhdGUiLCJhY2NvdW50Ijoid29yayIsInNjb3BlIjp7fSwiYWN0IjoiZ3Jhbm9sYS5zdW1tYXJ5LWdlbmVyYXRlIiwiZGlnZXN0Ijoic2hhMjU2OmE1MjM2OTNiYmE1OTNkMjQyYTVhMWU4Mzk3Yzk1MzhmNjU2YTMwNzkzMjkyYzQ5OWVmYWRkNGNhMjBhNTU2ZTkiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxNzk5OTk5ODgwLCJleHAiOjE3OTk5OTk5NDAsImp0aSI6ImdyYW5vbGEuc3VtbWFyeS1nZW5lcmF0ZV9leHBpcmVkIiwiY2ZtIjp0cnVlfQ.ekX-WqhRT0fVeCDZTJpH4Icp4SMJrv766EuqNZQsRITE4hkI9tTurQ0SwqAT1Yd4Ab7YB_8Sim3Vx5jEI74CBA",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.summary-generate",
+          "actions": {
+            "granola.summary-generate": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_summary_generate",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_EXPIRED"
+        }
+      },
+      {
+        "name": "replayed",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X3N1bW1hcnlfZ2VuZXJhdGUiLCJhY2NvdW50Ijoid29yayIsInNjb3BlIjp7fSwiYWN0IjoiZ3Jhbm9sYS5zdW1tYXJ5LWdlbmVyYXRlIiwiZGlnZXN0Ijoic2hhMjU2OmE1MjM2OTNiYmE1OTNkMjQyYTVhMWU4Mzk3Yzk1MzhmNjU2YTMwNzkzMjkyYzQ5OWVmYWRkNGNhMjBhNTU2ZTkiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAwNjAsImp0aSI6ImdyYW5vbGEuc3VtbWFyeS1nZW5lcmF0ZV92YWxpZCIsImNmbSI6dHJ1ZX0.sjFMRhuufxygCcWga3_yRwWHGl2F5u5wEsocl18iJ-K1cafi4CGAvyYF-5q9WUH3fLEzSV64mPC6hG-iToTDDA",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.summary-generate",
+          "actions": {
+            "granola.summary-generate": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_summary_generate",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": [
+            "granola.summary-generate_valid"
+          ]
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_REPLAYED"
+        }
+      },
+      {
+        "name": "valid",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X2ZvbGRlcl9jcmVhdGUiLCJhY2NvdW50Ijoid29yayIsInNjb3BlIjp7fSwiYWN0IjoiZ3Jhbm9sYS5mb2xkZXItY3JlYXRlIiwiZGlnZXN0Ijoic2hhMjU2OmE1MjM2OTNiYmE1OTNkMjQyYTVhMWU4Mzk3Yzk1MzhmNjU2YTMwNzkzMjkyYzQ5OWVmYWRkNGNhMjBhNTU2ZTkiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAwNjAsImp0aSI6ImdyYW5vbGEuZm9sZGVyLWNyZWF0ZV92YWxpZCIsImNmbSI6dHJ1ZX0.JTGXWYAOVplQShNplE8yO-haWGgMQp4GTiMVx186LxsRecmGwCQJIlKxI8xZJW1gEWRJQp02VNuaRj6BOr4yBw",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.folder-create",
+          "actions": {
+            "granola.folder-create": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_folder_create",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": true
+        }
+      },
+      {
+        "name": "wrong-audience",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2Fub3RoZXItcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X2ZvbGRlcl9jcmVhdGUiLCJhY2NvdW50Ijoid29yayIsInNjb3BlIjp7fSwiYWN0IjoiZ3Jhbm9sYS5mb2xkZXItY3JlYXRlIiwiZGlnZXN0Ijoic2hhMjU2OmE1MjM2OTNiYmE1OTNkMjQyYTVhMWU4Mzk3Yzk1MzhmNjU2YTMwNzkzMjkyYzQ5OWVmYWRkNGNhMjBhNTU2ZTkiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAwNjAsImp0aSI6ImdyYW5vbGEuZm9sZGVyLWNyZWF0ZV93cm9uZ19hdWRpZW5jZSIsImNmbSI6dHJ1ZX0.SmucugzECvYh0ziyHwsLBbjybwUbBvhDefv5D02Jg1ZtxmxXoGX2E41PMzNOEWNC2rLnrB3jQQe8ig7WVqLDBw",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.folder-create",
+          "actions": {
+            "granola.folder-create": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_folder_create",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_AUDIENCE_MISMATCH"
+        }
+      },
+      {
+        "name": "wrong-input",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X2ZvbGRlcl9jcmVhdGUiLCJhY2NvdW50Ijoid29yayIsInNjb3BlIjp7fSwiYWN0IjoiZ3Jhbm9sYS5mb2xkZXItY3JlYXRlIiwiZGlnZXN0Ijoic2hhMjU2Ojg4N2ZhZTE1ZWRlNzhkZWFmNjIyZDQ2YzAzYmQxZTM3ZTE4MjI2ZTI0MzE4ZWFlNTU5YWI5ZDczMDllMDA4YjYiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAwNjAsImp0aSI6ImdyYW5vbGEuZm9sZGVyLWNyZWF0ZV93cm9uZ19pbnB1dCIsImNmbSI6dHJ1ZX0.Q5KEPb4Aq1HSAblmPianYPiWWBfbeQv3sUxKqeA_JNpqNnPy4ouD0et5f7O2Cq5a0Vxr9sPUa_yJXzCh_ZC_Bg",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.folder-create",
+          "actions": {
+            "granola.folder-create": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_folder_create",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_DIGEST_MISMATCH"
+        }
+      },
+      {
+        "name": "expired",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X2ZvbGRlcl9jcmVhdGUiLCJhY2NvdW50Ijoid29yayIsInNjb3BlIjp7fSwiYWN0IjoiZ3Jhbm9sYS5mb2xkZXItY3JlYXRlIiwiZGlnZXN0Ijoic2hhMjU2OmE1MjM2OTNiYmE1OTNkMjQyYTVhMWU4Mzk3Yzk1MzhmNjU2YTMwNzkzMjkyYzQ5OWVmYWRkNGNhMjBhNTU2ZTkiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxNzk5OTk5ODgwLCJleHAiOjE3OTk5OTk5NDAsImp0aSI6ImdyYW5vbGEuZm9sZGVyLWNyZWF0ZV9leHBpcmVkIiwiY2ZtIjp0cnVlfQ.rzVZo-YArhdYg7fjppizFFym6iOjtbM39GP-pWNXPaLJOkjoOgk0g4fZbxvBp8bw1hpA3ef2IkEO7_0uRtvaBA",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.folder-create",
+          "actions": {
+            "granola.folder-create": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_folder_create",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_EXPIRED"
+        }
+      },
+      {
+        "name": "replayed",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X2ZvbGRlcl9jcmVhdGUiLCJhY2NvdW50Ijoid29yayIsInNjb3BlIjp7fSwiYWN0IjoiZ3Jhbm9sYS5mb2xkZXItY3JlYXRlIiwiZGlnZXN0Ijoic2hhMjU2OmE1MjM2OTNiYmE1OTNkMjQyYTVhMWU4Mzk3Yzk1MzhmNjU2YTMwNzkzMjkyYzQ5OWVmYWRkNGNhMjBhNTU2ZTkiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAwNjAsImp0aSI6ImdyYW5vbGEuZm9sZGVyLWNyZWF0ZV92YWxpZCIsImNmbSI6dHJ1ZX0.JTGXWYAOVplQShNplE8yO-haWGgMQp4GTiMVx186LxsRecmGwCQJIlKxI8xZJW1gEWRJQp02VNuaRj6BOr4yBw",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.folder-create",
+          "actions": {
+            "granola.folder-create": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_folder_create",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": [
+            "granola.folder-create_valid"
+          ]
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_REPLAYED"
+        }
+      },
+      {
+        "name": "valid",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X2ZvbGRlcl9hZGQiLCJhY2NvdW50Ijoid29yayIsInNjb3BlIjp7fSwiYWN0IjoiZ3Jhbm9sYS5mb2xkZXItYWRkIiwiZGlnZXN0Ijoic2hhMjU2OmE1MjM2OTNiYmE1OTNkMjQyYTVhMWU4Mzk3Yzk1MzhmNjU2YTMwNzkzMjkyYzQ5OWVmYWRkNGNhMjBhNTU2ZTkiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAwNjAsImp0aSI6ImdyYW5vbGEuZm9sZGVyLWFkZF92YWxpZCIsImNmbSI6dHJ1ZX0.3rVmgn6A0drXRc3Qxcts9brkVVsNgRkNlcm0Ily920XbxdIbHBL3l8WaiiamZlZ0tjYZKiaDiAjaZPK_wx_8DA",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.folder-add",
+          "actions": {
+            "granola.folder-add": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_folder_add",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": true
+        }
+      },
+      {
+        "name": "wrong-audience",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2Fub3RoZXItcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X2ZvbGRlcl9hZGQiLCJhY2NvdW50Ijoid29yayIsInNjb3BlIjp7fSwiYWN0IjoiZ3Jhbm9sYS5mb2xkZXItYWRkIiwiZGlnZXN0Ijoic2hhMjU2OmE1MjM2OTNiYmE1OTNkMjQyYTVhMWU4Mzk3Yzk1MzhmNjU2YTMwNzkzMjkyYzQ5OWVmYWRkNGNhMjBhNTU2ZTkiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAwNjAsImp0aSI6ImdyYW5vbGEuZm9sZGVyLWFkZF93cm9uZ19hdWRpZW5jZSIsImNmbSI6dHJ1ZX0.P1FT6qEayfGC-ElOQSkJyPc6p6dVbojmbKHjDiaRZ70Pr9Tv3NS2UcWWZdjBVRswTowVBhSHrVyZoaf6enOwAA",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.folder-add",
+          "actions": {
+            "granola.folder-add": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_folder_add",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_AUDIENCE_MISMATCH"
+        }
+      },
+      {
+        "name": "wrong-input",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X2ZvbGRlcl9hZGQiLCJhY2NvdW50Ijoid29yayIsInNjb3BlIjp7fSwiYWN0IjoiZ3Jhbm9sYS5mb2xkZXItYWRkIiwiZGlnZXN0Ijoic2hhMjU2Ojg4N2ZhZTE1ZWRlNzhkZWFmNjIyZDQ2YzAzYmQxZTM3ZTE4MjI2ZTI0MzE4ZWFlNTU5YWI5ZDczMDllMDA4YjYiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAwNjAsImp0aSI6ImdyYW5vbGEuZm9sZGVyLWFkZF93cm9uZ19pbnB1dCIsImNmbSI6dHJ1ZX0.qsbjXmW4R2NdjqmjHzQqR8en_kFYUnybGT2nCExjs8CWZt9UK9t4kXt05ku_5ZdNnAwE6fsKsutJqNxbAGdfBA",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.folder-add",
+          "actions": {
+            "granola.folder-add": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_folder_add",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_DIGEST_MISMATCH"
+        }
+      },
+      {
+        "name": "expired",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X2ZvbGRlcl9hZGQiLCJhY2NvdW50Ijoid29yayIsInNjb3BlIjp7fSwiYWN0IjoiZ3Jhbm9sYS5mb2xkZXItYWRkIiwiZGlnZXN0Ijoic2hhMjU2OmE1MjM2OTNiYmE1OTNkMjQyYTVhMWU4Mzk3Yzk1MzhmNjU2YTMwNzkzMjkyYzQ5OWVmYWRkNGNhMjBhNTU2ZTkiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxNzk5OTk5ODgwLCJleHAiOjE3OTk5OTk5NDAsImp0aSI6ImdyYW5vbGEuZm9sZGVyLWFkZF9leHBpcmVkIiwiY2ZtIjp0cnVlfQ.OVC8Ar3tfikIsAcnEEz2KnWD2e_z3iIu7z-nknG94kMXYfbPHq_Mm0evvfv5nkBmF9ovQStanc0YEgIEVPYJAQ",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.folder-add",
+          "actions": {
+            "granola.folder-add": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_folder_add",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_EXPIRED"
+        }
+      },
+      {
+        "name": "replayed",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X2ZvbGRlcl9hZGQiLCJhY2NvdW50Ijoid29yayIsInNjb3BlIjp7fSwiYWN0IjoiZ3Jhbm9sYS5mb2xkZXItYWRkIiwiZGlnZXN0Ijoic2hhMjU2OmE1MjM2OTNiYmE1OTNkMjQyYTVhMWU4Mzk3Yzk1MzhmNjU2YTMwNzkzMjkyYzQ5OWVmYWRkNGNhMjBhNTU2ZTkiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAwNjAsImp0aSI6ImdyYW5vbGEuZm9sZGVyLWFkZF92YWxpZCIsImNmbSI6dHJ1ZX0.3rVmgn6A0drXRc3Qxcts9brkVVsNgRkNlcm0Ily920XbxdIbHBL3l8WaiiamZlZ0tjYZKiaDiAjaZPK_wx_8DA",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.folder-add",
+          "actions": {
+            "granola.folder-add": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_folder_add",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": [
+            "granola.folder-add_valid"
+          ]
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_REPLAYED"
+        }
+      },
+      {
+        "name": "valid",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X2ZvbGRlcl9yZW1vdmUiLCJhY2NvdW50Ijoid29yayIsInNjb3BlIjp7fSwiYWN0IjoiZ3Jhbm9sYS5mb2xkZXItcmVtb3ZlIiwiZGlnZXN0Ijoic2hhMjU2OmE1MjM2OTNiYmE1OTNkMjQyYTVhMWU4Mzk3Yzk1MzhmNjU2YTMwNzkzMjkyYzQ5OWVmYWRkNGNhMjBhNTU2ZTkiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAwNjAsImp0aSI6ImdyYW5vbGEuZm9sZGVyLXJlbW92ZV92YWxpZCIsImNmbSI6dHJ1ZX0.jsJ15Msi8UHrJw1QCW__gUI0_309CYdmZrfOFNe7hfbMvur2v3Z8IxHhaWK8BZ6ZrJswNh0lnvLRYsKo-RI0DA",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.folder-remove",
+          "actions": {
+            "granola.folder-remove": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_folder_remove",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": true
+        }
+      },
+      {
+        "name": "wrong-audience",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2Fub3RoZXItcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X2ZvbGRlcl9yZW1vdmUiLCJhY2NvdW50Ijoid29yayIsInNjb3BlIjp7fSwiYWN0IjoiZ3Jhbm9sYS5mb2xkZXItcmVtb3ZlIiwiZGlnZXN0Ijoic2hhMjU2OmE1MjM2OTNiYmE1OTNkMjQyYTVhMWU4Mzk3Yzk1MzhmNjU2YTMwNzkzMjkyYzQ5OWVmYWRkNGNhMjBhNTU2ZTkiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAwNjAsImp0aSI6ImdyYW5vbGEuZm9sZGVyLXJlbW92ZV93cm9uZ19hdWRpZW5jZSIsImNmbSI6dHJ1ZX0.Qg5SqkA6yqy-Bpg7fOVsoMflepiqBZK6H9GhJnVDQURO9xXD0oSjhHG7Sl73x_iw83lnEQV6IKa_kNmw6wbHCQ",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.folder-remove",
+          "actions": {
+            "granola.folder-remove": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_folder_remove",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_AUDIENCE_MISMATCH"
+        }
+      },
+      {
+        "name": "wrong-input",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X2ZvbGRlcl9yZW1vdmUiLCJhY2NvdW50Ijoid29yayIsInNjb3BlIjp7fSwiYWN0IjoiZ3Jhbm9sYS5mb2xkZXItcmVtb3ZlIiwiZGlnZXN0Ijoic2hhMjU2Ojg4N2ZhZTE1ZWRlNzhkZWFmNjIyZDQ2YzAzYmQxZTM3ZTE4MjI2ZTI0MzE4ZWFlNTU5YWI5ZDczMDllMDA4YjYiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAwNjAsImp0aSI6ImdyYW5vbGEuZm9sZGVyLXJlbW92ZV93cm9uZ19pbnB1dCIsImNmbSI6dHJ1ZX0.P99tkhxP2GX6jr8mVxPxEWxZ5M2dgqjOrYinfdXsfMP5LUrD6ugW91js-XuTtdV3qtV_hw_4LAaX30d5oLT2DA",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.folder-remove",
+          "actions": {
+            "granola.folder-remove": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_folder_remove",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_DIGEST_MISMATCH"
+        }
+      },
+      {
+        "name": "expired",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X2ZvbGRlcl9yZW1vdmUiLCJhY2NvdW50Ijoid29yayIsInNjb3BlIjp7fSwiYWN0IjoiZ3Jhbm9sYS5mb2xkZXItcmVtb3ZlIiwiZGlnZXN0Ijoic2hhMjU2OmE1MjM2OTNiYmE1OTNkMjQyYTVhMWU4Mzk3Yzk1MzhmNjU2YTMwNzkzMjkyYzQ5OWVmYWRkNGNhMjBhNTU2ZTkiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxNzk5OTk5ODgwLCJleHAiOjE3OTk5OTk5NDAsImp0aSI6ImdyYW5vbGEuZm9sZGVyLXJlbW92ZV9leHBpcmVkIiwiY2ZtIjp0cnVlfQ.Qz6K_UsDx9_tBSYoKb4sKg4H7q93jL4C6gYuVkBPk7kpgUPngErUgpTwfAJjTb6pVmU4vY6jx6OAwxlF0GJAAw",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.folder-remove",
+          "actions": {
+            "granola.folder-remove": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_folder_remove",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": []
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_EXPIRED"
+        }
+      },
+      {
+        "name": "replayed",
+        "token": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiaG9zdF9maXh0dXJlIiwidHlwIjoicGx1Z2luLWNvbnRyYWN0LWFjdCtqd3QifQ.eyJhdWQiOiJAd2UtdGhlLXJlYmVsLWFsbGlhbmNlL2dyYW5vbGEtcGx1Z2luIiwiY29uc3VtZXIiOiJjb25zdW1lcjpmaXh0dXJlIiwiY2FwYWJpbGl0eSI6ImdyYW5vbGEuY29tbWl0X2ZvbGRlcl9yZW1vdmUiLCJhY2NvdW50Ijoid29yayIsInNjb3BlIjp7fSwiYWN0IjoiZ3Jhbm9sYS5mb2xkZXItcmVtb3ZlIiwiZGlnZXN0Ijoic2hhMjU2OmE1MjM2OTNiYmE1OTNkMjQyYTVhMWU4Mzk3Yzk1MzhmNjU2YTMwNzkzMjkyYzQ5OWVmYWRkNGNhMjBhNTU2ZTkiLCJtYW5pZmVzdCI6InNoYTI1NjphYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwiaWF0IjoxODAwMDAwMDAwLCJleHAiOjE4MDAwMDAwNjAsImp0aSI6ImdyYW5vbGEuZm9sZGVyLXJlbW92ZV92YWxpZCIsImNmbSI6dHJ1ZX0.jsJ15Msi8UHrJw1QCW__gUI0_309CYdmZrfOFNe7hfbMvur2v3Z8IxHhaWK8BZ6ZrJswNh0lnvLRYsKo-RI0DA",
+        "input": {
+          "planId": "plan_fixture"
+        },
+        "request": {
+          "act": "granola.folder-remove",
+          "actions": {
+            "granola.folder-remove": "required"
+          },
+          "audience": "@we-the-rebel-alliance/granola-plugin",
+          "consumer": "consumer:fixture",
+          "capability": "granola.commit_folder_remove",
+          "account": "work",
+          "scope": {},
+          "manifest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "now": 1800000000
+        },
+        "store": {
+          "used": [
+            "granola.folder-remove_valid"
+          ]
+        },
+        "expect": {
+          "ok": false,
+          "code": "GRANT_REPLAYED"
+        }
+      }
+    ]
+  }
 }

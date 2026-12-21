@@ -8,8 +8,11 @@
  */
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import type { MethodCall } from "@we-the-rebel-alliance/plugin-contract/register"
+import type { PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
+import { register, type MethodCall, type RegisterContext } from "@we-the-rebel-alliance/plugin-contract/register"
+import { handlersFor } from "../src/handlers/index.ts"
 import { manifest } from "../src/manifest.ts"
+import { ACCOUNTS, PAID_PLAN, createFakeMCP } from "./support/granola.ts"
 import { refusal, runHandler, testRuntime } from "./support/runtime.ts"
 
 interface ActionCase {
@@ -74,7 +77,7 @@ const CASES: readonly ActionCase[] = [
     input: { meeting_id: NOTE },
     holds: { meeting_id: NOTE },
     change: /Start a new AI summary for the meeting m-01/,
-    previewOutput: { meeting_id: NOTE, started: true },
+    previewOutput: { meeting_id: NOTE, started: false },
     commitOutput: { meeting_id: NOTE, started: true, outcome: "started" },
   },
   {
@@ -338,4 +341,189 @@ test("a workspace folder's preview says everyone in the workspace will see it", 
   const answer = (await runHandler(runtime, "plan_folder_create", { title: "Pilot", visibility: "workspace" }, "work")) as { changes: string[]; request: Record<string, unknown> }
   assert.equal(answer.request.visibility, "workspace")
   assert.ok(answer.changes.some((change) => /Everyone in the workspace sees the folder/.test(change)))
+})
+
+// BLOCKER 1: a person's text keeps its newlines and tabs. A transcript is one utterance per line and a note is
+// Markdown, so a cleanup that dropped U+000A or U+0009 would silently join every line and change the note.
+test("a multi-line transcript keeps its lines into the request, and the preview counts both", async () => {
+  const { runtime } = testRuntime()
+  const transcript = "Alice [00:00:05]: Hi\nBob [00:00:12]: Hello"
+  const answer = (await runHandler(runtime, "plan_note_create", { transcript, title: "Weekly sync", meeting_started_at: "2026-11-05T09:30:00Z" }, "work")) as {
+    request: Record<string, unknown>
+    changes: string[]
+  }
+  assert.equal(answer.request["transcript"], transcript, "the newline between the two utterances survives")
+  assert.ok(answer.changes.some((change) => /in 2 lines/.test(change)), "the preview counts two spoken lines, not one")
+})
+
+test("multi-line Markdown in a private note keeps its newlines and tabs into the request", async () => {
+  const { runtime } = testRuntime()
+  const markdown = "## Decisions\n\n- Start the pilot.\n\t- owner: Ada"
+  const answer = (await runHandler(runtime, "plan_notes_update", { meeting_id: NOTE, operations: [{ op: "append", text: markdown }] }, "work")) as {
+    request: { operations: { text?: string }[] }
+  }
+  assert.equal(answer.request.operations[0]?.text, markdown, "the newlines and the tab inside the Markdown survive")
+})
+
+test("a person's text still loses carriage returns, the line separators and every other control character", async () => {
+  const { runtime } = testRuntime()
+  const answer = (await runHandler(runtime, "plan_notes_update", { meeting_id: NOTE, operations: [{ op: "append", text: "a\r\nb\u2028c\u0007d" }] }, "work")) as {
+    request: { operations: { text?: string }[] }
+  }
+  // A carriage return pair becomes one newline; the line separator and the bell are removed; the newline stays.
+  assert.equal(answer.request.operations[0]?.text, "a\nbcd")
+})
+
+// BLOCKER 2: the register keeps at most 20 changes, so a preview caps itself. Twenty edits plus a purpose note made 21.
+test("plan_notes_update caps changes at 20 for twenty edits and a purpose note, through register", async () => {
+  const { runtime } = testRuntime()
+  const operations = Array.from({ length: 20 }, (_, index) => ({ op: "append", text: `Line ${index + 1}.` }))
+  const preview = await registerAndPreview(runtime, "plan_notes_update", { meeting_id: NOTE, purpose: "notes", operations }, "work")
+  const changes = preview["changes"] as string[]
+  assert.equal(changes.length, 20, "the plan holds exactly 20 changes, the register's cap")
+  assert.ok(changes.at(-1)?.startsWith("...and ") && changes.at(-1)?.endsWith(" more changes."), "the tail is summarised, not dropped")
+  assert.ok(changes.some((change) => /more changes/.test(change)))
+})
+
+test("plan_notes_update leaves a small edit list unsnipped", async () => {
+  const { runtime } = testRuntime()
+  const preview = await registerAndPreview(runtime, "plan_notes_update", { meeting_id: NOTE, purpose: "notes", operations: [{ op: "append", text: "One." }] }, "work")
+  const changes = preview["changes"] as string[]
+  assert.equal(changes.length, 2, "one edit and the purpose note")
+  assert.equal(changes.some((change) => /more changes/.test(change)), false)
+})
+
+// A plan belongs to the account its preview was made for. The commit resolves its account from the plan, so a plan the
+// register kept for another alias is refused before the tool runs.
+test("a commit refuses a plan another account made, before it calls Granola", async () => {
+  const { runtime, fake } = testRuntime()
+  const kept = (await runHandler(runtime, "plan_title_update", { meeting_id: NOTE, title: "Kickoff, renamed" }, "work")) as Record<string, unknown>
+  const crossed = await refusal(() => runHandler(runtime, "commit_title_update", { planId: "p" }, "personal", { plan: kept }))
+  assert.match(crossed, /^PLAN_INVALID: /)
+  assert.match(crossed, /was made for another account than personal/)
+  assert.match(crossed, /Next step: /)
+  assert.deepEqual(fake.calls, [], "no Granola tool runs for a plan made for another account")
+})
+
+/**
+ * One preview through the contract's own `register`, so the answer is the one a host sees: the register's plan check,
+ * its `validatePlanAnswer` cap and its minted planId all run, not just the handler's own code.
+ */
+async function registerAndPreview(runtime: ReturnType<typeof testRuntime>["runtime"], method: string, input: Record<string, unknown>, account: string): Promise<Record<string, unknown>> {
+  const allow: PermissionRule[] = [{ action: "*", resource: "*", effect: "allow" }]
+  const agents = [{ id: "build", permissions: allow }]
+  const sessions = new Map<string, { agent: string; permissions: readonly PermissionRule[] }>()
+  let handlers: Readonly<Record<string, (envelope: unknown, call: { readonly signal: AbortSignal; error(type: "failed", message: string, data: { readonly code: string; readonly next: string }): unknown }) => Promise<unknown>>> | undefined
+  const context = {
+    options: { access: "all", accounts: { work: {}, personal: {} } },
+    agent: {
+      async list() {
+        return { data: agents }
+      },
+      async get() {
+        return { data: { permissions: allow } }
+      },
+      async transform(callback: (editor: unknown) => void) {
+        callback({ list: () => agents, update: () => {} })
+        return { dispose: async () => {} }
+      },
+    },
+    tool: {
+      async transform(callback: (editor: unknown) => void) {
+        callback({ namespace: () => {}, add: () => {} })
+        return { dispose: async () => {} }
+      },
+    },
+    session: {
+      async get(envelope: { readonly sessionID: string }) {
+        const session = sessions.get(envelope.sessionID)
+        if (session === undefined) throw new Error(`no session ${envelope.sessionID}`)
+        return session
+      },
+    },
+    permission: { async hook() { return { dispose: async () => {} } }, async assert() {}, async list() { return [] }, async reply() {} },
+    rpc: {
+      async register(_definition: unknown, registered: Readonly<Record<string, unknown>>) {
+        handlers = registered as typeof handlers
+        return { events: { emit: async () => {} }, dispose: async () => { handlers = undefined } }
+      },
+    },
+  } as unknown as RegisterContext
+  const registration = await register(context, manifest, handlersFor(runtime))
+  try {
+    const sessionID = "preview_session"
+    sessions.set(sessionID, { agent: "build", permissions: allow })
+    const handler = handlers?.[method]
+    assert.ok(handler, `${method} is registered`)
+    const answer = await handler({ sessionID, input: { ...input, account } }, { signal: new AbortController().signal, error: (_type, message, data) => Object.assign(new Error(message), { data }) })
+    assert.equal(answer instanceof Error, false, answer instanceof Error ? answer.message : "")
+    return answer as Record<string, unknown>
+  } finally {
+    await registration.dispose()
+  }
+}
+
+// A write answer names its word under `outcome` on a create or a folder change and under `status` on a rename or a
+// notes update, so both are read and `outcome` wins when both are present.
+test("a write answer's status word populates the outcome as cleanly as an outcome word", async () => {
+  const fake = createFakeMCP(
+    {
+      work: {
+        ...(ACCOUNTS["work"] ?? { email: "ada@example.test", plan: PAID_PLAN, meetings: [] }),
+        answers: {
+          update_meeting_title: JSON.stringify({ meeting_id: "m-01", status: "unchanged", title: "Kickoff" }),
+          update_private_notes: JSON.stringify({ meeting_id: "m-01", status: "updated", purpose: "notes" }),
+        },
+      },
+    },
+    { now: 0 },
+  )
+  const { runtime } = testRuntime({ fake })
+  const rename = (await runHandler(runtime, "plan_title_update", { meeting_id: NOTE, title: "Kickoff" }, "work")) as Record<string, unknown>
+  const renamed = (await runHandler(runtime, "commit_title_update", { planId: "p" }, "work", { plan: rename })) as { output: Record<string, unknown> }
+  assert.equal(renamed.output["outcome"], "unchanged")
+  const notes = (await runHandler(runtime, "plan_notes_update", { meeting_id: NOTE, operations: [{ op: "append", text: "x" }] }, "work")) as Record<string, unknown>
+  const updated = (await runHandler(runtime, "commit_notes_update", { planId: "p" }, "work", { plan: notes })) as { output: Record<string, unknown> }
+  assert.equal(updated.output["outcome"], "updated")
+})
+
+// A later part of a transcript sends only the fields Granola's live contract accepts with an upload_id, and a preview
+// never sets an empty title.
+test("a later transcript part forwards only upload_id, transcript, more_parts and the end", async () => {
+  const { runtime, fake } = testRuntime()
+  const part = (await runHandler(runtime, "plan_note_create", { transcript: "Speaker A [00:05:00]: And the second half.", upload_id: "up-synthetic-01", more_parts: true }, "work")) as Record<string, unknown>
+  assert.equal((part["output"] as Record<string, unknown>)["title"], undefined, "a later part answers no empty title")
+  await runHandler(runtime, "commit_note_create", { planId: "p" }, "work", { plan: part })
+  const sent = fake.calls.at(-1)?.input
+  assert.deepEqual(sent, { upload_id: "up-synthetic-01", transcript: "Speaker A [00:05:00]: And the second half.", more_parts: true })
+})
+
+test("an attendee address with a leading, trailing or doubled dot is refused", async () => {
+  const { runtime } = testRuntime()
+  for (const email of [".ada@example.test", "ada.@example.test", "ada..b@example.test"]) {
+    const message = await refusal(() => runHandler(runtime, "plan_note_create", { transcript: TRANSCRIPT, title: "Weekly sync", meeting_started_at: "2026-11-05T09:30:00Z", attendees: [{ email }] }, "work"))
+    assert.match(message, /^INPUT_INVALID: attendees\[0\]\.email is not an address/, email)
+  }
+  const good = (await runHandler(runtime, "plan_note_create", { transcript: TRANSCRIPT, title: "Weekly sync", meeting_started_at: "2026-11-05T09:30:00Z", attendees: [{ email: "ada.lovelace+notes@example.test" }] }, "work")) as Record<string, unknown>
+  assert.deepEqual((good["request"] as Record<string, unknown>)["attendees"], [{ email: "ada.lovelace+notes@example.test" }])
+})
+
+// A template ID is not a meeting ID: its refusal says so, and the preview has started nothing.
+test("a bad template_id says it is a template, and a preview answers started: false", async () => {
+  const { runtime } = testRuntime()
+  const bad = await refusal(() => runHandler(runtime, "plan_summary_generate", { meeting_id: NOTE, template_id: "two words" }, "work"))
+  assert.match(bad, /^INPUT_INVALID: template_id is not a template ID/)
+  assert.doesNotMatch(bad, /meeting ID/)
+  const preview = (await runHandler(runtime, "plan_summary_generate", { meeting_id: NOTE }, "work")) as { output: Record<string, unknown> }
+  assert.equal(preview.output["started"], false, "the preview started nothing; the commit is what starts it")
+})
+
+test("a folder description loses control characters and is shown in the preview changes", async () => {
+  const { runtime } = testRuntime()
+  const answer = (await runHandler(runtime, "plan_folder_create", { title: "Pilot", description: "Pilot notes\u0007\nfor Q4" }, "work")) as {
+    request: Record<string, unknown>
+    changes: string[]
+  }
+  assert.equal(answer.request["description"], "Pilot notes\nfor Q4", "the bell is removed and the newline stays")
+  assert.ok(answer.changes.some((change) => /Its description reads: Pilot notes for Q4\./.test(change)))
 })

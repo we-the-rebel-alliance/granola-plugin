@@ -53,11 +53,15 @@ function safeNoteURL(value: unknown): string | undefined {
   }
 }
 
-/** The outcome word, identifiers and link a write answer names; every absent field stays absent. */
+/**
+ * The outcome word, identifiers and link a write answer names; every absent field stays absent. Granola's tools write
+ * the word under `outcome` on a create or a folder change and under `status` on a rename or a notes update, so both
+ * are read, `outcome` first.
+ */
 export function writeFacts(result: { readonly output?: unknown; readonly content?: unknown }): WriteFacts {
   const answer = objectOf(result)
   if (answer === undefined) return {}
-  const outcome = word(answer.outcome)
+  const outcome = word(answer.outcome) ?? word(answer.status)
   const meetingID = identifier(answer.meeting_id)
   const folderID = identifier(answer.folder_id)
   const newID = identifier(answer.id)

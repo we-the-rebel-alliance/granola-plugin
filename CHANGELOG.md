@@ -15,11 +15,17 @@
 - **Seven typed preview-then-commit write actions.** Each of `granola.notes-update`, `granola.note-create`,
   `granola.title-update`, `granola.summary-generate`, `granola.folder-create`, `granola.folder-add` and
   `granola.folder-remove` is one `plan_*` preview and one `commit_*` commit. A preview is class `read`, writes nothing
-  and calls Granola not at all; a commit is class `write`, takes only the `planId`, runs the one Granola MCP tool the
-  manifest names for the plan's account, and emits `changed` for `granola.meetings`. `folder-add` and `folder-remove`
-  are marked `reversible`; `notes-update` and `title-update` declare `appliesTo` for both meetings sources.
+  and calls Granola not at all; each commit runs the one Granola MCP tool the manifest names with only the `planId`,
+  resolves its account from the plan, and emits `changed` for `granola.meetings`. `commit_folder_add` is class `share`
+  and `commit_folder_remove` is class `delete`, matching the tools they call, and `granola.folder-add` carries
+  `effect: "notify"` because a workspace folder shares the note with everyone. The other five commits are class
+  `write`. `folder-add` and `folder-remove` are marked `reversible`; `notes-update` and `title-update` declare
+  `appliesTo` for both meetings sources.
+- **A person's text keeps its lines.** A transcript, and a Markdown note, keep their newlines and tabs; only the control
+  characters beside them are removed, so a multi-line transcript is read as one utterance per line.
 - **One bus event.** `capabilities.events.changed` is declared and every commit emits it, so an app re-reads instead of
-  guessing. The fixture records the emission.
+  guessing. The fixture records the emission, and every action's preview and commit, with the five grant cases the kit
+  replays.
 - **`commit_note_create` bounds a transcript at 40,000 characters**, because one plan holds 64 KB; a longer transcript
   is sent in parts, and the first part's answer names the `upload_id` the next one sends.
 - **`accounts_list` and per-alias disconnect cleanup.** Adds `accounts_list` (`accounts: "none"`) returning every
