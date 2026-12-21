@@ -103,7 +103,7 @@ Every method, source, action and bus event the manifest declares.
 - **`commit_folder_add` is class `share` and `commit_folder_remove` is class `delete`.** They match the pass-through
   tools they call: adding a note shares it with everyone who can see the folder, and removing it may revoke their
   access. The action `granola.folder-add` carries `effect: "notify"` for the same reason, so a host shows who is reached
-  and the commit's grant names a person's confirmation. The other six commits are class `write`.
+  and the commit's grant names a person's confirmation. The other five Granola commits are class `write` (and `export_markdown` is class `export`).
 - **`commit_note_create` bounds the transcript to 40,000 characters.** The host keeps at most 64 KB of one plan, so a
   longer transcript is sent in parts, each part its own preview and commit; the first part's answer names the
   `upload_id` the next one sends.

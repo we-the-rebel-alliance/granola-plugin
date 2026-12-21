@@ -33,7 +33,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{
  * An address as Granola writes one: no leading, trailing or consecutive dots in the local part, and at most 320
  * characters. A name-only attendee is allowed, so this only refuses an address that would be wrong to send.
  */
-const EMAIL = /^[A-Za-z0-9_'+&-]+(?:\.[A-Za-z0-9_'+&-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/
+const EMAIL = /^[A-Za-z0-9_'+-]+(?:\.[A-Za-z0-9_'+-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/
 
 /** One attendee the note names. */
 interface Attendee {

@@ -25770,7 +25770,7 @@ var PLATFORM_MAX = 100;
 var TYPE_MAX = 100;
 var ALLOWED4 = ["title", "meeting_started_at", "transcript", "meeting_ended_at", "upload_id", "more_parts", "meeting_platform", "transcript_type", "attendees", "source", "allow_duplicate"];
 var ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
-var EMAIL2 = /^[A-Za-z0-9_'+&-]+(?:\.[A-Za-z0-9_'+&-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/;
+var EMAIL2 = /^[A-Za-z0-9_'+-]+(?:\.[A-Za-z0-9_'+-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/;
 var ATTENDEE_INPUT = {
   type: "object",
   additionalProperties: false,

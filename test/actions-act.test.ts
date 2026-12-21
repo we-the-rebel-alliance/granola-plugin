@@ -124,6 +124,7 @@ function fakeContext() {
 const CASES: ReadonlyArray<readonly [string, string, Record<string, unknown>]> = [
   ["granola.notes-update", "commit_notes_update", { meeting_id: "m-01", purpose: "notes", operations: [{ op: "append", text: "Recorded from the retro." }] }],
   ["granola.note-create", "commit_note_create", { title: "Weekly sync", meeting_started_at: "2026-11-05T09:30:00Z", transcript: "Speaker A [00:00:00]: Welcome to the weekly sync." }],
+  ["granola.note-create", "commit_note_create", { upload_id: "up-synthetic-01", transcript: "Speaker A [00:05:00]: Continuation part without title." }],
   ["granola.title-update", "commit_title_update", { meeting_id: "m-01", title: "Kickoff, renamed" }],
   ["granola.summary-generate", "commit_summary_generate", { meeting_id: "m-01" }],
   ["granola.folder-create", "commit_folder_create", { title: "Pilot" }],

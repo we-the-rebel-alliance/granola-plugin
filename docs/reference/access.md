@@ -20,7 +20,7 @@ Every method has one class, and the class decides how `access` treats it:
 
 - **read** runs at every level, except the two transcript reads, which ask first. Every `plan_*` write preview is a
   read: it checks the request and calls Granola not at all.
-- **write** changes a note, a folder, a title or a summary. The seven `commit_*` methods are writes.
+- **write** changes a note, a folder, a title or a summary. Five `commit_*` methods are writes (`commit_notes_update`, `commit_note_create`, `commit_title_update`, `commit_summary_generate` and `commit_folder_create`).
 - **send** reaches another person or Granola's team. `give_feedback` sends a report to Granola and carries
   `effect: "ask"`, so the host asks the person before it sends, whatever the level.
 - **share** reaches everyone who can see a folder. `add_note_to_folder` shares a note, so confirm it is wanted, and so
