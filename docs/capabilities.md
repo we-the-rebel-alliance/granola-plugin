@@ -13,6 +13,20 @@ Every method, source, action and bus event the manifest declares.
 | `events_list` | read | optional | `get_account_info`, `search_meetings`, `get_meetings` |
 | `plan_export_markdown` | read | optional | none |
 | `export_markdown` | export | none | `get_meetings`, `get_meeting_transcript` |
+| `plan_notes_update` | read | optional | none |
+| `commit_notes_update` | write | none | `update_private_notes` |
+| `plan_note_create` | read | optional | none |
+| `commit_note_create` | write | none | `create_meeting_note_from_transcript` |
+| `plan_title_update` | read | optional | none |
+| `commit_title_update` | write | none | `update_meeting_title` |
+| `plan_summary_generate` | read | optional | none |
+| `commit_summary_generate` | write | none | `generate_summary` |
+| `plan_folder_create` | read | optional | none |
+| `commit_folder_create` | write | none | `create_folder` |
+| `plan_folder_add` | read | optional | none |
+| `commit_folder_add` | write | none | `add_note_to_folder` |
+| `plan_folder_remove` | read | optional | none |
+| `commit_folder_remove` | write | none | `remove_note_from_folder` |
 | `mcp:add_note_to_folder` | share | none | `add_note_to_folder` |
 | `mcp:create_folder` | write | none | `create_folder` |
 | `mcp:create_meeting_note_from_transcript` | write | none | `create_meeting_note_from_transcript` |
@@ -46,10 +60,17 @@ Every method, source, action and bus event the manifest declares.
 | Action | Effect | Preview | Commit |
 |---|---|---|---|
 | `granola.meetings.export` | local | `plan_export_markdown` | `export_markdown` |
+| `granola.notes-update` | local | `plan_notes_update` | `commit_notes_update` |
+| `granola.note-create` | local | `plan_note_create` | `commit_note_create` |
+| `granola.title-update` | local | `plan_title_update` | `commit_title_update` |
+| `granola.summary-generate` | local | `plan_summary_generate` | `commit_summary_generate` |
+| `granola.folder-create` | local | `plan_folder_create` | `commit_folder_create` |
+| `granola.folder-add` | local | `plan_folder_add` | `commit_folder_add` |
+| `granola.folder-remove` | local | `plan_folder_remove` | `commit_folder_remove` |
 
 ### Bus events
 
-None.
+`rpc.granola.changed`
 <!-- /generated:capabilities -->
 
 ## Notes
@@ -70,6 +91,18 @@ None.
 - **`export_markdown`** commits that preview: it takes only the `planId`, reads the meetings, writes the file the
   preview named, and answers its path, size and SHA-256 checksum. It is class `export`, so it asks under `ask-changes`
   and is off under `read-only`. `overwrite` defaults to false, and the access rule is the confirmation.
+- **The seven Granola writes plan, then commit.** Each `plan_*` method is a read: it checks the request and calls
+  Granola not at all. Each `commit_*` method is class `write`, takes only the `planId`, runs the one tool the manifest
+  names for the account the plan was made for, and emits `changed` for `granola.meetings`. They are
+  `plan_notes_update` and `commit_notes_update` (`update_private_notes`), `plan_note_create` and `commit_note_create`
+  (`create_meeting_note_from_transcript`), `plan_title_update` and `commit_title_update` (`update_meeting_title`),
+  `plan_summary_generate` and `commit_summary_generate` (`generate_summary`), `plan_folder_create` and
+  `commit_folder_create` (`create_folder`), `plan_folder_add` and `commit_folder_add` (`add_note_to_folder`), and
+  `plan_folder_remove` and `commit_folder_remove` (`remove_note_from_folder`). The preview's answer names what will
+  change, so a host confirms it in one sentence list.
+- **`commit_note_create` bounds the transcript to 40,000 characters.** The host keeps at most 64 KB of one plan, so a
+  longer transcript is sent in parts, each part its own preview and commit; the first part's answer names the
+  `upload_id` the next one sends.
 - **The MCP tools** are declared individually, not as `mcp:*`, because their classes differ: `add_note_to_folder` shares
   a note with everyone who can see the folder, `remove_note_from_folder` deletes, `give_feedback` sends to Granola's
   team, and the rest read or write. Their account is the server an agent calls (`granola`, `granola-work`), so the
@@ -83,8 +116,10 @@ None.
 - **The sources** are `granola.meetings` (an events feed of `meeting` items, private, free, 64 KB per answer, note URLs
   on `notes.granola.ai`) and `granola.meetings.list` (a `list` snapshot, private, free, 64 KB). They share the service
   `granola.meetings`, so a person turns one service on or off.
-- **One action, no bus events.** The plugin's own write is the local export, declared as `granola.meetings.export`
-  with `plan_export_markdown` as its preview and `export_markdown` as its commit. The pass-through writes are executed
-  by Granola's MCP server, not by the plugin, so they stay methods and never actions. Under standard §4.7 the plugin
-  makes no change to a declared source that a nudge could honestly announce: an app reads through `events_list`, and it
-  receives no `changed` nudge from this plugin.
+- **Eight actions, one bus event.** The plugin's own writes are the local export and the seven Granola writes above,
+  each declared as an action with a `plan_*` preview and a `commit_*` commit: `granola.meetings.export`,
+  `granola.notes-update`, `granola.note-create`, `granola.title-update`, `granola.summary-generate`,
+  `granola.folder-create`, `granola.folder-add` and `granola.folder-remove`. Every commit changes a note or a folder
+  the `granola.meetings` source lists, so every commit emits `changed`, and an app re-reads through `events_list`
+  instead of guessing. The pass-through writes stay methods: they are executed by Granola's MCP server, not the plugin,
+  so no action names one.

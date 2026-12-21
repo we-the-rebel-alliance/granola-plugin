@@ -11,6 +11,10 @@ plugin writes nothing else and sends nothing to another host.
 meetings, renders the document and writes it under `exportDirectory` (default `~/Granola`). The text never goes back
 through the model: the commit reads the meetings and writes the file itself.
 
+A `plan_*` write preview calls Granola not at all: it checks the request and answers the planId its `commit_*` takes.
+The commit sends the one Granola tool the manifest names, as the account the plan was made for, and answers only the
+outcome word and the identifiers the tool named. Note text, a title and a summary never come back as output.
+
 ## Credentials
 
 OpenCode owns sign-in and stores the token. The plugin never reads, prints or stores a token, a refresh token or a
@@ -38,8 +42,8 @@ query string, a token or a credential.
 
 ## Confirmation
 
-The plugin's only own write is the local export action, `granola.meetings.export`. Its preview,
-`plan_export_markdown`, is a read and writes nothing. Its commit, `export_markdown`, is class `export`:
+The plugin has eight declared actions. `granola.meetings.export` previews with `plan_export_markdown`, a read that
+writes nothing, and commits with `export_markdown`:
 
 - under `access: "all"` it runs without an ask, and the tool's description says so;
 - under `ask-changes` it asks first;
@@ -47,7 +51,16 @@ The plugin's only own write is the local export action, `granola.meetings.export
 
 The commit takes only the `planId` its preview answered, reads the meetings that preview named, and writes the file.
 `overwrite` defaults to false, the path must stay inside `exportDirectory`, and a target that is a link or a folder is
-refused. The pass-through Granola writes (`update_*`, `remove_*`, `give_feedback`) are executed by Granola's MCP
+refused.
+
+The seven Granola writes have the same shape: `granola.notes-update` (`plan_notes_update`, `commit_notes_update`),
+`granola.note-create`, `granola.title-update`, `granola.summary-generate`, `granola.folder-create`,
+`granola.folder-add` and `granola.folder-remove`. Each `plan_*` is a read that calls Granola not at all; each
+`commit_*` is class `write`, takes only the `planId`, runs the one tool the manifest names for the plan's account, and
+emits `changed`. A folder write says in its preview that adding a note shares it with everyone who can see the folder,
+and that removing one may revoke their access.
+
+The pass-through Granola writes (`update_*`, `remove_*`, `give_feedback`) are executed by Granola's MCP
 server; the plugin declares each one's class, and the access module generates its rule. `give_feedback` sends a report
 to Granola's team, so it carries `effect: "ask"`: the generated rule asks the person under every access level,
 including `all`, and a refusal sends nothing. The namespace line and every skill say the same, and the ask does not

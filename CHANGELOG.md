@@ -12,6 +12,16 @@
 
 ## Unreleased
 
+- **Seven typed preview-then-commit write actions.** Each of `granola.notes-update`, `granola.note-create`,
+  `granola.title-update`, `granola.summary-generate`, `granola.folder-create`, `granola.folder-add` and
+  `granola.folder-remove` is one `plan_*` preview and one `commit_*` commit. A preview is class `read`, writes nothing
+  and calls Granola not at all; a commit is class `write`, takes only the `planId`, runs the one Granola MCP tool the
+  manifest names for the plan's account, and emits `changed` for `granola.meetings`. `folder-add` and `folder-remove`
+  are marked `reversible`; `notes-update` and `title-update` declare `appliesTo` for both meetings sources.
+- **One bus event.** `capabilities.events.changed` is declared and every commit emits it, so an app re-reads instead of
+  guessing. The fixture records the emission.
+- **`commit_note_create` bounds a transcript at 40,000 characters**, because one plan holds 64 KB; a longer transcript
+  is sent in parts, and the first part's answer names the `upload_id` the next one sends.
 - **`accounts_list` and per-alias disconnect cleanup.** Adds `accounts_list` (`accounts: "none"`) returning every
   configured alias with its server, non-secret owner label and `active` flag without mutating active credentials, and
   clears only the targeted alias's cached owner and plan state on disconnect or revoke.

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
+import { writeFacts } from "../src/provider/changes.ts"
 import { PLAN_TTL_MS, ownerEmail } from "../src/provider/meetings.ts"
 import { NOW } from "./support/granola.ts"
 import { methodCall, testRuntime } from "./support/runtime.ts"
@@ -76,4 +77,25 @@ test("revoke() clears only the targeted alias's cached owner and plan", async ()
   // Re-signing in as a different email on work succeeds after revoke instead of throwing ACCOUNT_MISMATCH.
   const updated = runtime.provider.recordEmail("work", "new-work@example.test")
   assert.equal(updated.id, "mailto:new-work@example.test")
+})
+
+// A write answer is the provider's word: only an outcome word, an identifier and an https link are kept, and anything
+// that is not one, such as note text or a title, never reaches a method's output.
+test("the write facts keep a word, identifiers and a safe link, and drop everything else", () => {
+  assert.deepEqual(
+    writeFacts({ output: { outcome: "created", meeting_id: "m-new-01", folder_id: "fol-1", id: "x-1", upload_id: "up-1", url: "https://notes.granola.ai/d/m-new-01" } }),
+    { outcome: "created", meetingID: "m-new-01", folderID: "fol-1", newID: "x-1", uploadID: "up-1", url: "https://notes.granola.ai/d/m-new-01" },
+  )
+  // A JSON text answer is read the same way; a key the reader does not keep, such as a title, is left out.
+  assert.deepEqual(writeFacts({ content: [{ type: "text", text: JSON.stringify({ outcome: "updated", title: "A secret title", meeting_id: "m-01" }) }] }), {
+    outcome: "updated",
+    meetingID: "m-01",
+  })
+})
+
+test("the write facts refuse a word with whitespace, a link another scheme, and a non-JSON answer", () => {
+  assert.deepEqual(writeFacts({ output: { outcome: "not a word", meeting_id: "m 01", url: "javascript:alert(1)" } }), {})
+  assert.deepEqual(writeFacts({ output: { url: "http://notes.granola.ai/d/m-01" } }), {})
+  assert.deepEqual(writeFacts({ output: "plain prose, not JSON" }), {})
+  assert.deepEqual(writeFacts({ output: null }), {})
 })

@@ -10,8 +10,15 @@ import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/regist
 import { accountsHandler } from "./accounts.ts"
 import { eventsListHandler } from "./events-list.ts"
 import { exportMarkdownHandler, planExportMarkdownHandler } from "./export-markdown.ts"
+import { commitFolderAddHandler, planFolderAddHandler } from "./folder-add.ts"
+import { commitFolderCreateHandler, planFolderCreateHandler } from "./folder-create.ts"
+import { commitFolderRemoveHandler, planFolderRemoveHandler } from "./folder-remove.ts"
+import { commitNoteCreateHandler, planNoteCreateHandler } from "./note-create.ts"
+import { commitNotesUpdateHandler, planNotesUpdateHandler } from "./notes-update.ts"
 import { probeHandler } from "./probe.ts"
 import { statusHandler } from "./status.ts"
+import { commitSummaryGenerateHandler, planSummaryGenerateHandler } from "./summary-generate.ts"
+import { commitTitleUpdateHandler, planTitleUpdateHandler } from "./title-update.ts"
 import type { Provider } from "../provider/client.ts"
 
 /** The plugin state the handlers may read, built once in `setup`. */
@@ -45,5 +52,19 @@ export function handlersFor(runtime: HandlerRuntime): HandlerTable {
     events_list: eventsListHandler(runtime),
     plan_export_markdown: planExportMarkdownHandler(runtime),
     export_markdown: exportMarkdownHandler(runtime),
+    plan_notes_update: planNotesUpdateHandler(runtime),
+    commit_notes_update: commitNotesUpdateHandler(runtime),
+    plan_note_create: planNoteCreateHandler(runtime),
+    commit_note_create: commitNoteCreateHandler(runtime),
+    plan_title_update: planTitleUpdateHandler(runtime),
+    commit_title_update: commitTitleUpdateHandler(runtime),
+    plan_summary_generate: planSummaryGenerateHandler(runtime),
+    commit_summary_generate: commitSummaryGenerateHandler(runtime),
+    plan_folder_create: planFolderCreateHandler(runtime),
+    commit_folder_create: commitFolderCreateHandler(runtime),
+    plan_folder_add: planFolderAddHandler(runtime),
+    commit_folder_add: commitFolderAddHandler(runtime),
+    plan_folder_remove: planFolderRemoveHandler(runtime),
+    commit_folder_remove: commitFolderRemoveHandler(runtime),
   }
 }

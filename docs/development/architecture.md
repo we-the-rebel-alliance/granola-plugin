@@ -51,6 +51,11 @@ file the commit will write, without reading a meeting. `export_markdown` is its 
 plan's request and time, then writes one file under `exportDirectory` with a private staging file and an atomic hard
 link (or rename when overwriting). It checks every folder for links, and writes nothing when a provider read fails.
 
+The seven Granola writes have the same shape, in `src/handlers/actions.ts` and one file per pair. A `plan_*` handler
+checks the request, calls the provider not at all, and answers the plan the register keeps. A `commit_*` handler reads
+that plan from `call.plan`, runs one Granola tool through the provider shim, reads only the outcome word and IDs its
+answer names (`src/provider/changes.ts`), and emits `changed` for `granola.meetings`.
+
 ## OpenCode APIs
 
 | API | Who calls it |

@@ -175,6 +175,26 @@ export function createFakeMCP(accounts: Readonly<Record<string, SyntheticAccount
         const transcript = ["Speaker A: Welcome to the weekly sync.", "Speaker B: The export ships this week.", "Speaker A: Thanks, see you next week."].join("\n")
         return JSON.stringify({ meeting_id: id, title: "Weekly sync", transcript, total_chars: transcript.length, truncated: false })
       }
+      // The writes answer the shapes Granola's live tools use: an outcome word and the IDs the change made.
+      case "update_private_notes":
+        return JSON.stringify({ meeting_id: String(args["meeting_id"] ?? args["note_id"]), outcome: "updated", purpose: args["purpose"] ?? "prep" })
+      case "create_meeting_note_from_transcript":
+        return JSON.stringify({
+          outcome: "created",
+          meeting_id: "m-new-01",
+          url: "https://notes.granola.ai/d/m-new-01",
+          ...(args["more_parts"] === true ? { upload_id: "up-synthetic-01" } : {}),
+        })
+      case "update_meeting_title":
+        return JSON.stringify({ meeting_id: String(args["meeting_id"] ?? args["note_id"]), outcome: "updated", title: args["title"] })
+      case "generate_summary":
+        return JSON.stringify({ meeting_id: String(args["meeting_id"] ?? args["note_id"]), outcome: "started" })
+      case "create_folder":
+        return JSON.stringify({ outcome: "created", id: "fol-synthetic-01", folder_id: "fol-synthetic-01", visibility: args["visibility"] ?? "private" })
+      case "add_note_to_folder":
+        return JSON.stringify({ outcome: "added", note_id: String(args["note_id"]), folder_id: String(args["folder_id"]) })
+      case "remove_note_from_folder":
+        return JSON.stringify({ outcome: "removed", note_id: String(args["note_id"]), folder_id: String(args["folder_id"]) })
       default:
         return JSON.stringify({ ok: true })
     }

@@ -81,8 +81,23 @@ export async function buildFixture(): Promise<Record<string, unknown>> {
         probe: { input: { source: "granola", account: "work" }, answer: workProbe },
       },
     },
-    events: { emitted: [], status },
-    rpc: { inputs: { plan_export_markdown: { meeting_ids: ["m-01"], content: "notes" } } },
+    events: { emitted: ["changed"], status },
+    rpc: {
+      inputs: {
+        plan_export_markdown: { meeting_ids: ["m-01"], content: "notes" },
+        plan_notes_update: { meeting_id: "m-01", purpose: "notes", operations: [{ op: "append", text: "Recorded from the retro." }] },
+        plan_note_create: {
+          title: "Weekly sync",
+          meeting_started_at: "2026-11-05T09:30:00Z",
+          transcript: "Speaker A [00:00:00]: Welcome to the weekly sync.",
+        },
+        plan_title_update: { meeting_id: "m-01", title: "Kickoff, renamed" },
+        plan_summary_generate: { meeting_id: "m-01" },
+        plan_folder_create: { title: "Pilot" },
+        plan_folder_add: { meeting_id: "m-01", folder_id: "fol-synthetic-01" },
+        plan_folder_remove: { meeting_id: "m-01", folder_id: "fol-synthetic-01" },
+      },
+    },
     namespace: manifest.plugin.summary,
   })
 }

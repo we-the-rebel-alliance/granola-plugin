@@ -6,13 +6,17 @@ short form is the README's `## Contract`.
 ## For
 
 People whose meeting notes live in Granola, and the agents they run in OpenCode. The plugin turns Granola's official MCP
-server into five methods of its own and 20 pass-through tools:
+server into twenty methods of its own and 20 pass-through tools:
 
 - `status` reports the plugin, the OpenCode host and every alias.
+- `accounts_list` names every configured alias and whether its sign-in is active.
 - `probe` names the Granola account and the note-access scopes behind one alias.
 - `events_list` reads meetings as events, with a cursor, for automations.
 - `plan_export_markdown` previews, and `export_markdown` commits, a local Markdown file of notes or transcripts for 1
   to 20 meetings. They are the preview and commit of the action `granola.meetings.export`.
+- Fourteen methods preview and commit seven Granola writes: `update_private_notes`, `create_meeting_note_from_transcript`,
+  `update_meeting_title`, `generate_summary`, `create_folder`, `add_note_to_folder` and `remove_note_from_folder`. Each
+  commit emits `changed` for `granola.meetings`.
 
 Each alias is its own Granola MCP server, OAuth session, permission rule and cursor, so two accounts stay apart. See
 [Capabilities](../capabilities.md) for the whole declaration.

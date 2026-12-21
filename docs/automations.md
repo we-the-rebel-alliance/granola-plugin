@@ -45,3 +45,10 @@ read neither repeat the gap nor skip a meeting the plan still shows.
 `granola.meetings.list` is a snapshot of recent meeting titles, read with
 `tools.granola.events_list({ source: "granola", account: "work", list: "meetings" })`. It is for a view that needs a
 fresh list, not for a timer: a timer reads the events source, which carries a cursor.
+
+## After a write
+
+Every commit of the seven Granola writes emits `changed` for `granola.meetings`, with the alias that made the change.
+The nudge carries no content: a subscriber reads `events_list` again and finds the note's new title, summary or folder
+membership. The nudge is best effort, because the write has already happened, so a missed nudge costs one re-read and
+never a lost change.

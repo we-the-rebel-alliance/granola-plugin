@@ -65,7 +65,21 @@ path, meetings, content and `overwrite` without writing anything. It takes 1 to 
 the preview's `planId`, reads the meetings and writes that file, and reports its path, size and SHA-256 checksum. See
 [Configuration](../configuration.md) for `exportDirectory`.
 
-## 6. Add a second account
+## 6. Preview a change, then commit it
+
+The seven Granola writes have the same shape: a `plan_*` method writes nothing, calls Granola not at all, and answers
+the planId its `commit_*` takes. Ask for a change:
+
+```text
+Add a line to the private notes of the weekly sync, then rename it.
+```
+
+The agent calls `plan_notes_update` and `plan_title_update`, each answering the exact change and a `planId`, and shows
+them. Only after the person agrees does it call `commit_notes_update` and `commit_title_update` with those planIds. A
+commit runs the one Granola tool the manifest names, as the account the plan was made for, and emits `changed` so
+another app re-reads the meetings. See [Capabilities](../capabilities.md) for the seven pairs.
+
+## 7. Add a second account
 
 Add an alias, then sign in to its own server:
 
