@@ -7,12 +7,53 @@
  * `plugin-kit record` redacts them, and each event's hash is recomputed over the redacted content, so the fixture the
  * recorder writes is the one `test/fixture.test.ts` replays.
  */
+import { rmSync } from "node:fs"
 import { resolveAccount } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { eventHash } from "@we-the-rebel-alliance/plugin-contract/events"
 import { redactValue } from "@we-the-rebel-alliance/plugin-contract/kit"
 import { manifest, packageName } from "../../src/manifest.ts"
 import { NOW, SINCE } from "./granola.ts"
-import { ALIASES, profiles, refusal, runHandler, testRuntime } from "./runtime.ts"
+import { createSigner, grantCases } from "./grants.ts"
+import { ALIASES, normalizeExportPath, profiles, refusal, runHandler, testRuntime } from "./runtime.ts"
+
+/** One action's preview input and the two methods that answer it. */
+interface PlanCase {
+  readonly id: string
+  readonly preview: string
+  readonly commit: string
+  readonly input: Readonly<Record<string, unknown>>
+}
+
+/** One action, its preview answer, its commit answer and the input its grant binds. */
+interface Recorded {
+  readonly id: string
+  readonly preview: { readonly output?: unknown; readonly changes: unknown; readonly trust: unknown }
+  readonly commit: unknown
+  readonly input: Readonly<Record<string, unknown>>
+  readonly plan: string
+  readonly planId: string
+  readonly commitMethod: string
+}
+
+const NOTE = "m-01"
+const FOLDER = "fol-synthetic-01"
+
+/** Every action, with the input its preview records. The order is the manifest's. */
+const PLAN_CASES: readonly PlanCase[] = [
+  { id: "granola.meetings.export", preview: "plan_export_markdown", commit: "export_markdown", input: { meeting_ids: [NOTE], content: "notes" } },
+  { id: "granola.notes-update", preview: "plan_notes_update", commit: "commit_notes_update", input: { meeting_id: NOTE, purpose: "notes", operations: [{ op: "append", text: "Recorded from the retro." }] } },
+  {
+    id: "granola.note-create",
+    preview: "plan_note_create",
+    commit: "commit_note_create",
+    input: { title: "Weekly sync", meeting_started_at: "2026-11-05T09:30:00Z", transcript: "Speaker A [00:00:00]: Welcome to the weekly sync." },
+  },
+  { id: "granola.title-update", preview: "plan_title_update", commit: "commit_title_update", input: { meeting_id: NOTE, title: "Kickoff, renamed" } },
+  { id: "granola.summary-generate", preview: "plan_summary_generate", commit: "commit_summary_generate", input: { meeting_id: NOTE } },
+  { id: "granola.folder-create", preview: "plan_folder_create", commit: "commit_folder_create", input: { title: "Pilot" } },
+  { id: "granola.folder-add", preview: "plan_folder_add", commit: "commit_folder_add", input: { meeting_id: NOTE, folder_id: FOLDER } },
+  { id: "granola.folder-remove", preview: "plan_folder_remove", commit: "commit_folder_remove", input: { meeting_id: NOTE, folder_id: FOLDER } },
+]
 
 /** Redact every answer in the recorded tree, then reseal each events page over its redacted content. */
 function redacted<T>(value: T): T {
@@ -35,6 +76,9 @@ function redacted<T>(value: T): T {
 
 export async function buildFixture(): Promise<Record<string, unknown>> {
   const { runtime } = testRuntime()
+  // The export action writes a real file: a recording starts from an empty folder, so its preview answers the same
+  // path every time whatever an earlier run left behind.
+  rmSync(runtime.exportDirectory, { recursive: true, force: true })
   const workProbe = await runHandler(runtime, "probe", { source: "granola", account: "work" }, "work")
   await runHandler(runtime, "probe", { source: "granola", account: "personal" }, "personal")
 
@@ -51,7 +95,27 @@ export async function buildFixture(): Promise<Record<string, unknown>> {
   const required = resolveAccount(plan, {})
   const unknown = resolveAccount(plan, { account: "nobodyhere" })
 
-  return redacted({
+  // Every action previews and commits once, so the kit sees a real plan and a real answer for each. A commit runs with
+  // the preview's own answer as its plan and the test account as its caller, exactly as the register hands both over.
+  const recorded: Recorded[] = []
+  for (const subject of PLAN_CASES) {
+    const input = { ...subject.input, ...(manifest.methods[subject.preview]?.accounts === "optional" ? { account: "work" } : {}) }
+    const preview = (await runHandler(runtime, subject.preview, input, "work")) as Record<string, unknown>
+    const commit = (await runHandler(runtime, subject.commit, { planId: "plan_fixture" }, "work", { plan: preview })) as Record<string, unknown>
+    recorded.push({
+      id: subject.id,
+      preview: normalizeExportPath(preview, runtime.exportDirectory) as unknown as Recorded["preview"],
+      commit: normalizeExportPath(commit.output ?? commit, runtime.exportDirectory) as unknown,
+      input: subject.input,
+      plan: subject.preview,
+      planId: "plan_fixture",
+      commitMethod: subject.commit,
+    })
+  }
+
+  const signer = createSigner()
+
+  const fixture = {
     plugin: packageName,
     accounts: {
       real: false,
@@ -81,8 +145,26 @@ export async function buildFixture(): Promise<Record<string, unknown>> {
         probe: { input: { source: "granola", account: "work" }, answer: workProbe },
       },
     },
-    events: { emitted: [], status },
-    rpc: { inputs: { plan_export_markdown: { meeting_ids: ["m-01"], content: "notes" } } },
+    events: { emitted: ["changed"], status },
+    actions: recorded.map((entry) => ({
+      id: entry.id,
+      preview: { answer: { ...(entry.preview.output === undefined ? {} : { output: entry.preview.output }), changes: entry.preview.changes, trust: entry.preview.trust } },
+      commit: { answer: entry.commit },
+    })),
+    rpc: {
+      inputs: Object.fromEntries(recorded.map((entry) => [entry.plan, entry.input])),
+    },
     namespace: manifest.plugin.summary,
-  })
+  }
+  // The grants are signed tokens: the kit's redaction would replace every one and rewrite the case names, and its secret
+  // scan exempts a signed token inside this one file. They are attached after that pass, so the recording keeps them.
+  return {
+    ...(redacted(fixture) as Record<string, unknown>),
+    grants: {
+      publicKey: signer.publicKey,
+      cases: recorded.flatMap((entry) =>
+        grantCases(signer, { act: entry.id, capability: `granola.${entry.commitMethod}`, audience: packageName, input: { planId: entry.planId } }),
+      ),
+    },
+  }
 }

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { readFileSync, rmSync } from "node:fs"
 import { test } from "node:test"
 import { eventHash } from "@we-the-rebel-alliance/plugin-contract/events"
 import { redactText, redactValue } from "@we-the-rebel-alliance/plugin-contract/kit"
 import { manifest, packageName, version } from "../src/manifest.ts"
-import { refusal, runHandler, testRuntime } from "./support/runtime.ts"
+import { normalizeExportPath, refusal, runHandler, testRuntime } from "./support/runtime.ts"
 
 interface Case {
   readonly name?: string
@@ -14,11 +14,19 @@ interface Case {
   readonly answer?: unknown
 }
 
+interface RecordedAction {
+  readonly id: string
+  readonly preview: { readonly answer: Record<string, unknown> }
+  readonly commit: { readonly answer: unknown }
+}
+
 interface Fixture {
   readonly plugin: string
   readonly namespace: string
   readonly sources: Record<string, { cases?: Case[]; probe?: { input?: Record<string, unknown>; answer?: unknown }; snapshot?: { input?: Record<string, unknown>; answer?: unknown } }>
   readonly events: { status: unknown }
+  readonly actions: RecordedAction[]
+  readonly rpc: { inputs: Record<string, Record<string, unknown>> }
 }
 
 const fixture = JSON.parse(readFileSync(new URL("../fixtures/conformance.json", import.meta.url), "utf8")) as Fixture
@@ -76,4 +84,24 @@ test("the recorded status is what the handler answers now", async () => {
   const status = redactValue(await runHandler(runtime, "status", {}, "default"), ["events", "status"]) as { version: string }
   assert.deepEqual(status, fixture.events.status)
   assert.equal((status as { version: string }).version, version)
+})
+
+test("every recorded action's preview and commit is what the handlers answer now", async () => {
+  const { runtime } = testRuntime()
+  rmSync(runtime.exportDirectory, { recursive: true, force: true })
+  assert.deepEqual(
+    fixture.actions.map((action) => action.id),
+    manifest.actions.map((action) => action.id),
+    "the fixture records every declared action, in the manifest's order",
+  )
+  for (const recorded of fixture.actions) {
+    const declared = manifest.actions.find((action) => action.id === recorded.id)
+    assert.ok(declared, `${recorded.id} is declared`)
+    const input = fixture.rpc.inputs[declared.preview] ?? {}
+    const preview = (await runHandler(runtime, declared.preview, input, "work")) as Record<string, unknown>
+    const { output, changes, trust } = normalizeExportPath(preview, runtime.exportDirectory) as { output?: unknown; changes: unknown; trust: unknown }
+    assert.deepEqual(recorded.preview.answer, { ...(output === undefined ? {} : { output }), changes, trust }, `${recorded.id}'s preview`)
+    const commit = (await runHandler(runtime, declared.commit, { planId: "plan_fixture" }, "work", { plan: preview })) as { output: unknown }
+    assert.deepEqual(recorded.commit.answer, normalizeExportPath(commit.output ?? commit, runtime.exportDirectory), `${recorded.id}'s commit`)
+  }
 })

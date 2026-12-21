@@ -28,6 +28,24 @@ export interface TestRuntime {
   readonly fake: FakeMCP
 }
 
+const EXPORT_PLACEHOLDER = "/tmp/opencode/granola-export"
+
+/** Replace a runtime's temp export folder with the fixed placeholder recorded in `fixtures/conformance.json`. */
+export function normalizeExportPath<T>(value: T, exportDirectory: string): T {
+  if (exportDirectory === EXPORT_PLACEHOLDER) return value
+  const walk = (item: unknown): unknown => {
+    if (typeof item === "string") return item.split(exportDirectory).join(EXPORT_PLACEHOLDER)
+    if (Array.isArray(item)) return item.map(walk)
+    if (typeof item === "object" && item !== null) {
+      const out: Record<string, unknown> = {}
+      for (const [k, v] of Object.entries(item)) out[k] = walk(v)
+      return out
+    }
+    return item
+  }
+  return walk(value) as T
+}
+
 /** A runtime with the two synthetic aliases, a connected fake server and a fixed clock. */
 export function testRuntime(options: { readonly exportDirectory?: string; readonly now?: number; readonly fake?: FakeMCP } = {}): TestRuntime {
   const fake = options.fake ?? createFakeMCP(ACCOUNTS, { now: options.now ?? NOW })
@@ -40,7 +58,7 @@ export function testRuntime(options: { readonly exportDirectory?: string; readon
       hostVersion: "2.6.4",
       accounts: profiles(),
       accountProblems: [],
-      exportDirectory: options.exportDirectory ?? "/tmp/opencode/granola-export",
+      exportDirectory: options.exportDirectory ?? join(dataRoot, "granola-export"),
       provider: createProvider(fake.context, manifest.plugin.name, () => options.now ?? NOW),
       clock: () => options.now ?? NOW,
     },

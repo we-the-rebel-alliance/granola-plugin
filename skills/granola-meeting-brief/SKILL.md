@@ -59,5 +59,5 @@ of inventing background. Never claim you searched every meeting.
 
 Offer `tools.granola.plan_export_markdown` for the source meetings, show the file it would write, and do not commit it
 with `tools.granola.export_markdown` unless the user says yes. Do not change Granola notes or folders unless the user
-asks. Report a Granola problem with `tools.granola.give_feedback` only when the user asks; OpenCode confirms every
-send of it.
+asks, and preview every change with its `plan_*` method before its `commit_*`. Report a Granola problem with
+`tools.granola.give_feedback` only when the user asks; OpenCode confirms every send of it.

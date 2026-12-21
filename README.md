@@ -36,21 +36,22 @@ plugin-contract · MCP · OpenMono docs
 <!-- header:end -->
 
 Granola's official MCP server in OpenCode, for people whose meeting notes live in Granola: one Granola account per
-alias, meetings as events for automations, and Granola's own MCP tools for notes, transcripts, folders and summaries.
+alias, meetings as events for automations, and preview-then-commit changes to notes, titles, summaries and folders.
 
 ## What it does
 
 - Read meetings as events, with a cursor that survives a restart.
 - Search meetings and transcripts, and read a meeting's notes, summary and attachments.
 - Preview the exact Markdown file, then export notes or transcripts for 1 to 20 meetings.
-- Create folders, add a note to a folder, update a title, private notes or summary, and generate a summary.
+- Preview the exact change, then update a note's private notes or title, generate a summary, or create a folder or
+  file a note into one.
 - Report every alias's state and name the Granola address behind one alias.
 - Keep two or more Granola accounts apart: each alias is its own MCP server, OAuth session, permission rule and
   cursor.
 
 ## Contract
 
-- **For:** people whose meeting notes live in Granola, and the agents they run in OpenCode: read meetings as events, search notes and transcripts, export Markdown, and change notes through Granola's official MCP server.
+- **For:** people whose meeting notes live in Granola, and the agents they run in OpenCode: read meetings as events, search notes and transcripts, export Markdown, and preview then commit a note's text, title or summary and a folder change.
 - **Not for:** another vendor's meeting notes, which that vendor's own connector plugin connects; the plugin runtime and kit, which `we-the-rebel-alliance/plugin-contract` holds; the deployment and its pins, which `we-the-rebel-alliance/deploy` holds.
 - **Publishes:** the GitHub Release at tag `v<version>`: the `@we-the-rebel-alliance/granola-plugin` tarball, at the plugin manifest's capabilities version 1, for OpenCode `>=2.5.1 <2.7.0`, with its `conformance.json` report and `SHA256SUMS`; nothing is published to npm.
 - **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.10.0`, pinned by `package-lock.json` to commit `2b82d278d07186852382fba26b51f974f3529466`; OpenCode's `@opencode/plugin` 2.6.4, which the host supplies; and Granola's official MCP server at `https://mcp.granola.ai/mcp`.
@@ -67,6 +68,9 @@ The host chooses an available account method and verifies the selected account a
 
 - **20 pass-through tools.** Every Granola tool except `sign_out` is declared read, write, send, share or delete, so
   an app knows the risk before it runs.
+- **Eight preview-then-commit actions.** Seven Granola writes (notes, a new note, a title, a summary and three folder
+  changes) and the local export each answer a plan a person confirms, then commit with only its `planId`.
+- **One nudge per write.** A commit emits `changed` for `granola.meetings`, so an app re-reads instead of guessing.
 - **One server per alias.** `granola` is the default account; `granola-work` and `granola-personal` are others.
 - **No credentials of its own.** OpenCode owns sign-in, the MCP transport, permission prompts and limits.
 - **No runtime dependencies.** The committed bundle carries the contract and its parser.
@@ -111,6 +115,20 @@ The declaration below is generated from the manifest.
 | `events_list` | read | optional | `get_account_info`, `search_meetings`, `get_meetings` |
 | `plan_export_markdown` | read | optional | none |
 | `export_markdown` | export | none | `get_meetings`, `get_meeting_transcript` |
+| `plan_notes_update` | read | optional | none |
+| `commit_notes_update` | write | none | `update_private_notes` |
+| `plan_note_create` | read | optional | none |
+| `commit_note_create` | write | none | `create_meeting_note_from_transcript` |
+| `plan_title_update` | read | optional | none |
+| `commit_title_update` | write | none | `update_meeting_title` |
+| `plan_summary_generate` | read | optional | none |
+| `commit_summary_generate` | write | none | `generate_summary` |
+| `plan_folder_create` | read | optional | none |
+| `commit_folder_create` | write | none | `create_folder` |
+| `plan_folder_add` | read | optional | none |
+| `commit_folder_add` | share | none | `add_note_to_folder` |
+| `plan_folder_remove` | read | optional | none |
+| `commit_folder_remove` | delete | none | `remove_note_from_folder` |
 | `mcp:add_note_to_folder` | share | none | `add_note_to_folder` |
 | `mcp:create_folder` | write | none | `create_folder` |
 | `mcp:create_meeting_note_from_transcript` | write | none | `create_meeting_note_from_transcript` |
@@ -144,10 +162,17 @@ The declaration below is generated from the manifest.
 | Action | Effect | Preview | Commit |
 |---|---|---|---|
 | `granola.meetings.export` | local | `plan_export_markdown` | `export_markdown` |
+| `granola.notes-update` | local | `plan_notes_update` | `commit_notes_update` |
+| `granola.note-create` | local | `plan_note_create` | `commit_note_create` |
+| `granola.title-update` | local | `plan_title_update` | `commit_title_update` |
+| `granola.summary-generate` | local | `plan_summary_generate` | `commit_summary_generate` |
+| `granola.folder-create` | local | `plan_folder_create` | `commit_folder_create` |
+| `granola.folder-add` | notify | `plan_folder_add` | `commit_folder_add` |
+| `granola.folder-remove` | local | `plan_folder_remove` | `commit_folder_remove` |
 
 ### Bus events
 
-None.
+`rpc.granola.changed`
 <!-- /generated:capabilities -->
 
 ### Errors

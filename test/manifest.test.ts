@@ -16,23 +16,27 @@ test("the package and the manifest name one plugin", () => {
 test("methods classify every callable, including every reachable pass-through MCP tool", () => {
   const methods = manifest.methods
   const names = Object.keys(methods)
-  assert.equal(names.length, 26)
+  assert.equal(names.length, 40)
   const classes: Record<string, string[]> = {}
   for (const [name, item] of Object.entries(methods)) {
     const bucket = classes[item.class] ?? []
     bucket.push(name)
     classes[item.class] = bucket
   }
-  assert.equal(classes["read"]?.length, 15)
-  assert.equal(classes["write"]?.length, 7)
+  assert.equal(classes["read"]?.length, 22)
+  assert.equal(classes["write"]?.length, 12)
   assert.equal(classes["send"]?.length, 1)
-  assert.equal(classes["share"]?.length, 1)
-  assert.equal(classes["delete"]?.length, 1)
+  assert.equal(classes["share"]?.length, 2)
+  assert.equal(classes["delete"]?.length, 2)
   assert.equal(classes["export"]?.length, 1)
   assert.equal(classes["admin"], undefined)
   assert.equal(names.includes("mcp:sign_out"), false, "sign_out stays out: the plugin removes it and it is not a contract method")
   assert.equal(methods["mcp:add_note_to_folder"]?.class, "share")
   assert.equal(methods["mcp:remove_note_from_folder"]?.class, "delete")
+  // A commit is classified as the pass-through tool it calls, never looser: adding a note shares it, removing it
+  // deletes, and the other five writes stay writes.
+  assert.equal(methods["commit_folder_add"]?.class, "share")
+  assert.equal(methods["commit_folder_remove"]?.class, "delete")
   assert.equal(methods["mcp:give_feedback"]?.class, "send")
   assert.equal(methods["mcp:give_feedback"]?.effect, "ask")
   assert.equal(methods["mcp:get_meeting_transcript"]?.effect, "ask")
@@ -80,27 +84,87 @@ test("two sources share one service and one read", () => {
   assert.equal(events?.maxBytes, 65536)
 })
 
-// The plugin's own write is the local export. Pass-through writes are executed by Granola's MCP server, so no action
-// names them: the contract's actions preview and commit the plugin's own methods, never a vendor's.
-test("the local export is the one declared action, with a preview and a commit", () => {
-  assert.equal(manifest.actions.length, 1)
-  const action = manifest.actions[0]!
-  assert.equal(action.id, "granola.meetings.export")
-  assert.equal(action.effect, "local")
-  assert.equal(action.preview, "plan_export_markdown")
-  assert.equal(action.commit, "export_markdown")
-  assert.equal(manifest.methods[action.preview]?.class, "read")
-  assert.equal(manifest.methods[action.preview]?.plans, true)
-  assert.equal(manifest.methods[action.commit]?.commits, action.preview)
-  assert.notEqual(manifest.methods[action.commit]?.class, "read")
-  assert.deepEqual(manifest.events, {})
+// The plugin's own writes are the local export and the seven Granola writes it previews and commits itself. A
+// pass-through write is executed by Granola's MCP server and stays a method; an action names two of the plugin's own.
+test("every action is one of the eight the plugin previews and commits", () => {
+  assert.deepEqual(
+    manifest.actions.map((action) => action.id),
+    [
+      "granola.meetings.export",
+      "granola.notes-update",
+      "granola.note-create",
+      "granola.title-update",
+      "granola.summary-generate",
+      "granola.folder-create",
+      "granola.folder-add",
+      "granola.folder-remove",
+    ],
+  )
+  for (const action of manifest.actions) {
+    assert.ok(["local", "notify"].includes(action.effect), `${action.id}'s effect is local or notify`)
+    assert.equal(manifest.methods[action.preview]?.class, "read", action.id)
+    assert.equal(manifest.methods[action.preview]?.plans, true, action.id)
+    assert.equal(manifest.methods[action.commit]?.commits, action.preview, action.id)
+    assert.notEqual(manifest.methods[action.commit]?.class, "read", action.id)
+  }
+  const exportAction = manifest.actions[0]!
+  assert.equal(exportAction.id, "granola.meetings.export")
+  assert.equal(exportAction.preview, "plan_export_markdown")
+  assert.equal(exportAction.commit, "export_markdown")
+  assert.deepEqual(manifest.events, { changed: {} })
+})
+
+test("the seven Granola writes name the operations and sources they act on", () => {
+  const expected: ReadonlyArray<readonly [string, string, string, readonly string[] | undefined]> = [
+    ["granola.notes-update", "plan_notes_update", "update_private_notes", ["granola.meetings", "granola.meetings.list"]],
+    ["granola.note-create", "plan_note_create", "create_meeting_note_from_transcript", undefined],
+    ["granola.title-update", "plan_title_update", "update_meeting_title", ["granola.meetings", "granola.meetings.list"]],
+    ["granola.summary-generate", "plan_summary_generate", "generate_summary", undefined],
+    ["granola.folder-create", "plan_folder_create", "create_folder", undefined],
+    ["granola.folder-add", "plan_folder_add", "add_note_to_folder", undefined],
+    ["granola.folder-remove", "plan_folder_remove", "remove_note_from_folder", undefined],
+  ]
+  for (const [id, preview, operation, sources] of expected) {
+    const action = manifest.actions.find((entry) => entry.id === id)
+    assert.ok(action, `${id} is declared`)
+    assert.equal(action.preview, preview, id)
+    assert.deepEqual(manifest.methods[action.commit]?.operations, [operation], id)
+    assert.deepEqual(action.appliesTo?.sources, sources, id)
+  }
+  assert.equal(manifest.actions.find((action) => action.id === "granola.folder-add")?.reversible, true)
+  assert.equal(manifest.actions.find((action) => action.id === "granola.folder-remove")?.reversible, true)
+})
+
+test("a folder write that shares its note carries effect notify, and the rest stay local", () => {
+  // A note added to a workspace folder is shared with everyone in the workspace, so the action reaches people and its
+  // grant names a person's confirmation. Removing it is a change the person confirms, but it reaches no one new.
+  const effect = (id: string) => manifest.actions.find((action) => action.id === id)?.effect
+  assert.equal(effect("granola.folder-add"), "notify")
+  for (const id of ["granola.meetings.export", "granola.notes-update", "granola.note-create", "granola.title-update", "granola.summary-generate", "granola.folder-create", "granola.folder-remove"]) {
+    assert.equal(effect(id), "local", id)
+  }
 })
 
 test("every write-capable method of the plugin's own is covered by an action", () => {
   const covered = new Set(manifest.actions.flatMap((action) => [action.preview, action.commit]))
   const own = Object.entries(manifest.methods).filter(([name, item]) => !name.startsWith("mcp:") && item.class !== "read")
-  assert.deepEqual(own.map(([name]) => name), ["export_markdown"])
+  assert.deepEqual(
+    own.map(([name]) => name),
+    ["export_markdown", "commit_notes_update", "commit_note_create", "commit_title_update", "commit_summary_generate", "commit_folder_create", "commit_folder_add", "commit_folder_remove"],
+  )
   for (const [name] of own) assert.equal(covered.has(name), true, `${name} is not part of an action`)
+})
+
+test("no action, method or plan reaches give_feedback", () => {
+  const surfaces = [
+    ...manifest.actions.map((action) => JSON.stringify(action)),
+    ...Object.entries(manifest.methods)
+      .filter(([name]) => !name.startsWith("mcp:"))
+      .map(([, item]) => JSON.stringify(item.operations ?? [])),
+  ]
+  for (const surface of surfaces) assert.equal(surface.includes("give_feedback"), false, surface)
+  assert.equal(manifest.methods["mcp:give_feedback"]?.class, "send")
+  assert.equal(manifest.methods["mcp:give_feedback"]?.effect, "ask")
 })
 
 test("every property of every action input carries a title", () => {

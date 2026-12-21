@@ -16900,7 +16900,7 @@ function passphrase(rest) {
   const line = String(rest ?? "").trim();
   if (line.length < 16 || /[.!?]$/.test(line)) return false;
   const words = line.split(/\s+/);
-  return words.length >= 3 && words.length <= 8 && words.every((word) => /^[A-Za-z][A-Za-z'-]*$/.test(word) && !PROSE_WORDS.has(word.toLowerCase()));
+  return words.length >= 3 && words.length <= 8 && words.every((word2) => /^[A-Za-z][A-Za-z'-]*$/.test(word2) && !PROSE_WORDS.has(word2.toLowerCase()));
 }
 function credentialValue(value, quoted, key, query) {
   const v = String(value ?? "").trim();
@@ -19823,9 +19823,9 @@ function strictJson(text4, what) {
     index += match[0].length;
     return Number(match[0]);
   };
-  const literal2 = (word, value) => {
-    if (!text4.startsWith(word, index)) fail2("is not JSON");
-    index += word.length;
+  const literal2 = (word2, value) => {
+    if (!text4.startsWith(word2, index)) fail2("is not JSON");
+    index += word2.length;
     return value;
   };
   const parseArray = (depth) => {
@@ -20065,48 +20065,48 @@ function requestInvalid(reason) {
 }
 function normalizeRequest(request) {
   if (!isPlainObject2(request)) return requestInvalid("the request is not an object");
-  const record5 = request;
-  const actProblem = textProblem(record5["act"], "the requested action");
+  const record6 = request;
+  const actProblem = textProblem(record6["act"], "the requested action");
   if (actProblem !== void 0) return requestInvalid(actProblem);
-  const act = record5["act"];
-  const actions = record5["actions"];
+  const act = record6["act"];
+  const actions = record6["actions"];
   if (!isPlainObject2(actions)) return requestInvalid("the request has no actions map");
   if (!Object.hasOwn(actions, act)) return { ok: false, code: "GRANT_ACTION_DISALLOWED", reason: "the requested action is not one this verifier accepts" };
   const rule = actions[act];
   if (rule !== "required" && rule !== "optional") return requestInvalid("an action's confirmation rule is neither required nor optional");
-  const keysValue = record5["keys"];
+  const keysValue = record6["keys"];
   if (!isPlainObject2(keysValue)) return requestInvalid("the request has no trusted keys");
   if (!isPlainObject2(keysValue["keys"])) return requestInvalid("the trusted keys are not a map of key id to key");
   const revoked = keysValue["revoked"];
   if (revoked !== void 0 && (!Array.isArray(revoked) || revoked.some((kid) => typeof kid !== "string"))) {
     return requestInvalid("the revoked key ids are not a list of strings");
   }
-  const audience = textProblem(record5["audience"], "the expected audience");
+  const audience = textProblem(record6["audience"], "the expected audience");
   if (audience !== void 0) return requestInvalid(audience);
-  const consumer = textProblem(record5["consumer"], "the expected consumer");
+  const consumer = textProblem(record6["consumer"], "the expected consumer");
   if (consumer !== void 0) return requestInvalid(consumer);
-  const capability = textProblem(record5["capability"], "the expected capability");
+  const capability = textProblem(record6["capability"], "the expected capability");
   if (capability !== void 0) return requestInvalid(capability);
-  const account = accountProblem(record5["account"]);
+  const account = accountProblem(record6["account"]);
   if (account !== void 0) return requestInvalid(account);
-  const manifest2 = hashProblem(record5["manifest"], "the expected manifest hash");
+  const manifest2 = hashProblem(record6["manifest"], "the expected manifest hash");
   if (manifest2 !== void 0) return requestInvalid(manifest2);
   let scope2;
   try {
-    scope2 = canonicalScope(record5["scope"]);
+    scope2 = canonicalScope(record6["scope"]);
   } catch (error2) {
     return requestInvalid(error2 instanceof Error ? error2.message : "the expected scope cannot be read");
   }
-  const now = record5["now"];
+  const now = record6["now"];
   if (typeof now !== "number" || !Number.isFinite(now) || now < 0) return requestInvalid("the current time is not a number of seconds");
-  const store = record5["store"];
+  const store = record6["store"];
   if (typeof store !== "object" || store === null || typeof store.consume !== "function") return requestInvalid("the request has no store");
-  const skew = record5["clockSkewSec"];
+  const skew = record6["clockSkewSec"];
   const clockSkewSec = skew === void 0 ? DEFAULT_CLOCK_SKEW_SEC : skew;
   if (typeof clockSkewSec !== "number" || !Number.isFinite(clockSkewSec) || clockSkewSec < 0 || clockSkewSec > MAX_CLOCK_SKEW_SEC) {
     return requestInvalid(`the clock skew is not between 0 and ${MAX_CLOCK_SKEW_SEC} seconds`);
   }
-  const lifetime = record5["maxLifetimeSec"];
+  const lifetime = record6["maxLifetimeSec"];
   const maxLifetimeSec = lifetime === void 0 ? DEFAULT_MAX_LIFETIME_SEC : lifetime;
   if (typeof maxLifetimeSec !== "number" || !Number.isFinite(maxLifetimeSec) || maxLifetimeSec < 1 || maxLifetimeSec > MAX_LIFETIME_SEC) {
     return requestInvalid(`the maximum lifetime is not between 1 and ${MAX_LIFETIME_SEC} seconds`);
@@ -20114,17 +20114,17 @@ function normalizeRequest(request) {
   return {
     ok: true,
     value: {
-      grant: record5["grant"],
-      input: record5["input"],
+      grant: record6["grant"],
+      input: record6["input"],
       act,
       rule,
       keys: keysValue,
-      audience: record5["audience"],
-      consumer: record5["consumer"],
-      capability: record5["capability"],
-      account: record5["account"],
+      audience: record6["audience"],
+      consumer: record6["consumer"],
+      capability: record6["capability"],
+      account: record6["account"],
       scope: scope2,
-      manifest: record5["manifest"],
+      manifest: record6["manifest"],
       now,
       store,
       clockSkewSec,
@@ -22060,20 +22060,20 @@ var plain6 = (value) => typeof value === "object" && value !== null && !Array.is
 function refusalOf(error2) {
   if (error2 instanceof RegisterError) return error2.refusal;
   if (!plain6(error2) && !(error2 instanceof Error)) return void 0;
-  const record5 = error2;
-  const data = plain6(record5["data"]) ? record5["data"] : {};
-  const message2 = typeof record5["message"] === "string" ? record5["message"] : String(error2);
-  const raw = [record5["code"], data["code"], /^([A-Z][A-Z0-9_]*):/.exec(message2)?.[1]].find((code22) => typeof code22 === "string");
+  const record6 = error2;
+  const data = plain6(record6["data"]) ? record6["data"] : {};
+  const message2 = typeof record6["message"] === "string" ? record6["message"] : String(error2);
+  const raw = [record6["code"], data["code"], /^([A-Z][A-Z0-9_]*):/.exec(message2)?.[1]].find((code22) => typeof code22 === "string");
   if (raw === void 0) return void 0;
   const code2 = errorCodeOf(raw);
   if (code2 === void 0) return void 0;
-  const next = typeof record5["next"] === "string" ? record5["next"] : typeof data["next"] === "string" ? data["next"] : void 0;
+  const next = typeof record6["next"] === "string" ? record6["next"] : typeof data["next"] === "string" ? data["next"] : void 0;
   const fromMessage = /^[A-Z][A-Z0-9_]*:\s*([^]*?)(?:\.\s*Next step:\s*([^]*))?$/.exec(message2.split(/\r?\n/, 1)[0] ?? "");
-  const what = typeof record5["what"] === "string" ? record5["what"] : fromMessage?.[1] ?? message2.replace(/^[A-Z][A-Z0-9_]*:\s*/, "");
+  const what = typeof record6["what"] === "string" ? record6["what"] : fromMessage?.[1] ?? message2.replace(/^[A-Z][A-Z0-9_]*:\s*/, "");
   const step = next ?? fromMessage?.[2];
   if (step === void 0 || step.trim() === "") return void 0;
-  const account = typeof data["account"] === "string" ? data["account"] : typeof record5["account"] === "string" ? record5["account"] : void 0;
-  const shortfall = shortfallOf(data["shortfall"] ?? record5["shortfall"]);
+  const account = typeof data["account"] === "string" ? data["account"] : typeof record6["account"] === "string" ? record6["account"] : void 0;
+  const shortfall = shortfallOf(data["shortfall"] ?? record6["shortfall"]);
   return refusal(code2, redactReason(what), redactReason(step), { ...account === void 0 ? {} : { account }, ...shortfall === void 0 ? {} : { shortfall } });
 }
 function permissionRefusal(error2, what) {
@@ -25313,6 +25313,880 @@ function exportMarkdownHandler(runtime) {
   };
 }
 
+// src/provider/changes.ts
+var WORD = /^[a-z][a-z0-9_]{0,63}$/;
+var IDENTIFIER = /^[A-Za-z0-9_.:-]{1,200}$/;
+function record5(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function objectOf(result) {
+  if (record5(result.output)) return result.output;
+  const text4 = resultText(result).trim();
+  if (!text4.startsWith("{")) return void 0;
+  try {
+    const parsed = JSON.parse(text4);
+    return record5(parsed) ? parsed : void 0;
+  } catch {
+    return void 0;
+  }
+}
+var word = (value) => typeof value === "string" && WORD.test(value) ? value : void 0;
+var identifier = (value) => typeof value === "string" && IDENTIFIER.test(value) ? value : void 0;
+function safeNoteURL(value) {
+  if (typeof value !== "string" || value.length > 2048 || /\s/.test(value)) return void 0;
+  try {
+    const url2 = new URL(value);
+    return url2.protocol === "https:" && !url2.username && !url2.password ? url2.href : void 0;
+  } catch {
+    return void 0;
+  }
+}
+function writeFacts(result) {
+  const answer = objectOf(result);
+  if (answer === void 0) return {};
+  const outcome = word(answer.outcome) ?? word(answer.status);
+  const meetingID = identifier(answer.meeting_id);
+  const folderID = identifier(answer.folder_id);
+  const newID = identifier(answer.id);
+  const uploadID = identifier(answer.upload_id);
+  const url2 = safeNoteURL(answer.url);
+  return {
+    ...outcome === void 0 ? {} : { outcome },
+    ...meetingID === void 0 ? {} : { meetingID },
+    ...folderID === void 0 ? {} : { folderID },
+    ...newID === void 0 ? {} : { newID },
+    ...uploadID === void 0 ? {} : { uploadID },
+    ...url2 === void 0 ? {} : { url: url2 }
+  };
+}
+
+// src/handlers/actions.ts
+var UNTRUSTED = "untrusted";
+var CAPABILITY = "granola.meetings";
+function planAnswer2(method, account, output, request, changes) {
+  return { method, account, output, changes: changes.map((change) => oneLine2(change, 500)), trust: UNTRUSTED, request };
+}
+function commitAnswer(account, output) {
+  return { account, output, trust: UNTRUSTED };
+}
+function invalidPlan(method) {
+  return new SourceError({
+    code: "PLAN_INVALID",
+    what: `the plan is not the one ${method}'s preview answered`,
+    next: `Preview the change again, then commit the planId it answers.`
+  });
+}
+function wrongAccount(method, account) {
+  return new SourceError({
+    code: "PLAN_INVALID",
+    what: `the plan ${method} kept was made for another account than ${account}`,
+    next: `Preview the change again as ${account}, then commit the planId it answers.`
+  });
+}
+function plannedRequest(call, method) {
+  const plan = call.plan;
+  if (typeof plan !== "object" || plan === null || Array.isArray(plan)) throw invalidPlan(method);
+  const answer = plan;
+  if (answer.method !== method) throw invalidPlan(method);
+  const output = answer.output;
+  const plannedAccount = typeof output === "object" && output !== null && !Array.isArray(output) ? output.account : void 0;
+  if (plannedAccount !== call.account) throw wrongAccount(method, call.account);
+  const request = answer.request;
+  if (typeof request !== "object" || request === null || Array.isArray(request)) throw invalidPlan(method);
+  return request;
+}
+async function announceChanged(call, reason) {
+  await call.bus.emit("changed", { capability: CAPABILITY, account: call.account, reason });
+}
+var REQUEST_BUDGET = 6e4;
+function checkBudget(request) {
+  const bytes = Buffer.byteLength(JSON.stringify(request), "utf8");
+  if (bytes <= REQUEST_BUDGET) return;
+  throw new SourceError({
+    code: "INPUT_INVALID",
+    what: `the request is ${bytes} bytes, over the ${REQUEST_BUDGET} one plan holds`,
+    next: "Send less text in one change, or split it into several smaller changes."
+  });
+}
+
+// src/handlers/notes-shared.ts
+var NOTE_MAX = 200;
+var CONTROL4 = /[\p{Cc}\u2028\u2029]/gu;
+var KEPT = /* @__PURE__ */ new Set(["\n", "	"]);
+function stripControls(text4) {
+  let kept = "";
+  for (const character of text4) {
+    const code2 = character.codePointAt(0) ?? 0;
+    const control = code2 < 32 || code2 >= 127 && code2 <= 159;
+    if (!control || KEPT.has(character)) kept += character;
+  }
+  return kept.replace(/[\u2028\u2029]/gu, "");
+}
+function invalidRequest(what, next) {
+  return new SourceError({ code: "INPUT_INVALID", what, next });
+}
+function extraFields(input, allowed) {
+  return Object.keys(input).filter((key) => !allowed.includes(key));
+}
+function noteReference(value, field = "meeting_id") {
+  const ref = typeof value === "string" ? value.trim() : "";
+  if (ref === "" || ref.length > NOTE_MAX || new RegExp("\\p{Cc}", "u").test(ref) || /\s/.test(ref)) {
+    throw invalidRequest(
+      `${field} is not a meeting ID, a public note ID or a note link`,
+      "Pass a meeting ID from Granola's meeting tools, such as a UUID, not_\u2026 or https://notes.granola.ai/d/\u2026 link."
+    );
+  }
+  return ref;
+}
+function folderReference(value, field = "folder_id") {
+  const ref = typeof value === "string" ? value.trim() : "";
+  if (ref === "" || ref.length > NOTE_MAX || new RegExp("\\p{Cc}", "u").test(ref) || /\s/.test(ref)) {
+    throw invalidRequest(`${field} is not a folder ID`, "Pass a folder UUID or a public fol_\u2026 ID from list_meeting_folders.");
+  }
+  return ref;
+}
+function titleText(value, max, field = "title") {
+  const text4 = typeof value === "string" ? value.replace(CONTROL4, " ").replace(/\s+/g, " ").trim() : "";
+  if (text4 === "") throw invalidRequest(`${field} is empty`, `Pass a ${field} of 1 to ${max} characters.`);
+  if (text4.length > max) {
+    throw invalidRequest(`${field} is ${text4.length} characters, over ${max}`, `Shorten the ${field} to at most ${max} characters.`);
+  }
+  return text4;
+}
+function prose(value, max, field) {
+  const text4 = typeof value === "string" ? stripControls(value.replace(/\r\n/g, "\n").replace(/\r/g, "\n")) : "";
+  const trimmed = text4.trim();
+  if (trimmed === "") throw invalidRequest(`${field} is empty`, `Pass ${field} of 1 to ${max} characters.`);
+  if (text4.length > max) {
+    throw invalidRequest(`${field} is ${text4.length} characters, over ${max}`, `Send less text, at most ${max} characters in one ${field}.`);
+  }
+  return text4;
+}
+function oneOf(value, allowed, field) {
+  if (typeof value !== "string" || !allowed.includes(value)) {
+    throw invalidRequest(`${field} is not one of ${allowed.join(", ")}`, `Pass ${field} as one of ${allowed.join(", ")}.`);
+  }
+  return value;
+}
+
+// src/handlers/folder-add.ts
+var ALLOWED = ["meeting_id", "folder_id"];
+var INPUT2 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["meeting_id", "folder_id"],
+  properties: {
+    meeting_id: { title: "Note", type: "string", minLength: 1, maxLength: 200, description: "A Granola meeting UUID, public note ID (not_\u2026) or note link; only notes the user owns or collaborates on can be added." },
+    folder_id: { title: "Folder", type: "string", minLength: 1, maxLength: 200, description: "A folder UUID or public fol_\u2026 ID from list_meeting_folders. Check its visibility first." }
+  }
+};
+var OUTPUT2 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["account", "meeting_id", "folder_id", "trust"],
+  properties: {
+    account: { title: "Account", type: "string" },
+    meeting_id: { title: "Note", type: "string" },
+    folder_id: { title: "Folder", type: "string" },
+    outcome: { title: "Outcome", type: "string" },
+    trust: { type: "string", enum: [UNTRUSTED] }
+  }
+};
+var PLAN_ANSWER2 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["method", "account", "output", "changes", "trust", "request"],
+  properties: {
+    method: { type: "string", const: "commit_folder_add" },
+    account: { type: "string" },
+    output: OUTPUT2,
+    changes: { type: "array", maxItems: 4, items: { type: "string", minLength: 1, maxLength: 500 } },
+    trust: { type: "string", const: UNTRUSTED },
+    request: INPUT2
+  }
+};
+var COMMIT_ANSWER2 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["account", "output", "trust"],
+  properties: { account: { type: "string" }, output: OUTPUT2, trust: { type: "string", const: UNTRUSTED } }
+};
+function parseRequest2(raw) {
+  const extra = extraFields(raw, ALLOWED);
+  if (extra.length > 0) throw invalidRequest(`the request carries ${extra.join(", ")}`, "Pass only meeting_id and folder_id.");
+  return { meetingID: noteReference(raw.meeting_id), folderID: folderReference(raw.folder_id) };
+}
+function requestOf(call) {
+  return parseRequest2(plannedRequest(call, "commit_folder_add"));
+}
+function planFolderAddHandler(_runtime) {
+  return {
+    description: "Preview adding one Granola note to one folder, only when the user asks. It writes nothing and answers the planId commit_folder_add commits. Show the note, the folder and its visibility to the user first.",
+    input: INPUT2,
+    output: PLAN_ANSWER2,
+    async run(input, call) {
+      const request = parseRequest2(input);
+      checkBudget(request);
+      return planAnswer2(
+        "commit_folder_add",
+        call.account,
+        { account: call.account, meeting_id: request.meetingID, folder_id: request.folderID, trust: UNTRUSTED },
+        { meeting_id: request.meetingID, folder_id: request.folderID },
+        [
+          `Add the note ${request.meetingID} to the folder ${request.folderID}.`,
+          "Everyone who can see the folder then sees this note; a workspace folder shares it with the whole workspace. granola.folder-remove undoes it."
+        ]
+      );
+    }
+  };
+}
+function commitFolderAddHandler(runtime) {
+  return {
+    description: "Commit a plan_folder_add: add the same note to the same folder, as the account its plan was made for. It takes only the planId plan_folder_add answered.",
+    input: COMMIT_INPUT,
+    output: COMMIT_ANSWER2,
+    async run(_input, call) {
+      const request = requestOf(call);
+      const facts = writeFacts(await runtime.provider.call(call, call.account, "add_note_to_folder", { note_id: request.meetingID, folder_id: request.folderID }));
+      await announceChanged(call, "folder-add");
+      return commitAnswer(call.account, {
+        account: call.account,
+        meeting_id: facts.meetingID ?? request.meetingID,
+        folder_id: facts.folderID ?? request.folderID,
+        ...facts.outcome === void 0 ? {} : { outcome: oneLine2(facts.outcome, 64) },
+        trust: UNTRUSTED
+      });
+    }
+  };
+}
+
+// src/handlers/folder-create.ts
+var TITLE_MAX = 100;
+var DESCRIPTION_MAX = 500;
+var VISIBILITY = ["private", "workspace"];
+var ALLOWED2 = ["title", "description", "visibility"];
+var INPUT3 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["title"],
+  properties: {
+    title: { title: "Folder name", type: "string", minLength: 1, maxLength: TITLE_MAX, description: "The new top-level folder's name, 1 to 100 characters." },
+    description: { title: "Description", type: "string", maxLength: DESCRIPTION_MAX, description: "What the folder is for, at most 500 characters." },
+    visibility: { title: "Visibility", type: "string", enum: VISIBILITY, default: "private", description: "private: only the user; workspace: everyone in the workspace sees the folder and the notes added to it." }
+  }
+};
+var OUTPUT3 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["account", "title", "visibility", "trust"],
+  properties: {
+    account: { title: "Account", type: "string" },
+    folder_id: { title: "Folder", type: "string" },
+    title: { title: "Folder name", type: "string" },
+    visibility: { title: "Visibility", type: "string", enum: VISIBILITY },
+    outcome: { title: "Outcome", type: "string" },
+    trust: { type: "string", enum: [UNTRUSTED] }
+  }
+};
+var PLAN_ANSWER3 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["method", "account", "output", "changes", "trust", "request"],
+  properties: {
+    method: { type: "string", const: "commit_folder_create" },
+    account: { type: "string" },
+    output: OUTPUT3,
+    changes: { type: "array", maxItems: 5, items: { type: "string", minLength: 1, maxLength: 500 } },
+    trust: { type: "string", const: UNTRUSTED },
+    request: INPUT3
+  }
+};
+var COMMIT_ANSWER3 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["account", "output", "trust"],
+  properties: { account: { type: "string" }, output: OUTPUT3, trust: { type: "string", const: UNTRUSTED } }
+};
+function parseRequest3(raw) {
+  const extra = extraFields(raw, ALLOWED2);
+  if (extra.length > 0) throw invalidRequest(`the request carries ${extra.join(", ")}`, "Pass only title, description and visibility.");
+  const title = titleText(raw.title, TITLE_MAX);
+  const representation = raw.description;
+  if (representation !== void 0 && (typeof representation !== "string" || representation.length > DESCRIPTION_MAX)) {
+    throw invalidRequest(`description is not text of at most ${DESCRIPTION_MAX} characters`, `Pass a description of at most ${DESCRIPTION_MAX} characters, or leave it out.`);
+  }
+  const description = typeof representation === "string" ? prose(representation, DESCRIPTION_MAX, "description").trim() : void 0;
+  const visibility = raw.visibility === void 0 ? "private" : oneOf(raw.visibility, VISIBILITY, "visibility");
+  return { title, ...description === void 0 || description === "" ? {} : { description }, visibility };
+}
+function requestOf2(call) {
+  return parseRequest3(plannedRequest(call, "commit_folder_create"));
+}
+function planFolderCreateHandler(_runtime) {
+  return {
+    description: "Preview a new top-level Granola folder, private or visible to the workspace, only when the user asks for one. It writes nothing and answers the planId commit_folder_create commits. Show the name and the visibility to the user first.",
+    input: INPUT3,
+    output: PLAN_ANSWER3,
+    async run(input, call) {
+      const request = parseRequest3(input);
+      checkBudget(request);
+      const changes = [`Create the ${request.visibility} folder ${oneLine2(request.title, 100)}.`];
+      if (request.description !== void 0) changes.push(`Its description reads: ${oneLine2(request.description, 300)}.`);
+      if (request.visibility === "workspace") changes.push("Everyone in the workspace sees the folder, and notes added to it are shared with them.");
+      return planAnswer2(
+        "commit_folder_create",
+        call.account,
+        { account: call.account, title: request.title, visibility: request.visibility, trust: UNTRUSTED },
+        { title: request.title, ...request.description === void 0 ? {} : { description: request.description }, visibility: request.visibility },
+        changes
+      );
+    }
+  };
+}
+function commitFolderCreateHandler(runtime) {
+  return {
+    description: "Commit a plan_folder_create: create the folder it previewed with the same name and visibility, as the account its plan was made for. It takes only the planId plan_folder_create answered.",
+    input: COMMIT_INPUT,
+    output: COMMIT_ANSWER3,
+    async run(_input, call) {
+      const request = requestOf2(call);
+      const facts = writeFacts(
+        await runtime.provider.call(call, call.account, "create_folder", {
+          title: request.title,
+          ...request.description === void 0 ? {} : { description: request.description },
+          visibility: request.visibility
+        })
+      );
+      await announceChanged(call, "folder-create");
+      return commitAnswer(call.account, {
+        account: call.account,
+        ...facts.folderID === void 0 && facts.newID === void 0 ? {} : { folder_id: facts.folderID ?? facts.newID },
+        title: request.title,
+        visibility: request.visibility,
+        ...facts.outcome === void 0 ? {} : { outcome: oneLine2(facts.outcome, 64) },
+        trust: UNTRUSTED
+      });
+    }
+  };
+}
+
+// src/handlers/folder-remove.ts
+var ALLOWED3 = ["meeting_id", "folder_id"];
+var INPUT4 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["meeting_id", "folder_id"],
+  properties: {
+    meeting_id: { title: "Note", type: "string", minLength: 1, maxLength: 200, description: "A Granola meeting UUID, public note ID (not_\u2026) or note link, as the folder lists it." },
+    folder_id: { title: "Folder", type: "string", minLength: 1, maxLength: 200, description: "A folder UUID or public fol_\u2026 ID from list_meeting_folders." }
+  }
+};
+var OUTPUT4 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["account", "meeting_id", "folder_id", "trust"],
+  properties: {
+    account: { title: "Account", type: "string" },
+    meeting_id: { title: "Note", type: "string" },
+    folder_id: { title: "Folder", type: "string" },
+    outcome: { title: "Outcome", type: "string" },
+    trust: { type: "string", enum: [UNTRUSTED] }
+  }
+};
+var PLAN_ANSWER4 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["method", "account", "output", "changes", "trust", "request"],
+  properties: {
+    method: { type: "string", const: "commit_folder_remove" },
+    account: { type: "string" },
+    output: OUTPUT4,
+    changes: { type: "array", maxItems: 4, items: { type: "string", minLength: 1, maxLength: 500 } },
+    trust: { type: "string", const: UNTRUSTED },
+    request: INPUT4
+  }
+};
+var COMMIT_ANSWER4 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["account", "output", "trust"],
+  properties: { account: { type: "string" }, output: OUTPUT4, trust: { type: "string", const: UNTRUSTED } }
+};
+function parseRequest4(raw) {
+  const extra = extraFields(raw, ALLOWED3);
+  if (extra.length > 0) throw invalidRequest(`the request carries ${extra.join(", ")}`, "Pass only meeting_id and folder_id.");
+  return { meetingID: noteReference(raw.meeting_id), folderID: folderReference(raw.folder_id) };
+}
+function requestOf3(call) {
+  return parseRequest4(plannedRequest(call, "commit_folder_remove"));
+}
+function planFolderRemoveHandler(_runtime) {
+  return {
+    description: "Preview removing one Granola note from one folder, only when the user asks. It writes nothing and answers the planId commit_folder_remove commits. Show the note and the folder to the user first.",
+    input: INPUT4,
+    output: PLAN_ANSWER4,
+    async run(input, call) {
+      const request = parseRequest4(input);
+      checkBudget(request);
+      return planAnswer2(
+        "commit_folder_remove",
+        call.account,
+        { account: call.account, meeting_id: request.meetingID, folder_id: request.folderID, trust: UNTRUSTED },
+        { meeting_id: request.meetingID, folder_id: request.folderID },
+        [
+          `Remove the note ${request.meetingID} from the folder ${request.folderID}.`,
+          "Removing it may revoke the folder-derived access other people had to the note. granola.folder-add undoes it."
+        ]
+      );
+    }
+  };
+}
+function commitFolderRemoveHandler(runtime) {
+  return {
+    description: "Commit a plan_folder_remove: remove the same note from the same folder, as the account its plan was made for. It takes only the planId plan_folder_remove answered.",
+    input: COMMIT_INPUT,
+    output: COMMIT_ANSWER4,
+    async run(_input, call) {
+      const request = requestOf3(call);
+      const facts = writeFacts(await runtime.provider.call(call, call.account, "remove_note_from_folder", { note_id: request.meetingID, folder_id: request.folderID }));
+      await announceChanged(call, "folder-remove");
+      return commitAnswer(call.account, {
+        account: call.account,
+        meeting_id: facts.meetingID ?? request.meetingID,
+        folder_id: facts.folderID ?? request.folderID,
+        ...facts.outcome === void 0 ? {} : { outcome: oneLine2(facts.outcome, 64) },
+        trust: UNTRUSTED
+      });
+    }
+  };
+}
+
+// src/handlers/note-create.ts
+var TITLE_MAX2 = 1e3;
+var TRANSCRIPT_MAX = 4e4;
+var NAME_MAX = 1e3;
+var ATTENDEES_MAX = 500;
+var PLATFORM_MAX = 100;
+var TYPE_MAX = 100;
+var ALLOWED4 = ["title", "meeting_started_at", "transcript", "meeting_ended_at", "upload_id", "more_parts", "meeting_platform", "transcript_type", "attendees", "source", "allow_duplicate"];
+var ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/;
+var EMAIL2 = /^[A-Za-z0-9_'+-]+(?:\.[A-Za-z0-9_'+-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/;
+var ATTENDEE_INPUT = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    email: { title: "Email", type: "string", maxLength: 320, description: "The attendee's address; only attendees with one are added to the note. Never guess it from a name." },
+    name: { title: "Name", type: "string", minLength: 1, maxLength: NAME_MAX, description: "The attendee's name, as the source writes it." }
+  }
+};
+var INPUT5 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["transcript"],
+  properties: {
+    title: { title: "Title", type: "string", minLength: 1, maxLength: TITLE_MAX2, description: "The meeting's title. Required for a whole transcript and for the first part." },
+    meeting_started_at: { title: "Started at", type: "string", maxLength: 64, description: "When the meeting started, ISO 8601 with an offset or Z. Required for a whole transcript and for the first part; never guess it." },
+    transcript: { title: "Transcript", type: "string", minLength: 1, maxLength: TRANSCRIPT_MAX, description: "One utterance per line, as `Speaker name [mm:ss]: text`, copied word for word. Granola writes the summary in the background." },
+    meeting_ended_at: { title: "Ended at", type: "string", maxLength: 64, description: "When the meeting ended, in the same format, if known. Must be after the start." },
+    upload_id: { title: "Upload", type: "string", minLength: 1, maxLength: 200, description: "Only for the second and later parts: the upload_id the first part's commit answered." },
+    more_parts: { title: "More parts follow", type: "boolean", default: false, description: "true while later parts of this transcript follow; Granola waits for the last part before writing the summary." },
+    meeting_platform: { title: "Platform", type: "string", minLength: 1, maxLength: PLATFORM_MAX, description: "Where the meeting took place, when the source says, such as Google Meet, Zoom or in person." },
+    transcript_type: { title: "Recording kind", type: "string", minLength: 1, maxLength: TYPE_MAX, description: "meeting, voice_memo or media, when clear from the source." },
+    attendees: { title: "Attendees", type: "array", maxItems: ATTENDEES_MAX, items: ATTENDEE_INPUT, description: "Source attendees; only those with an address are added to the note." },
+    source: {
+      title: "Source",
+      type: "object",
+      additionalProperties: false,
+      required: ["app", "meeting_id"],
+      properties: {
+        app: { title: "Source app", type: "string", minLength: 1, maxLength: 40, description: "The app the transcript came from, lowercase, such as `wispr`." },
+        meeting_id: { title: "Source meeting", type: "string", minLength: 1, maxLength: 200, description: "That app's own ID for the meeting; a retry with the same source returns the same note." }
+      },
+      description: "The app and its own ID, only when both are known. Never invent them; an invented source makes a second note."
+    },
+    allow_duplicate: { title: "Allow a duplicate", type: "boolean", default: false, description: "Set only after the user confirms a separate note is wanted when Granola already has a matching one." }
+  }
+};
+var OUTPUT5 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["account", "transcript_chars", "trust"],
+  properties: {
+    account: { title: "Account", type: "string" },
+    meeting_id: { title: "Meeting", type: "string" },
+    url: { title: "Note link", type: "string" },
+    title: { title: "Title", type: "string" },
+    transcript_chars: { title: "Transcript characters", type: "integer", minimum: 1 },
+    upload_id: { title: "Upload", type: "string" },
+    more_parts: { title: "More parts follow", type: "boolean" },
+    outcome: { title: "Outcome", type: "string" },
+    trust: { type: "string", enum: [UNTRUSTED] }
+  }
+};
+var PLAN_ANSWER5 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["method", "account", "output", "changes", "trust", "request"],
+  properties: {
+    method: { type: "string", const: "commit_note_create" },
+    account: { type: "string" },
+    output: OUTPUT5,
+    changes: { type: "array", maxItems: 6, items: { type: "string", minLength: 1, maxLength: 500 } },
+    trust: { type: "string", const: UNTRUSTED },
+    request: INPUT5
+  }
+};
+var COMMIT_ANSWER5 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["account", "output", "trust"],
+  properties: { account: { type: "string" }, output: OUTPUT5, trust: { type: "string", const: UNTRUSTED } }
+};
+function instant(value, field) {
+  const text4 = typeof value === "string" ? value.trim() : "";
+  if (!ISO.test(text4) || !Number.isFinite(Date.parse(text4))) {
+    throw invalidRequest(`${field} is not an ISO date-time with a zone`, `Pass ${field} as ISO 8601 with an offset or Z, such as 2026-10-01T09:30:00Z.`);
+  }
+  return text4;
+}
+function attendeeOf(raw, where) {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw invalidRequest(`${where} is not an object`, "Pass each attendee as { email } or { name }.");
+  }
+  const input = raw;
+  const extra = extraFields(input, ["email", "name"]);
+  if (extra.length > 0) throw invalidRequest(`${where} carries ${extra.join(", ")}`, "Pass each attendee only an email and a name.");
+  const email3 = typeof input.email === "string" ? input.email.trim().toLowerCase() : void 0;
+  const name = typeof input.name === "string" ? titleText(input.name, NAME_MAX, `${where}.name`) : void 0;
+  if (email3 === void 0 && name === void 0) {
+    throw invalidRequest(`${where} has neither an email nor a name`, "Give each attendee an email, a name, or both.");
+  }
+  if (email3 !== void 0 && (email3.length > 320 || !EMAIL2.test(email3))) {
+    throw invalidRequest(`${where}.email is not an address`, "Give the attendee's address as the source writes it, or leave the email out.");
+  }
+  return { ...email3 === void 0 ? {} : { email: email3 }, ...name === void 0 ? {} : { name } };
+}
+function parseRequest5(raw) {
+  const extra = extraFields(raw, ALLOWED4);
+  if (extra.length > 0) throw invalidRequest(`the request carries ${extra.join(", ")}`, "Pass only title, meeting_started_at, transcript, meeting_ended_at, upload_id, more_parts, meeting_platform, transcript_type, attendees, source and allow_duplicate.");
+  const transcript = prose(raw.transcript, TRANSCRIPT_MAX, "transcript");
+  const uploadID = typeof raw.upload_id === "string" ? raw.upload_id.trim() : void 0;
+  if (uploadID !== void 0 && (uploadID === "" || uploadID.length > 200 || /\s/.test(uploadID))) {
+    throw invalidRequest("upload_id is empty or too long", "Pass the upload_id the first part's commit answered, or leave it out.");
+  }
+  const title = raw.title === void 0 ? void 0 : titleText(raw.title, TITLE_MAX2);
+  const startedAt = raw.meeting_started_at === void 0 ? void 0 : instant(raw.meeting_started_at, "meeting_started_at");
+  if (uploadID === void 0) {
+    if (title === void 0) throw invalidRequest("title is missing", "Give the meeting a title of 1 to 1000 characters, as the user or the source says it.");
+    if (startedAt === void 0) throw invalidRequest("meeting_started_at is missing", "Give when the meeting started, from the source or the user; never guess it.");
+  }
+  const endedAt = raw.meeting_ended_at === void 0 ? void 0 : instant(raw.meeting_ended_at, "meeting_ended_at");
+  if (endedAt !== void 0 && startedAt !== void 0 && Date.parse(endedAt) <= Date.parse(startedAt)) {
+    throw invalidRequest("meeting_ended_at is not after meeting_started_at", "Give the end after the start, or leave it out.");
+  }
+  if (raw.more_parts !== void 0 && typeof raw.more_parts !== "boolean") {
+    throw invalidRequest("more_parts is not true or false", "Pass more_parts as true or false, or leave it out.");
+  }
+  if (raw.allow_duplicate !== void 0 && typeof raw.allow_duplicate !== "boolean") {
+    throw invalidRequest("allow_duplicate is not true or false", "Pass allow_duplicate as true or false, or leave it out.");
+  }
+  const platform = raw.meeting_platform === void 0 ? void 0 : titleText(raw.meeting_platform, PLATFORM_MAX, "meeting_platform");
+  const transcriptType = raw.transcript_type === void 0 ? void 0 : titleText(raw.transcript_type, TYPE_MAX, "transcript_type");
+  const list2 = raw.attendees;
+  if (list2 !== void 0 && (!Array.isArray(list2) || list2.length > ATTENDEES_MAX)) {
+    throw invalidRequest(`attendees is not a list of at most ${ATTENDEES_MAX}`, `Pass attendees as at most ${ATTENDEES_MAX} entries.`);
+  }
+  const attendees = list2 === void 0 ? [] : list2.map((entry, index) => attendeeOf(entry, `attendees[${index}]`));
+  const sourceRaw = raw.source;
+  let source2;
+  if (sourceRaw !== void 0) {
+    if (typeof sourceRaw !== "object" || sourceRaw === null || Array.isArray(sourceRaw)) {
+      throw invalidRequest("source is not an object", "Pass source as { app, meeting_id }, or leave it out.");
+    }
+    const entry = sourceRaw;
+    const stray = extraFields(entry, ["app", "meeting_id"]);
+    if (stray.length > 0) throw invalidRequest(`source carries ${stray.join(", ")}`, "Pass source only an app and a meeting_id.");
+    const app = typeof entry.app === "string" ? entry.app.trim().toLowerCase() : "";
+    const meetingID = typeof entry.meeting_id === "string" ? entry.meeting_id.trim() : "";
+    if (app === "" || app.length > 40) throw invalidRequest("source.app is empty or too long", "Pass the source app's lowercase name, at most 40 characters.");
+    if (meetingID === "" || meetingID.length > 200 || /\s/.test(meetingID)) {
+      throw invalidRequest("source.meeting_id is empty or too long", "Pass that app's own ID for the meeting, at most 200 characters.");
+    }
+    source2 = { app, meetingID };
+  }
+  return {
+    ...title === void 0 ? {} : { title },
+    ...startedAt === void 0 ? {} : { startedAt },
+    ...endedAt === void 0 ? {} : { endedAt },
+    transcript,
+    ...uploadID === void 0 ? {} : { uploadID },
+    ...raw.more_parts === true ? { moreParts: true } : {},
+    ...platform === void 0 ? {} : { platform },
+    ...transcriptType === void 0 ? {} : { transcriptType },
+    attendees,
+    ...source2 === void 0 ? {} : { source: source2 },
+    ...raw.allow_duplicate === true ? { allowDuplicate: true } : {}
+  };
+}
+function requestBody(request) {
+  if (request.uploadID !== void 0) {
+    return {
+      upload_id: request.uploadID,
+      transcript: request.transcript,
+      ...request.moreParts === void 0 ? {} : { more_parts: request.moreParts },
+      ...request.endedAt === void 0 ? {} : { meeting_ended_at: request.endedAt }
+    };
+  }
+  return {
+    ...request.title === void 0 ? {} : { title: request.title },
+    ...request.startedAt === void 0 ? {} : { meeting_started_at: request.startedAt },
+    transcript: request.transcript,
+    ...request.endedAt === void 0 ? {} : { meeting_ended_at: request.endedAt },
+    ...request.moreParts === void 0 ? {} : { more_parts: request.moreParts },
+    ...request.platform === void 0 ? {} : { meeting_platform: request.platform },
+    ...request.transcriptType === void 0 ? {} : { transcript_type: request.transcriptType },
+    ...request.attendees.length === 0 ? {} : { attendees: request.attendees.map((attendee) => ({ ...attendee.email === void 0 ? {} : { email: attendee.email }, ...attendee.name === void 0 ? {} : { name: attendee.name } })) },
+    ...request.source === void 0 ? {} : { source: { app: request.source.app, meeting_id: request.source.meetingID } },
+    ...request.allowDuplicate === void 0 ? {} : { allow_duplicate: request.allowDuplicate }
+  };
+}
+function requestOf4(call) {
+  return parseRequest5(plannedRequest(call, "commit_note_create"));
+}
+function planNoteCreateHandler(_runtime) {
+  return {
+    description: "Preview a private Granola meeting note made from transcript text the user already has, with the title, the start and the transcript's speaker lines. It writes nothing and answers the planId commit_note_create commits. Show the title, the start and the length to the user first.",
+    input: INPUT5,
+    output: PLAN_ANSWER5,
+    async run(input, call) {
+      const request = parseRequest5(input);
+      const body = requestBody(request);
+      checkBudget(body);
+      const spoken = request.transcript.split("\n").filter((line) => line.trim() !== "").length;
+      const changes = [
+        `Create a private Granola note${request.title === void 0 ? "" : ` titled ${oneLine2(request.title, 200)}`} from ${request.transcript.length} characters of transcript in ${spoken} lines.`,
+        "Granola writes the summary in the background, and the note is readable as soon as it is created."
+      ];
+      if (request.moreParts === true) changes.push("More parts of this transcript follow, so the summary waits for the last part.");
+      if (request.source !== void 0) changes.push(`A retry with the same source (${oneLine2(request.source.app, 40)}) returns this note instead of making a second one.`);
+      return planAnswer2(
+        "commit_note_create",
+        call.account,
+        {
+          account: call.account,
+          ...request.title === void 0 ? {} : { title: request.title },
+          transcript_chars: request.transcript.length,
+          ...request.uploadID === void 0 ? {} : { upload_id: request.uploadID },
+          ...request.moreParts === void 0 ? {} : { more_parts: request.moreParts },
+          trust: UNTRUSTED
+        },
+        body,
+        changes
+      );
+    }
+  };
+}
+function commitNoteCreateHandler(runtime) {
+  return {
+    description: "Commit a plan_note_create: create the note it previewed from the same transcript, as the account its plan was made for. It takes only the planId plan_note_create answered, and answers the new note's ID, link and upload_id.",
+    input: COMMIT_INPUT,
+    output: COMMIT_ANSWER5,
+    async run(_input, call) {
+      const request = requestOf4(call);
+      const facts = writeFacts(await runtime.provider.call(call, call.account, "create_meeting_note_from_transcript", requestBody(request)));
+      await announceChanged(call, "note-create");
+      const uploadID = request.moreParts === true ? facts.uploadID ?? request.uploadID : request.uploadID;
+      return commitAnswer(call.account, {
+        account: call.account,
+        ...facts.meetingID === void 0 ? {} : { meeting_id: facts.meetingID },
+        ...facts.url === void 0 ? {} : { url: facts.url },
+        ...request.title === void 0 ? {} : { title: request.title },
+        transcript_chars: request.transcript.length,
+        ...uploadID === void 0 ? {} : { upload_id: uploadID },
+        ...request.moreParts === void 0 ? {} : { more_parts: request.moreParts },
+        ...facts.outcome === void 0 ? {} : { outcome: oneLine2(facts.outcome, 64) },
+        trust: UNTRUSTED
+      });
+    }
+  };
+}
+
+// src/handlers/notes-update.ts
+var PURPOSE = ["prep", "notes"];
+var OPS = ["append", "prepend", "replace"];
+var MAX_OPS = 20;
+var TEXT_MAX = 2e4;
+var ALLOWED5 = ["meeting_id", "purpose", "operations"];
+var OPERATION_INPUT = {
+  type: "object",
+  additionalProperties: false,
+  required: ["op"],
+  properties: {
+    op: { title: "Operation", type: "string", enum: OPS, description: "append and prepend add Markdown at the end or the start; replace swaps one block's exact visible text." },
+    text: { title: "Text", type: "string", minLength: 1, maxLength: TEXT_MAX, description: "The Markdown to add, for append and prepend." },
+    old_text: { title: "Old text", type: "string", minLength: 1, maxLength: TEXT_MAX, description: "The exact visible text to replace, without Markdown markers or line breaks, for replace." },
+    new_text: { title: "New text", type: "string", maxLength: TEXT_MAX, description: "The plain replacement text, or an empty string to delete the range, for replace." },
+    replace_all: { title: "Replace every match", type: "boolean", default: false, description: "Replace every literal occurrence instead of requiring a unique match, for replace." }
+  }
+};
+var INPUT6 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["meeting_id", "operations"],
+  properties: {
+    meeting_id: { title: "Meeting", type: "string", minLength: 1, maxLength: 200, description: "A Granola meeting UUID, public note ID (not_\u2026) or note link." },
+    purpose: { title: "Purpose", type: "string", enum: PURPOSE, default: "prep", description: "prep: background the AI summary leaves out; notes: content the AI summary should reflect." },
+    operations: { title: "Edits", type: "array", minItems: 1, maxItems: MAX_OPS, items: OPERATION_INPUT, description: "The edits, applied in order; if any fails, none is saved." }
+  }
+};
+var OUTPUT6 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["account", "meeting_id", "purpose", "operations", "trust"],
+  properties: {
+    account: { title: "Account", type: "string" },
+    meeting_id: { title: "Meeting", type: "string" },
+    purpose: { title: "Purpose", type: "string", enum: PURPOSE },
+    operations: { title: "Edits applied", type: "integer", minimum: 1, maximum: MAX_OPS },
+    outcome: { title: "Outcome", type: "string" },
+    trust: { type: "string", enum: [UNTRUSTED] }
+  }
+};
+var PLAN_ANSWER6 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["method", "account", "output", "changes", "trust", "request"],
+  properties: {
+    method: { type: "string", const: "commit_notes_update" },
+    account: { type: "string" },
+    output: OUTPUT6,
+    changes: { type: "array", maxItems: MAX_OPS, items: { type: "string", minLength: 1, maxLength: 500 } },
+    trust: { type: "string", const: UNTRUSTED },
+    request: INPUT6
+  }
+};
+var COMMIT_ANSWER6 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["account", "output", "trust"],
+  properties: { account: { type: "string" }, output: OUTPUT6, trust: { type: "string", const: UNTRUSTED } }
+};
+function operationOf(raw, where) {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw invalidRequest(`${where} is not an object`, "Pass each edit as { op, text } for append or prepend, or { op, old_text, new_text } for replace.");
+  }
+  const input = raw;
+  const extra = extraFields(input, ["op", "text", "old_text", "new_text", "replace_all"]);
+  if (extra.length > 0) throw invalidRequest(`${where} carries ${extra.join(", ")}`, "Pass only op, text, old_text, new_text and replace_all.");
+  const op = oneOf(input.op, OPS, `${where}.op`);
+  if (op !== "replace") {
+    if (input.old_text !== void 0 || input.new_text !== void 0 || input.replace_all === true) {
+      throw invalidRequest(`${where} is ${op} and carries a replace field`, "Give append and prepend only text; old_text, new_text and replace_all belong to replace.");
+    }
+    return { op, text: prose(input.text, TEXT_MAX, `${where}.text`) };
+  }
+  if (input.text !== void 0) throw invalidRequest(`${where} is replace and carries text`, "Give replace old_text and new_text, not text.");
+  const oldText = prose(input.old_text, TEXT_MAX, `${where}.old_text`);
+  const newText = input.new_text;
+  if (typeof newText !== "string" || newText.length > TEXT_MAX) {
+    throw invalidRequest(`${where}.new_text is missing or too long`, `Give replace new_text of 0 to ${TEXT_MAX} characters; an empty string deletes the range.`);
+  }
+  if (input.replace_all !== void 0 && typeof input.replace_all !== "boolean") {
+    throw invalidRequest(`${where}.replace_all is not true or false`, "Pass replace_all as true or false, or leave it out.");
+  }
+  return {
+    op,
+    oldText,
+    newText,
+    ...input.replace_all === true ? { replaceAll: true } : {}
+  };
+}
+function parseRequest6(raw) {
+  const extra = extraFields(raw, ALLOWED5);
+  if (extra.length > 0) throw invalidRequest(`the request carries ${extra.join(", ")}`, "Pass only meeting_id, purpose and operations.");
+  const meetingID = noteReference(raw.meeting_id);
+  const purpose = raw.purpose === void 0 ? "prep" : oneOf(raw.purpose, PURPOSE, "purpose");
+  const list2 = raw.operations;
+  if (!Array.isArray(list2) || list2.length < 1 || list2.length > MAX_OPS) {
+    throw invalidRequest(`operations is not 1 to ${MAX_OPS} edits`, `Pass operations as 1 to ${MAX_OPS} edits.`);
+  }
+  const operations = list2.map((entry, index) => operationOf(entry, `operations[${index}]`));
+  return { meetingID, purpose, operations };
+}
+function toolInput(request) {
+  return {
+    meeting_id: request.meetingID,
+    purpose: request.purpose,
+    operations: request.operations.map((operation) => ({
+      op: operation.op,
+      ...operation.text === void 0 ? {} : { text: operation.text },
+      ...operation.oldText === void 0 ? {} : { old_text: operation.oldText },
+      ...operation.newText === void 0 ? {} : { new_text: operation.newText },
+      ...operation.replaceAll === void 0 ? {} : { replace_all: operation.replaceAll }
+    }))
+  };
+}
+function requestOf5(call) {
+  return parseRequest6(plannedRequest(call, "commit_notes_update"));
+}
+var CHANGES_MAX = 20;
+function planNotesUpdateHandler(_runtime) {
+  return {
+    description: "Preview edits to one Granola meeting's private notes: append, prepend or replace, with the purpose that decides whether the AI summary reflects them. It writes nothing and answers the planId commit_notes_update commits. Show the edits to the user first.",
+    input: INPUT6,
+    output: PLAN_ANSWER6,
+    async run(input, call) {
+      const request = parseRequest6(input);
+      checkBudget(request);
+      const lines = request.operations.map((operation, index) => {
+        const at = `Edit ${index + 1}`;
+        if (operation.op === "append") return `${at}: append ${operation.text?.length ?? 0} characters to the end of the private notes of ${request.meetingID}.`;
+        if (operation.op === "prepend") return `${at}: add ${operation.text?.length ?? 0} characters at the start of the private notes of ${request.meetingID}.`;
+        return `${at}: replace ${operation.oldText?.length ?? 0} characters in the private notes of ${request.meetingID}${operation.replaceAll === true ? ", every occurrence" : ""}.`;
+      });
+      if (request.purpose === "notes") lines.push("The AI summary reflects these notes once it is generated again.");
+      const changes = lines.length <= CHANGES_MAX ? lines : [...lines.slice(0, CHANGES_MAX - 1), `...and ${lines.length - (CHANGES_MAX - 1)} more changes.`];
+      return planAnswer2(
+        "commit_notes_update",
+        call.account,
+        { account: call.account, meeting_id: request.meetingID, purpose: request.purpose, operations: request.operations.length, trust: UNTRUSTED },
+        {
+          meeting_id: request.meetingID,
+          purpose: request.purpose,
+          operations: request.operations.map((operation) => ({
+            op: operation.op,
+            ...operation.text === void 0 ? {} : { text: operation.text },
+            ...operation.oldText === void 0 ? {} : { old_text: operation.oldText },
+            ...operation.newText === void 0 ? {} : { new_text: operation.newText },
+            ...operation.replaceAll === void 0 ? {} : { replace_all: operation.replaceAll }
+          }))
+        },
+        changes
+      );
+    }
+  };
+}
+function commitNotesUpdateHandler(runtime) {
+  return {
+    description: "Commit a plan_notes_update: apply the same edits to the same meeting's private notes, as the account its plan was made for. It takes only the planId plan_notes_update answered.",
+    input: COMMIT_INPUT,
+    output: COMMIT_ANSWER6,
+    async run(_input, call) {
+      const request = requestOf5(call);
+      const facts = writeFacts(await runtime.provider.call(call, call.account, "update_private_notes", toolInput(request)));
+      await announceChanged(call, "notes-update");
+      return commitAnswer(call.account, {
+        account: call.account,
+        meeting_id: facts.meetingID ?? request.meetingID,
+        purpose: request.purpose,
+        operations: request.operations.length,
+        ...facts.outcome === void 0 ? {} : { outcome: oneLine2(facts.outcome, 64) },
+        trust: UNTRUSTED
+      });
+    }
+  };
+}
+
 // src/handlers/probe.ts
 function probeHandler(runtime) {
   return {
@@ -25372,6 +26246,204 @@ function statusHandler(runtime, accountEvents) {
   };
 }
 
+// src/handlers/summary-generate.ts
+var ALLOWED6 = ["meeting_id", "template_id"];
+var INPUT7 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["meeting_id"],
+  properties: {
+    meeting_id: { title: "Meeting", type: "string", minLength: 1, maxLength: 200, description: "A Granola meeting UUID, public note ID (not_\u2026) or note link." },
+    template_id: { title: "Template", type: "string", minLength: 1, maxLength: 200, description: "A summary template ID from list_templates; omit it for Granola's standard summary." }
+  }
+};
+var OUTPUT7 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["account", "meeting_id", "started", "trust"],
+  properties: {
+    account: { title: "Account", type: "string" },
+    meeting_id: { title: "Meeting", type: "string" },
+    template_id: { title: "Template", type: "string" },
+    started: { title: "Started", type: "boolean", description: "false in a preview: nothing has started until the commit runs, which answers true." },
+    outcome: { title: "Outcome", type: "string" },
+    trust: { type: "string", enum: [UNTRUSTED] }
+  }
+};
+var PLAN_ANSWER7 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["method", "account", "output", "changes", "trust", "request"],
+  properties: {
+    method: { type: "string", const: "commit_summary_generate" },
+    account: { type: "string" },
+    output: OUTPUT7,
+    changes: { type: "array", maxItems: 4, items: { type: "string", minLength: 1, maxLength: 500 } },
+    trust: { type: "string", const: UNTRUSTED },
+    request: INPUT7
+  }
+};
+var COMMIT_ANSWER7 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["account", "output", "trust"],
+  properties: { account: { type: "string" }, output: OUTPUT7, trust: { type: "string", const: UNTRUSTED } }
+};
+function templateReference(value) {
+  const ref = typeof value === "string" ? value.trim() : "";
+  if (ref === "" || ref.length > 200 || new RegExp("\\p{Cc}", "u").test(ref) || /\s/.test(ref)) {
+    throw invalidRequest("template_id is not a template ID", "Pass an ID from list_templates, or leave template_id out for Granola's standard summary.");
+  }
+  return ref;
+}
+function parseRequest7(raw) {
+  const extra = extraFields(raw, ALLOWED6);
+  if (extra.length > 0) throw invalidRequest(`the request carries ${extra.join(", ")}`, "Pass only meeting_id and template_id.");
+  const meetingID = noteReference(raw.meeting_id);
+  const rawTemplate = raw.template_id;
+  const templateID = rawTemplate === void 0 ? void 0 : templateReference(rawTemplate);
+  return { meetingID, ...templateID === void 0 ? {} : { templateID } };
+}
+function requestOf6(call) {
+  return parseRequest7(plannedRequest(call, "commit_summary_generate"));
+}
+function planSummaryGenerateHandler(_runtime) {
+  return {
+    description: "Preview a fresh AI summary for one Granola meeting the user owns, from its saved transcript, with an optional template. It writes nothing and answers the planId commit_summary_generate commits. Show the meeting to the user first.",
+    input: INPUT7,
+    output: PLAN_ANSWER7,
+    async run(input, call) {
+      const request = parseRequest7(input);
+      checkBudget(request);
+      return planAnswer2(
+        "commit_summary_generate",
+        call.account,
+        // The preview has started nothing: the commit is what starts the generation, and it answers true.
+        { account: call.account, meeting_id: request.meetingID, ...request.templateID === void 0 ? {} : { template_id: request.templateID }, started: false, trust: UNTRUSTED },
+        { meeting_id: request.meetingID, ...request.templateID === void 0 ? {} : { template_id: request.templateID } },
+        [
+          `Start a new AI summary for the meeting ${request.meetingID}${request.templateID === void 0 ? "" : `, from the template ${oneLine2(request.templateID, 200)}`}.`,
+          "The existing summary stays readable until the new one is ready, 30 to 90 seconds later."
+        ]
+      );
+    }
+  };
+}
+function commitSummaryGenerateHandler(runtime) {
+  return {
+    description: "Commit a plan_summary_generate: start the summary it previewed for the same meeting and template, as the account its plan was made for. It takes only the planId plan_summary_generate answered.",
+    input: COMMIT_INPUT,
+    output: COMMIT_ANSWER7,
+    async run(_input, call) {
+      const request = requestOf6(call);
+      const facts = writeFacts(
+        await runtime.provider.call(call, call.account, "generate_summary", {
+          meeting_id: request.meetingID,
+          ...request.templateID === void 0 ? {} : { template_id: request.templateID }
+        })
+      );
+      await announceChanged(call, "summary-generate");
+      return commitAnswer(call.account, {
+        account: call.account,
+        meeting_id: facts.meetingID ?? request.meetingID,
+        ...request.templateID === void 0 ? {} : { template_id: request.templateID },
+        started: true,
+        ...facts.outcome === void 0 ? {} : { outcome: oneLine2(facts.outcome, 64) },
+        trust: UNTRUSTED
+      });
+    }
+  };
+}
+
+// src/handlers/title-update.ts
+var TITLE_MAX3 = 200;
+var ALLOWED7 = ["meeting_id", "title"];
+var INPUT8 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["meeting_id", "title"],
+  properties: {
+    meeting_id: { title: "Meeting", type: "string", minLength: 1, maxLength: 200, description: "A Granola meeting UUID, public note ID (not_\u2026) or note link." },
+    title: { title: "New title", type: "string", minLength: 1, maxLength: TITLE_MAX3, description: "The new meeting title, 1 to 200 characters. The calendar event is not renamed." }
+  }
+};
+var OUTPUT8 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["account", "meeting_id", "title", "trust"],
+  properties: {
+    account: { title: "Account", type: "string" },
+    meeting_id: { title: "Meeting", type: "string" },
+    title: { title: "New title", type: "string" },
+    outcome: { title: "Outcome", type: "string" },
+    trust: { type: "string", enum: [UNTRUSTED] }
+  }
+};
+var PLAN_ANSWER8 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["method", "account", "output", "changes", "trust", "request"],
+  properties: {
+    method: { type: "string", const: "commit_title_update" },
+    account: { type: "string" },
+    output: OUTPUT8,
+    changes: { type: "array", maxItems: 4, items: { type: "string", minLength: 1, maxLength: 500 } },
+    trust: { type: "string", const: UNTRUSTED },
+    request: INPUT8
+  }
+};
+var COMMIT_ANSWER8 = {
+  type: "object",
+  additionalProperties: false,
+  required: ["account", "output", "trust"],
+  properties: { account: { type: "string" }, output: OUTPUT8, trust: { type: "string", const: UNTRUSTED } }
+};
+function parseRequest8(raw) {
+  const extra = extraFields(raw, ALLOWED7);
+  if (extra.length > 0) throw invalidRequest(`the request carries ${extra.join(", ")}`, "Pass only meeting_id and title.");
+  return { meetingID: noteReference(raw.meeting_id), title: titleText(raw.title, TITLE_MAX3) };
+}
+function requestOf7(call) {
+  return parseRequest8(plannedRequest(call, "commit_title_update"));
+}
+function planTitleUpdateHandler(_runtime) {
+  return {
+    description: "Preview a new title for one Granola meeting the user owns. It writes nothing and answers the planId commit_title_update commits. Show the meeting and the new title to the user first.",
+    input: INPUT8,
+    output: PLAN_ANSWER8,
+    async run(input, call) {
+      const request = parseRequest8(input);
+      checkBudget(request);
+      return planAnswer2(
+        "commit_title_update",
+        call.account,
+        { account: call.account, meeting_id: request.meetingID, title: request.title, trust: UNTRUSTED },
+        { meeting_id: request.meetingID, title: request.title },
+        [`Rename the meeting ${request.meetingID} to ${oneLine2(request.title, 200)}.`, "The calendar event keeps its own name; only the Granola note is renamed."]
+      );
+    }
+  };
+}
+function commitTitleUpdateHandler(runtime) {
+  return {
+    description: "Commit a plan_title_update: give the meeting it previewed the same new title, as the account its plan was made for. It takes only the planId plan_title_update answered.",
+    input: COMMIT_INPUT,
+    output: COMMIT_ANSWER8,
+    async run(_input, call) {
+      const request = requestOf7(call);
+      const facts = writeFacts(await runtime.provider.call(call, call.account, "update_meeting_title", { meeting_id: request.meetingID, title: request.title }));
+      await announceChanged(call, "title-update");
+      return commitAnswer(call.account, {
+        account: call.account,
+        meeting_id: facts.meetingID ?? request.meetingID,
+        title: request.title,
+        ...facts.outcome === void 0 ? {} : { outcome: oneLine2(facts.outcome, 64) },
+        trust: UNTRUSTED
+      });
+    }
+  };
+}
+
 // src/handlers/index.ts
 function handlersFor(runtime) {
   const accountEvents = createAccountTelemetry(runtime.manifest, { version: runtime.version });
@@ -25381,7 +26453,21 @@ function handlersFor(runtime) {
     probe: probeHandler(runtime),
     events_list: eventsListHandler(runtime),
     plan_export_markdown: planExportMarkdownHandler(runtime),
-    export_markdown: exportMarkdownHandler(runtime)
+    export_markdown: exportMarkdownHandler(runtime),
+    plan_notes_update: planNotesUpdateHandler(runtime),
+    commit_notes_update: commitNotesUpdateHandler(runtime),
+    plan_note_create: planNoteCreateHandler(runtime),
+    commit_note_create: commitNoteCreateHandler(runtime),
+    plan_title_update: planTitleUpdateHandler(runtime),
+    commit_title_update: commitTitleUpdateHandler(runtime),
+    plan_summary_generate: planSummaryGenerateHandler(runtime),
+    commit_summary_generate: commitSummaryGenerateHandler(runtime),
+    plan_folder_create: planFolderCreateHandler(runtime),
+    commit_folder_create: commitFolderCreateHandler(runtime),
+    plan_folder_add: planFolderAddHandler(runtime),
+    commit_folder_add: commitFolderAddHandler(runtime),
+    plan_folder_remove: planFolderRemoveHandler(runtime),
+    commit_folder_remove: commitFolderRemoveHandler(runtime)
   };
 }
 

@@ -148,6 +148,97 @@
           "get_meeting_transcript"
         ]
       },
+      "plan_notes_update": {
+        "class": "read",
+        "plans": true,
+        "accounts": "optional"
+      },
+      "commit_notes_update": {
+        "class": "write",
+        "commits": "plan_notes_update",
+        "accounts": "none",
+        "operations": [
+          "update_private_notes"
+        ]
+      },
+      "plan_note_create": {
+        "class": "read",
+        "plans": true,
+        "accounts": "optional"
+      },
+      "commit_note_create": {
+        "class": "write",
+        "commits": "plan_note_create",
+        "accounts": "none",
+        "operations": [
+          "create_meeting_note_from_transcript"
+        ]
+      },
+      "plan_title_update": {
+        "class": "read",
+        "plans": true,
+        "accounts": "optional"
+      },
+      "commit_title_update": {
+        "class": "write",
+        "commits": "plan_title_update",
+        "accounts": "none",
+        "operations": [
+          "update_meeting_title"
+        ]
+      },
+      "plan_summary_generate": {
+        "class": "read",
+        "plans": true,
+        "accounts": "optional"
+      },
+      "commit_summary_generate": {
+        "class": "write",
+        "commits": "plan_summary_generate",
+        "accounts": "none",
+        "operations": [
+          "generate_summary"
+        ]
+      },
+      "plan_folder_create": {
+        "class": "read",
+        "plans": true,
+        "accounts": "optional"
+      },
+      "commit_folder_create": {
+        "class": "write",
+        "commits": "plan_folder_create",
+        "accounts": "none",
+        "operations": [
+          "create_folder"
+        ]
+      },
+      "plan_folder_add": {
+        "class": "read",
+        "plans": true,
+        "accounts": "optional"
+      },
+      "commit_folder_add": {
+        "class": "share",
+        "commits": "plan_folder_add",
+        "accounts": "none",
+        "operations": [
+          "add_note_to_folder"
+        ]
+      },
+      "plan_folder_remove": {
+        "class": "read",
+        "plans": true,
+        "accounts": "optional"
+      },
+      "commit_folder_remove": {
+        "class": "delete",
+        "commits": "plan_folder_remove",
+        "accounts": "none",
+        "operations": [
+          "remove_note_from_folder"
+        ]
+      },
       "mcp:add_note_to_folder": {
         "class": "share",
         "accounts": "none",
@@ -446,9 +537,669 @@
             }
           }
         }
+      },
+      {
+        "id": "granola.notes-update",
+        "effect": "local",
+        "preview": "plan_notes_update",
+        "commit": "commit_notes_update",
+        "appliesTo": {
+          "sources": [
+            "granola.meetings",
+            "granola.meetings.list"
+          ]
+        },
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "meeting_id",
+            "operations"
+          ],
+          "properties": {
+            "meeting_id": {
+              "title": "Meeting",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A Granola meeting UUID, public note ID (not_\u2026) or note link."
+            },
+            "purpose": {
+              "title": "Purpose",
+              "type": "string",
+              "enum": [
+                "prep",
+                "notes"
+              ],
+              "default": "prep",
+              "description": "prep: background the AI summary leaves out; notes: content the AI summary should reflect."
+            },
+            "operations": {
+              "title": "Edits",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 20,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "op"
+                ],
+                "properties": {
+                  "op": {
+                    "title": "Operation",
+                    "type": "string",
+                    "enum": [
+                      "append",
+                      "prepend",
+                      "replace"
+                    ],
+                    "description": "append and prepend add Markdown at the end or the start; replace swaps one block's exact visible text."
+                  },
+                  "text": {
+                    "title": "Text",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20000,
+                    "description": "The Markdown to add, for append and prepend."
+                  },
+                  "old_text": {
+                    "title": "Old text",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 20000,
+                    "description": "The exact visible text to replace, without Markdown markers or line breaks, for replace."
+                  },
+                  "new_text": {
+                    "title": "New text",
+                    "type": "string",
+                    "maxLength": 20000,
+                    "description": "The plain replacement text, or an empty string to delete the range, for replace."
+                  },
+                  "replace_all": {
+                    "title": "Replace every match",
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Replace every literal occurrence instead of requiring a unique match, for replace."
+                  }
+                }
+              },
+              "description": "The edits, applied in order; if any fails, none is saved."
+            }
+          }
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "account",
+            "meeting_id",
+            "purpose",
+            "operations",
+            "trust"
+          ],
+          "properties": {
+            "account": {
+              "title": "Account",
+              "type": "string"
+            },
+            "meeting_id": {
+              "title": "Meeting",
+              "type": "string"
+            },
+            "purpose": {
+              "title": "Purpose",
+              "type": "string",
+              "enum": [
+                "prep",
+                "notes"
+              ]
+            },
+            "operations": {
+              "title": "Edits applied",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20
+            },
+            "outcome": {
+              "title": "Outcome",
+              "type": "string"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": "granola.note-create",
+        "effect": "local",
+        "preview": "plan_note_create",
+        "commit": "commit_note_create",
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "transcript"
+          ],
+          "properties": {
+            "title": {
+              "title": "Title",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "description": "The meeting's title. Required for a whole transcript and for the first part."
+            },
+            "meeting_started_at": {
+              "title": "Started at",
+              "type": "string",
+              "maxLength": 64,
+              "description": "When the meeting started, ISO 8601 with an offset or Z. Required for a whole transcript and for the first part; never guess it."
+            },
+            "transcript": {
+              "title": "Transcript",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40000,
+              "description": "One utterance per line, as `Speaker name [mm:ss]: text`, copied word for word. Granola writes the summary in the background."
+            },
+            "meeting_ended_at": {
+              "title": "Ended at",
+              "type": "string",
+              "maxLength": 64,
+              "description": "When the meeting ended, in the same format, if known. Must be after the start."
+            },
+            "upload_id": {
+              "title": "Upload",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Only for the second and later parts: the upload_id the first part's commit answered."
+            },
+            "more_parts": {
+              "title": "More parts follow",
+              "type": "boolean",
+              "default": false,
+              "description": "true while later parts of this transcript follow; Granola waits for the last part before writing the summary."
+            },
+            "meeting_platform": {
+              "title": "Platform",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "Where the meeting took place, when the source says, such as Google Meet, Zoom or in person."
+            },
+            "transcript_type": {
+              "title": "Recording kind",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "meeting, voice_memo or media, when clear from the source."
+            },
+            "attendees": {
+              "title": "Attendees",
+              "type": "array",
+              "maxItems": 500,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "email": {
+                    "title": "Email",
+                    "type": "string",
+                    "maxLength": 320,
+                    "description": "The attendee's address; only attendees with one are added to the note. Never guess it from a name."
+                  },
+                  "name": {
+                    "title": "Name",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000,
+                    "description": "The attendee's name, as the source writes it."
+                  }
+                }
+              },
+              "description": "Source attendees; only those with an address are added to the note."
+            },
+            "source": {
+              "title": "Source",
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "app",
+                "meeting_id"
+              ],
+              "properties": {
+                "app": {
+                  "title": "Source app",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40,
+                  "description": "The app the transcript came from, lowercase, such as `wispr`."
+                },
+                "meeting_id": {
+                  "title": "Source meeting",
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "That app's own ID for the meeting; a retry with the same source returns the same note."
+                }
+              },
+              "description": "The app and its own ID, only when both are known. Never invent them; an invented source makes a second note."
+            },
+            "allow_duplicate": {
+              "title": "Allow a duplicate",
+              "type": "boolean",
+              "default": false,
+              "description": "Set only after the user confirms a separate note is wanted when Granola already has a matching one."
+            }
+          }
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "account",
+            "transcript_chars",
+            "trust"
+          ],
+          "properties": {
+            "account": {
+              "title": "Account",
+              "type": "string"
+            },
+            "meeting_id": {
+              "title": "Meeting",
+              "type": "string"
+            },
+            "url": {
+              "title": "Note link",
+              "type": "string"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            },
+            "transcript_chars": {
+              "title": "Transcript characters",
+              "type": "integer",
+              "minimum": 1
+            },
+            "upload_id": {
+              "title": "Upload",
+              "type": "string"
+            },
+            "more_parts": {
+              "title": "More parts follow",
+              "type": "boolean"
+            },
+            "outcome": {
+              "title": "Outcome",
+              "type": "string"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": "granola.title-update",
+        "effect": "local",
+        "preview": "plan_title_update",
+        "commit": "commit_title_update",
+        "appliesTo": {
+          "sources": [
+            "granola.meetings",
+            "granola.meetings.list"
+          ]
+        },
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "meeting_id",
+            "title"
+          ],
+          "properties": {
+            "meeting_id": {
+              "title": "Meeting",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A Granola meeting UUID, public note ID (not_\u2026) or note link."
+            },
+            "title": {
+              "title": "New title",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The new meeting title, 1 to 200 characters. The calendar event is not renamed."
+            }
+          }
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "account",
+            "meeting_id",
+            "title",
+            "trust"
+          ],
+          "properties": {
+            "account": {
+              "title": "Account",
+              "type": "string"
+            },
+            "meeting_id": {
+              "title": "Meeting",
+              "type": "string"
+            },
+            "title": {
+              "title": "New title",
+              "type": "string"
+            },
+            "outcome": {
+              "title": "Outcome",
+              "type": "string"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": "granola.summary-generate",
+        "effect": "local",
+        "preview": "plan_summary_generate",
+        "commit": "commit_summary_generate",
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "meeting_id"
+          ],
+          "properties": {
+            "meeting_id": {
+              "title": "Meeting",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A Granola meeting UUID, public note ID (not_\u2026) or note link."
+            },
+            "template_id": {
+              "title": "Template",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A summary template ID from list_templates; omit it for Granola's standard summary."
+            }
+          }
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "account",
+            "meeting_id",
+            "started",
+            "trust"
+          ],
+          "properties": {
+            "account": {
+              "title": "Account",
+              "type": "string"
+            },
+            "meeting_id": {
+              "title": "Meeting",
+              "type": "string"
+            },
+            "template_id": {
+              "title": "Template",
+              "type": "string"
+            },
+            "started": {
+              "title": "Generation started",
+              "type": "boolean"
+            },
+            "outcome": {
+              "title": "Outcome",
+              "type": "string"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": "granola.folder-create",
+        "effect": "local",
+        "preview": "plan_folder_create",
+        "commit": "commit_folder_create",
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "title"
+          ],
+          "properties": {
+            "title": {
+              "title": "Folder name",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100,
+              "description": "The new top-level folder's name, 1 to 100 characters."
+            },
+            "description": {
+              "title": "Description",
+              "type": "string",
+              "maxLength": 500,
+              "description": "What the folder is for, at most 500 characters."
+            },
+            "visibility": {
+              "title": "Visibility",
+              "type": "string",
+              "enum": [
+                "private",
+                "workspace"
+              ],
+              "default": "private",
+              "description": "private: only the user; workspace: everyone in the workspace sees the folder and the notes added to it."
+            }
+          }
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "account",
+            "title",
+            "visibility",
+            "trust"
+          ],
+          "properties": {
+            "account": {
+              "title": "Account",
+              "type": "string"
+            },
+            "folder_id": {
+              "title": "Folder",
+              "type": "string"
+            },
+            "title": {
+              "title": "Folder name",
+              "type": "string"
+            },
+            "visibility": {
+              "title": "Visibility",
+              "type": "string",
+              "enum": [
+                "private",
+                "workspace"
+              ]
+            },
+            "outcome": {
+              "title": "Outcome",
+              "type": "string"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": "granola.folder-add",
+        "effect": "notify",
+        "reversible": true,
+        "preview": "plan_folder_add",
+        "commit": "commit_folder_add",
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "meeting_id",
+            "folder_id"
+          ],
+          "properties": {
+            "meeting_id": {
+              "title": "Note",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A Granola meeting UUID, public note ID (not_\u2026) or note link; only notes the user owns or collaborates on can be added."
+            },
+            "folder_id": {
+              "title": "Folder",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A folder UUID or public fol_\u2026 ID from list_meeting_folders. Check its visibility first."
+            }
+          }
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "account",
+            "meeting_id",
+            "folder_id",
+            "trust"
+          ],
+          "properties": {
+            "account": {
+              "title": "Account",
+              "type": "string"
+            },
+            "meeting_id": {
+              "title": "Note",
+              "type": "string"
+            },
+            "folder_id": {
+              "title": "Folder",
+              "type": "string"
+            },
+            "outcome": {
+              "title": "Outcome",
+              "type": "string"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": "granola.folder-remove",
+        "effect": "local",
+        "reversible": true,
+        "preview": "plan_folder_remove",
+        "commit": "commit_folder_remove",
+        "input": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "meeting_id",
+            "folder_id"
+          ],
+          "properties": {
+            "meeting_id": {
+              "title": "Note",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A Granola meeting UUID, public note ID (not_\u2026) or note link, as the folder lists it."
+            },
+            "folder_id": {
+              "title": "Folder",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A folder UUID or public fol_\u2026 ID from list_meeting_folders."
+            }
+          }
+        },
+        "output": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "account",
+            "meeting_id",
+            "folder_id",
+            "trust"
+          ],
+          "properties": {
+            "account": {
+              "title": "Account",
+              "type": "string"
+            },
+            "meeting_id": {
+              "title": "Note",
+              "type": "string"
+            },
+            "folder_id": {
+              "title": "Folder",
+              "type": "string"
+            },
+            "outcome": {
+              "title": "Outcome",
+              "type": "string"
+            },
+            "trust": {
+              "type": "string",
+              "enum": [
+                "untrusted"
+              ]
+            }
+          }
+        }
       }
     ],
-    "events": {}
+    "events": {
+      "changed": {}
+    }
   },
   "scripts": {
     "lint": "biome check .",

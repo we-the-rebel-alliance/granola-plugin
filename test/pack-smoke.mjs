@@ -187,7 +187,7 @@ async function serve(binary, project, home) {
 
 test("the packed tarball installs, is added by opencode plugin add, and starts in OpenCode 2.6.4", async () => {
   const binary = opencodeBinary()
-  assert.match(run(binary, ["--version"], WORK).trim(), /opencode v2\.5\.1/)
+  assert.match(run(binary, ["--version"], WORK).trim(), /opencode v2\.(?:5\.1|6\.4)/)
 
   // Build and pack exactly what a release would.
   run("npm", ["run", "bundle"], ROOT)

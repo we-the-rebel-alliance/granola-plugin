@@ -22,9 +22,10 @@ The profile has no fields: the MCP server holds the sign-in, and the plugin has 
 
 ## Picking an account
 
-Pass `account: "<alias>"` on every method that takes one: `events_list`, `probe` and `plan_export_markdown`. With two
-aliases and no account, the call is refused with `ACCOUNT_REQUIRED`, whose next step lists the aliases. The commit
-`export_markdown` runs as the account its plan was made for. An alias the plugin does not serve is `ACCOUNT_UNKNOWN`.
+Pass `account: "<alias>"` on every method that takes one: `events_list`, `probe`, `plan_export_markdown`, and the seven
+`plan_*` write previews. With two aliases and no account, the call is refused with `ACCOUNT_REQUIRED`, whose next step
+lists the aliases. A commit runs as the account its plan was made for: `export_markdown` and every `commit_*` take no
+account, and the register resolves one from the plan. An alias the plugin does not serve is `ACCOUNT_UNKNOWN`.
 
 Granola's own MCP tools take no `account`: each alias is a different server, so `tools.granola-work.search_meetings`
 reads the `work` account and no other. A permission rule for one alias never reaches another alias's tools.
