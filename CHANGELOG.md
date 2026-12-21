@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.0.11 (2026-12-21)
+
+Wave 4 (`#79`) makes every Granola write a preview a person approves before the commit runs.
+
+- **Seven typed preview-then-commit write actions.** `granola.notes-update`, `granola.note-create`,
+  `granola.title-update`, `granola.summary-generate`, `granola.folder-create`, `granola.folder-add` and
+  `granola.folder-remove` each pair one `plan_*` preview with one `commit_*` commit. A preview is class `read`: it
+  checks the request, writes nothing and calls Granola not at all. A commit takes only the `planId`, runs the one
+  Granola MCP tool the manifest names as the account the plan was made for, reads only the outcome word and IDs, and
+  emits `changed`. `commit_folder_add` is class `share` and `commit_folder_remove` is class `delete`, matching the
+  tools they call. `granola.folder-add` carries `effect: "notify"`, because a workspace folder shares the note with
+  everyone. `folder-add` and `folder-remove` are reversible, and `notes-update` and `title-update` declare `appliesTo`
+  for both meetings sources.
+- **Text written by a person keeps its lines.** A transcript, and a Markdown note, keep their newlines and tabs;
+  only the control characters beside them are removed, so a multi-line transcript is read as one utterance per line.
+- **One bus event.** `capabilities.events.changed` is declared and every commit emits it, so an app re-reads instead of
+  guessing.
+- **`commit_note_create` bounds a transcript at 40,000 characters**, because one plan holds 64 KB; a longer transcript
+  is sent in parts, and the answer to the first part names the `upload_id` the next one sends.
+- **The recorded fixture holds the new surface.** It records the emission, the preview and the commit of every
+  action, and the five grant cases the kit replays.
+
 ## 0.0.10 (2026-12-20)
 
 - Export `presentation.v1.json` and the SVG and PNG icons for neutral and branded hosts.
@@ -12,22 +34,6 @@
 
 ## Unreleased
 
-- **Seven typed preview-then-commit write actions.** Each of `granola.notes-update`, `granola.note-create`,
-  `granola.title-update`, `granola.summary-generate`, `granola.folder-create`, `granola.folder-add` and
-  `granola.folder-remove` is one `plan_*` preview and one `commit_*` commit. A preview is class `read`, writes nothing
-  and calls Granola not at all; each commit runs the one Granola MCP tool the manifest names with only the `planId`,
-  resolves its account from the plan, and emits `changed` for `granola.meetings`. `commit_folder_add` is class `share`
-  and `commit_folder_remove` is class `delete`, matching the tools they call, and `granola.folder-add` carries
-  `effect: "notify"` because a workspace folder shares the note with everyone. The other five commits are class
-  `write`. `folder-add` and `folder-remove` are marked `reversible`; `notes-update` and `title-update` declare
-  `appliesTo` for both meetings sources.
-- **A person's text keeps its lines.** A transcript, and a Markdown note, keep their newlines and tabs; only the control
-  characters beside them are removed, so a multi-line transcript is read as one utterance per line.
-- **One bus event.** `capabilities.events.changed` is declared and every commit emits it, so an app re-reads instead of
-  guessing. The fixture records the emission, and every action's preview and commit, with the five grant cases the kit
-  replays.
-- **`commit_note_create` bounds a transcript at 40,000 characters**, because one plan holds 64 KB; a longer transcript
-  is sent in parts, and the first part's answer names the `upload_id` the next one sends.
 - **`accounts_list` and per-alias disconnect cleanup.** Adds `accounts_list` (`accounts: "none"`) returning every
   configured alias with its server, non-secret owner label and `active` flag without mutating active credentials, and
   clears only the targeted alias's cached owner and plan state on disconnect or revoke.
