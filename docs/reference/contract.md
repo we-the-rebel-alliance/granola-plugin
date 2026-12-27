@@ -50,11 +50,11 @@ A release is an annotated tag `v<version>` on a `master` commit whose CI passed.
 | Artefact | Holds | Schema or API version |
 |---|---|---|
 | `@we-the-rebel-alliance/granola-plugin` tarball | `dist/index.js`, the two skills, the icons, `presentation.v1.json`, `README.md`, `LICENSE` and `NOTICE` | the plugin manifest at `capabilities` version 2, for OpenCode `2.6.7` |
-| `conformance.json` | the report of `npx plugin-kit check --json` | the `plugin-kit` report at `v0.0.0-beta.3` |
+| `conformance.json` | the report of `npx plugin-kit check --json` | the `plugin-kit` report at `v0.0.0-beta.4` |
 | `SHA256SUMS` | the SHA-256 sum of the tarball and `conformance.json` | `sha256sum` output |
 
 Nothing is published to npm. A consumer installs the tag with
-`opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.0-beta.3`. The committed `dist/index.js` is what the
+`opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.0-beta.4`. The committed `dist/index.js` is what the
 tag carries, so an install needs no build step. See [Release](../development/release.md).
 
 ## Consumes

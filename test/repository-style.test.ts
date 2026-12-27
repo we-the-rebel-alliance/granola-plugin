@@ -135,7 +135,7 @@ test("the repository names the release it carries: the package, the contract and
     readonly devDependencies?: Readonly<Record<string, string>>
     readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: string[] } } }
   }
-  assert.equal(pkg.version, "0.0.0-beta.3")
+  assert.equal(pkg.version, "0.0.0-beta.4")
   assert.equal(pkg.devDependencies?.["@opencode/plugin"], "2.6.7")
   assert.equal(pkg.devDependencies?.["@opencode/sdk"], "2.6.7")
   assert.equal(

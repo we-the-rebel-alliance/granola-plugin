@@ -116,11 +116,12 @@ test("two private meeting sources share one service and advertise only the verif
   for (const source of [events, snapshot]) {
     assert.equal(source?.private, true)
     assert.equal(source?.cost?.class, "free")
-    assert.equal(source?.maxBytes, 65536)
     assert.equal(source?.scope, undefined, "an absent scope descriptor means whole-source consent")
     assert.equal(source?.identityService, undefined, "address actors are not provider subjects")
     assert.ok((source?.operations.length ?? 0) > 0)
   }
+  assert.equal(events?.maxBytes, 262144)
+  assert.equal(snapshot?.maxBytes, 65536)
 })
 
 // The plugin's own writes are the local export and the Granola writes it previews and commits itself. A pass-through
@@ -191,16 +192,26 @@ test("the offered Granola writes name the operations and sources they act on", (
     assert.ok(action, `${id} is declared`)
     assert.equal(action.preview, preview, id)
     assert.deepEqual(manifest.methods[action.commit]?.operations, ["get_account_info", "list_meeting_folders", operation], id)
-    assert.equal(action.appliesTo, undefined, id)
+    assert.deepEqual(action.appliesTo, {
+      sources: ["granola.meetings", "granola.meetings.list"],
+      events: [{ kind: "meeting", input: { meeting_id: "ids.meeting_id" } }],
+    }, id)
   }
   assert.deepEqual(manifest.methods["plan_export_markdown"]?.operations, ["get_account_info"])
   assert.deepEqual(manifest.actions.find((action) => action.id === "granola.meetings.export")?.appliesTo?.sources, ["granola.meetings", "granola.meetings.list"])
-  for (const id of ["granola.meetings.export", "granola.notes-update", "granola.title-update", "granola.summary-generate"]) {
+  for (const id of [
+    "granola.meetings.export",
+    "granola.notes-update",
+    "granola.title-update",
+    "granola.summary-generate",
+    "granola.folder-add",
+    "granola.folder-remove",
+  ]) {
     const action = manifest.actions.find((entry) => entry.id === id)
     assert.ok(action, `${id} is declared`)
     assert.deepEqual(action.appliesTo?.events?.map((binding) => binding.kind), ["meeting"], id)
     for (const binding of action.appliesTo?.events ?? []) {
-      assert.deepEqual(Object.values(binding.input), [id === "granola.meetings.export" ? "ids.meeting_id" : "ids.meeting_id"], id)
+      assert.deepEqual(Object.values(binding.input), ["ids.meeting_id"], id)
     }
   }
   assert.deepEqual(manifest.actions.find((action) => action.id === "granola.title-update")?.appliesTo?.events, [

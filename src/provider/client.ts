@@ -107,6 +107,27 @@ const UNAVAILABLE = (what: string) => ({
   next: "Try again; if it keeps failing, check the plugin's status.",
 })
 
+const RATE_LIMIT_PATTERN = /(?<!:)\b429\b(?!:)|too many requests|rate[-_ ]limit/i
+const RETRY_AFTER_PATTERN = /retry[- ]after[:=\s]+(\d+)/i
+
+function parseRetryAfterSec(reason: string): number | undefined {
+  const match = RETRY_AFTER_PATTERN.exec(reason)
+  if (match === null) return undefined
+  const seconds = Number.parseInt(match[1]!, 10)
+  if (!Number.isFinite(seconds)) return undefined
+  return Math.min(3600, Math.max(1, seconds))
+}
+
+const RATE_LIMITED = (tool: string, alias: string, reason: string, retryAfterSec: number | undefined) => ({
+  code: "RATE_LIMITED" as const,
+  what: `Granola rate-limited ${tool} for ${alias}: ${reason}`,
+  next:
+    retryAfterSec === undefined
+      ? "Wait a minute, then retry with fewer, narrower calls."
+      : `Wait ${retryAfterSec} ${retryAfterSec === 1 ? "second" : "seconds"}, then retry with fewer, narrower calls.`,
+  ...(retryAfterSec === undefined ? {} : { retryAfterSec }),
+})
+
 const UNCERTAIN_WRITE = (tool: string, alias: string, reason: string) => ({
   code: "PLAN_USED" as const,
   what: `Granola's ${tool} failed for ${alias} without a readable outcome, so the outcome is uncertain and the change may or may not have happened: ${reason}`,
@@ -174,6 +195,9 @@ export function createProvider(context: ProviderContext, plugin: string, clock: 
       const state = await serverState(alias)
       if (state.state === "needs_sign_in" || /needs? (?:auth|sign-in)|unauthori[sz]ed|\b401\b/i.test(reason)) {
         throw new SourceError(SIGN_IN(server))
+      }
+      if (RATE_LIMIT_PATTERN.test(reason)) {
+        throw new SourceError(RATE_LIMITED(tool, alias, reason, parseRetryAfterSec(reason)))
       }
       throw new SourceError(UNAVAILABLE(`Granola's ${tool} failed for ${alias}: ${reason}`))
     } finally {
