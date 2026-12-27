@@ -28,9 +28,10 @@ retried, both keep the plan spent, both emit no changed nudge, and the person ch
 Previews and commit results are kept in `opencode/plugin-data/granola/execution.sqlite` under `$XDG_DATA_HOME` (default
 `~/.local/share`), readable only by that person's account. It holds the whole preview, with message text and names and
 text that the question only counts, such as the full transcript of a new note, and no sign-in token or key. A plan can
-be committed for 15 minutes, also after a restart, and the commit asks as always; an uncommitted preview is deleted at
-the next preview after its 15 minutes, but a restart or a late commit attempt can keep it for seven more days, a
-finished one goes after seven days, and one whose outcome is unknown stays so nothing is sent twice.
+be committed for 15 minutes, also after a restart, and the commit asks as always; a preview's content is deleted when
+its commit ends, or at the next preview or start after its 15 minutes if nobody commits it; its ids and times and the
+answer of a successful commit stay for at least seven days, and a commit with an unknown outcome stays on record without
+the content, so nothing is sent twice.
 
 ## Credentials
 
