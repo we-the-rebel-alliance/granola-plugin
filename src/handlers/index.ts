@@ -4,10 +4,15 @@
  * A handler says what one method looks like and does the work; `register` adds the account selector, the doors, the
  * permission assertions and the answer checks. The provider is the only layer that talks to Granola.
  */
-import { createAccountTelemetry, type AccountProfile } from "@we-the-rebel-alliance/plugin-contract/accounts"
+import {
+  createAccountTelemetry,
+  type AccountProfile,
+  type AccountStatus,
+  type DynamicAccountsManager,
+} from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
-import { accountsHandler } from "./accounts.ts"
+import { accountsAddHandler, accountsHandler, accountsRemoveHandler } from "./accounts.ts"
 import { eventsListHandler } from "./events-list.ts"
 import { exportMarkdownHandler, planExportMarkdownHandler } from "./export-markdown.ts"
 import { commitFolderAddHandler, planFolderAddHandler } from "./folder-add.ts"
@@ -33,6 +38,12 @@ export interface HandlerRuntime {
   readonly hostVersion: string
   /** The accounts the options declare, in their order. */
   readonly accounts: readonly AccountProfile[]
+  /** Live reader for merged static and dynamic accounts; falls back to `accounts` when omitted. */
+  readonly getAccounts?: (() => readonly AccountProfile[]) | undefined
+  /** Runtime dynamic account controls backing `accounts_add` and `accounts_remove`. */
+  readonly dynamicAccounts?: Pick<DynamicAccountsManager, "add" | "remove"> | undefined
+  /** Optional hook notified whenever `status` computes fresh account statuses (e.g. quiet skill surface). */
+  readonly onStatuses?: ((statuses: readonly AccountStatus[]) => void | Promise<void>) | undefined
   /** What registering the accounts could not do, for `status`. */
   readonly accountProblems: readonly string[]
   /** The export folder, absolute and expanded. */
@@ -42,12 +53,19 @@ export interface HandlerRuntime {
   readonly clock: () => number
 }
 
+/** The active accounts for this runtime: live dynamic accounts when wired, else static `accounts`. */
+export function runtimeAccounts(runtime: HandlerRuntime): readonly AccountProfile[] {
+  return runtime.getAccounts?.() ?? runtime.accounts
+}
+
 /** Every method's handler. The account recorder lives as long as the table, so it sees every status read. */
 export function handlersFor(runtime: HandlerRuntime): HandlerTable {
   const accountEvents = createAccountTelemetry(runtime.manifest, { version: runtime.version })
   return {
     status: statusHandler(runtime, accountEvents),
     accounts_list: accountsHandler(runtime),
+    accounts_add: accountsAddHandler(runtime),
+    accounts_remove: accountsRemoveHandler(runtime),
     probe: probeHandler(runtime),
     events_list: eventsListHandler(runtime),
     plan_export_markdown: planExportMarkdownHandler(runtime),

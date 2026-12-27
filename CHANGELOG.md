@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.0-beta.5 (2026-12-27)
+
+- **Contract:** pins `@we-the-rebel-alliance/plugin-contract` at `v0.0.0-beta.4`, commit `df67af905f984eb7d88ec2eae63bedfa25e61bc2`.
+- **OAuth redirect URI:** validates `options.oauth` against the contract schema and forwards only `redirectUri` (`redirect_uri`) to OpenCode, because Granola uses dynamic client registration. `clientId` stays accepted in the schema and is omitted from the MCP server configuration.
+- **Quiet skills:** bundled skills stay unregistered until an account connects, update on status changes, and dispose on teardown.
+- **Dynamic accounts:** adds `accounts_add` and `accounts_remove` (both `class: "admin"`, `effect: "ask"`, `accounts: "none"`) to add and remove runtime account aliases without editing `opencode.json` or restarting the plugin, returning unwrapped output objects without `undefined` properties.
+- **Conformance:** records `accounts.ownerSwap` and `accounts.isolation` in `fixtures/conformance.json` alongside their handler tests.
+- **MCP server status handling:** reports unexpected or missing MCP server statuses as `error` in `serverState()` and ignores missing status entries in event-stream disconnect checks without disturbing sibling accounts.
+
 ## 0.0.0-beta.4 (2026-12-27)
 
 - **Rate-limit handling:** read calls that fail with HTTP 429, "too many requests" or a rate-limit error now return `RATE_LIMITED` and include `retryAfterSec` (clamped to 1 to 3600 seconds) when `Retry-After` is present. Write calls keep `PLAN_USED` with an uncertain outcome.

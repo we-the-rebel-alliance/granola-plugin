@@ -159,7 +159,8 @@ export function createProvider(context: ProviderContext, plugin: string, clock: 
     const server = accountName(plugin, alias)
     const entry = (await context.mcp.list()).data.find((candidate) => candidate.name === server)
     if (entry === undefined) return { state: "error", reason: `no MCP server is named ${server}` }
-    switch (entry.status.status) {
+    const status = entry.status?.status
+    switch (status) {
       case "connected":
         return { state: "ready" }
       case "needs_auth":
@@ -170,6 +171,8 @@ export function createProvider(context: ProviderContext, plugin: string, clock: 
         return { state: "error", reason: `the MCP server ${server} is disabled` }
       case "pending":
         return { state: "error", reason: "the server is still connecting" }
+      default:
+        return { state: "error", reason: `unexpected MCP server status ${redactReason(String(status ?? "missing"))}` }
     }
   }
 
@@ -280,7 +283,7 @@ export function createProvider(context: ProviderContext, plugin: string, clock: 
     const cachedOwner = owners.get(alias)
     const email = cachedOwner?.id.startsWith("mailto:") ? cachedOwner.id.slice("mailto:".length) : undefined
     if (label === undefined && cachedOwner !== undefined) label = cleanLabel(cachedOwner.label)
-    const active = entry?.status.status === "connected"
+    const active = entry?.status?.status === "connected"
     return {
       account: alias,
       server,

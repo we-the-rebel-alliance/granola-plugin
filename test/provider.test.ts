@@ -1,10 +1,14 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { accountsOf } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
+import { refusalOf } from "@we-the-rebel-alliance/plugin-contract/register"
+import { manifest, packageName, version } from "../src/manifest.ts"
 import { changedOutcome, writeFacts } from "../src/provider/changes.ts"
+import { createProvider } from "../src/provider/client.ts"
 import { PLAN_TTL_MS, ownerEmail } from "../src/provider/meetings.ts"
 import { ACCOUNTS, NOW, createFakeMCP } from "./support/granola.ts"
-import { methodCall, testRuntime } from "./support/runtime.ts"
+import { dataRoot, methodCall, runHandler, testRuntime } from "./support/runtime.ts"
 
 test("every call goes to the alias's own server", async () => {
   const { runtime, fake } = testRuntime()
@@ -72,6 +76,76 @@ test("a failed server answers an error state, not ready", async () => {
   const state = await runtime.provider.serverState("work")
   assert.equal(state.state, "error")
   assert.match(state.reason ?? "", /connection failed/)
+})
+
+test("an unknown host status in serverState() returns an error state and leaves sibling accounts ready", async () => {
+  const fake = createFakeMCP(ACCOUNTS, { now: NOW })
+  const context = {
+    ...fake.context,
+    mcp: {
+      list: async () => ({
+        data: [
+          { name: "granola-work", status: { status: "restarting" } },
+          { name: "granola-personal", status: { status: "connected" } },
+        ],
+      }),
+    },
+  }
+  const plan = accountsOf(manifest, { accounts: { work: {}, personal: {} } })
+  assert.equal(plan.ok, true)
+  if (!plan.ok) return
+  const provider = createProvider(context as never, manifest.plugin.name, () => NOW)
+
+  const workState = await provider.serverState("work")
+  assert.deepEqual(workState, { state: "error", reason: "unexpected MCP server status restarting" })
+  const personalState = await provider.serverState("personal")
+  assert.deepEqual(personalState, { state: "ready" })
+
+  const runtime = {
+    manifest,
+    packageName,
+    version,
+    hostVersion: "2.6.7",
+    accounts: plan.value.accounts,
+    accountProblems: [],
+    exportDirectory: `${dataRoot}/granola-export`,
+    provider,
+    clock: () => NOW,
+  }
+  const status = (await runHandler(runtime, "status", {}, "default")) as {
+    state: string
+    accounts: { alias: string; state: string; reason?: string }[]
+  }
+  assert.equal(status.state, "ready")
+  assert.deepEqual(status.accounts.find((account) => account.alias === "work"), {
+    alias: "work",
+    state: "error",
+    reason: "unexpected MCP server status restarting",
+  })
+  assert.deepEqual(status.accounts.find((account) => account.alias === "personal"), {
+    alias: "personal",
+    state: "ready",
+  })
+})
+
+test("a missing entry.status in mcp.list() returns an error state and active false", async () => {
+  const fake = createFakeMCP(ACCOUNTS, { now: NOW })
+  const context = {
+    ...fake.context,
+    mcp: {
+      list: async () => ({
+        data: [
+          { name: "granola-work" },
+          { name: "granola-personal", status: { status: "connected" } },
+        ],
+      }),
+    },
+  }
+  const provider = createProvider(context as never, manifest.plugin.name, () => NOW)
+  assert.deepEqual(await provider.serverState("work"), { state: "error", reason: "unexpected MCP server status missing" })
+  assert.equal((await provider.accountInfo("work")).active, false)
+  assert.deepEqual(await provider.serverState("personal"), { state: "ready" })
+  assert.equal((await provider.accountInfo("personal")).active, true)
 })
 
 test("has() asks the alias's own server", async () => {
@@ -220,6 +294,7 @@ test("a rate-limited read tool answers RATE_LIMITED with optional clamped Retry-
         error instanceof SourceError &&
         error.code === "RATE_LIMITED" &&
         error.retryAfterSec === retryAfterSec &&
+        refusalOf(error)?.retryAfterSec === retryAfterSec &&
         nextMatch.test(error.message),
       message,
     )

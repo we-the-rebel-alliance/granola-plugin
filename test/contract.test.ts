@@ -88,18 +88,18 @@ test("the contract names the pins the lockfile records and the vendor endpoint t
     packages: Record<string, { resolved?: string }>
   }
   const spec = pkg.devDependencies["@we-the-rebel-alliance/plugin-contract"]
-  const tag = /#(v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(spec ?? "")?.[1]
+  const ref = /#(v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?|[0-9a-f]{40})$/.exec(spec ?? "")?.[1]
   const commit = /#([0-9a-f]{40})$/.exec(
     lock.packages["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved ?? "",
   )?.[1]
   const endpoint = /export const MCP_URL = "([^"]+)"/.exec(read("src/provider/client.ts"))?.[1]
-  assert.ok(tag, "package.json pins plugin-contract by tag")
+  assert.ok(ref, "package.json pins plugin-contract by tag or commit")
   assert.ok(commit, "package-lock.json pins plugin-contract by commit")
   assert.ok(endpoint, "the provider names its endpoint")
 
   for (const source of ["README.md", "docs/reference/contract.md"]) {
     const consumes = source === "README.md" ? contract(read(source)).get("Consumes") ?? "" : section(read(source), "Consumes")
-    assert.ok(consumes.includes(tag), `${source} names the contract tag ${tag}`)
+    assert.ok(consumes.includes(ref), `${source} names the contract ref ${ref}`)
     assert.ok(consumes.includes(commit), `${source} names the contract commit ${commit}`)
     assert.ok(consumes.includes(endpoint), `${source} names the vendor endpoint ${endpoint}`)
   }

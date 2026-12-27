@@ -54,14 +54,14 @@ A release is an annotated tag `v<version>` on a `master` commit whose CI passed.
 | `SHA256SUMS` | the SHA-256 sum of the tarball and `conformance.json` | `sha256sum` output |
 
 Nothing is published to npm. A consumer installs the tag with
-`opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.0-beta.4`. The committed `dist/index.js` is what the
+`opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.0-beta.5`. The committed `dist/index.js` is what the
 tag carries, so an install needs no build step. See [Release](../development/release.md).
 
 ## Consumes
 
 | Taken | From | Pinned by |
 |---|---|---|
-| `@we-the-rebel-alliance/plugin-contract` | `we-the-rebel-alliance/plugin-contract` | tag `v0.0.0-beta.3` in `package.json`, which `package-lock.json` resolves to commit `adf52f959f68bab604d8a28c457f7d60a1517986`; bundled into `dist/index.js` |
+| `@we-the-rebel-alliance/plugin-contract` | `we-the-rebel-alliance/plugin-contract` | tag `v0.0.0-beta.4` in `package.json`, which `package-lock.json` resolves to commit `df67af905f984eb7d88ec2eae63bedfa25e61bc2`; bundled into `dist/index.js` |
 | `@opencode/plugin` 2.6.7 | OpenCode | the version in `package.json` and the integrity in `package-lock.json`; the host supplies it at run time |
 | `@opencode/sdk` 2.6.7 | OpenCode | the version in `package.json` and the integrity in `package-lock.json`; the host test only |
 | `@opencode/client` 2.6.7 | OpenCode, through `@opencode/sdk` 2.6.7 | its integrity in `package-lock.json`; the host test's type only |

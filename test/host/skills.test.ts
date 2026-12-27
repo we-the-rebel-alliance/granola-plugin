@@ -60,7 +60,7 @@ after(async () => {
   await host?.close()
 })
 
-test("every bundled skill is registered after the plugin loads in OpenCode 2.6.7", async () => {
+test("bundled skills stay quiet when no account is connected in OpenCode 2.6.7", async () => {
   assert.ok(host !== undefined)
   // OpenCode discovers <project>/skills itself, so the project must be an empty temp directory: only the plugin's
   // own registration can make these ids appear.
@@ -73,14 +73,11 @@ test("every bundled skill is registered after the plugin loads in OpenCode 2.6.7
   )
   const listed = (await host.client.skill.list({ location: host.location })).data
   for (const skill of expected) {
-    const found = listed.find((entry) => entry.id === skill.id)
-    assert.ok(found !== undefined, `${skill.id} is registered: ${listed.map((entry) => entry.id).join(", ")}`)
-    assert.equal(found.name, skill.id)
-    assert.equal(found.description, skill.description)
-    assert.notEqual(found.description.trim(), "", `${skill.id} has a non-empty description`)
-    assert.doesNotMatch(found.description, /^[>|][+-]?\d*$/, `${skill.id} has a real description, not a block marker`)
-    assert.ok(found.path.endsWith(`skills/${skill.id}/SKILL.md`), found.path)
-    assert.ok(found.content !== "")
+    assert.equal(
+      listed.some((entry) => entry.id === skill.id),
+      false,
+      `${skill.id} stays unregistered while disconnected: ${listed.map((entry) => entry.id).join(", ")}`,
+    )
   }
 })
 
@@ -127,7 +124,7 @@ test("sign-in and status keep their pre-4b surfaces", async () => {
     unguardedAgents: string[]
   }
   assert.equal(status.name, manifest.plugin.name)
-  assert.equal(status.version, "0.0.0-beta.4")
+  assert.equal(status.version, "0.0.0-beta.5")
   assert.equal(status.host.version, "2.6.7")
   assert.deepEqual(
     status.accounts.map((account) => account.alias),

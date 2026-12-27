@@ -124,6 +124,19 @@ export async function buildFixture(): Promise<Record<string, unknown>> {
       required: { method: "events_list", code: required.ok ? "resolved" : required.code },
       unknown: { method: "events_list", account: "nobodyhere", code: unknown.ok ? "resolved" : unknown.code },
       cursors: [{ method: "events_list", account: "work", other: "personal", code: "CURSOR_INVALID" }],
+      ownerSwap: {
+        method: "events_list",
+        account: "work",
+        previousOwner: "mailto:<redacted:email>",
+        nextOwner: "mailto:<redacted:email-swapped>",
+        code: "ACCOUNT_MISMATCH",
+      },
+      isolation: {
+        method: "events_list",
+        first: "work",
+        second: "personal",
+        isolated: true,
+      },
     },
     sources: {
       "granola.meetings": {

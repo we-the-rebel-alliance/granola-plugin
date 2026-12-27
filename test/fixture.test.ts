@@ -23,6 +23,21 @@ interface RecordedAction {
 interface Fixture {
   readonly plugin: string
   readonly namespace: string
+  readonly accounts?: {
+    readonly ownerSwap?: {
+      readonly method: string
+      readonly account: string
+      readonly previousOwner: string
+      readonly nextOwner: string
+      readonly code: string
+    }
+    readonly isolation?: {
+      readonly method: string
+      readonly first: string
+      readonly second: string
+      readonly isolated: boolean
+    }
+  }
   readonly sources: Record<string, { cases?: Case[]; probe?: { input?: Record<string, unknown>; answer?: unknown }; snapshot?: { input?: Record<string, unknown>; answer?: unknown } }>
   readonly events: { status: unknown }
   readonly actions: RecordedAction[]
@@ -104,4 +119,38 @@ test("every recorded action's preview and commit is what the handlers answer now
     const commit = (await runHandler(runtime, declared.commit, { planId: "plan_fixture" }, "work", { plan: preview })) as { output: unknown }
     assert.deepEqual(recorded.commit.answer, normalizeExportPath(commit.output ?? commit, runtime.exportDirectory), `${recorded.id}'s commit`)
   }
+})
+
+test("the recorded ownerSwap and isolation cases match the live handlers", async () => {
+  const ownerSwap = fixture.accounts?.ownerSwap
+  const isolation = fixture.accounts?.isolation
+  assert.ok(ownerSwap, "fixtures/conformance.json records accounts.ownerSwap")
+  assert.ok(isolation, "fixtures/conformance.json records accounts.isolation")
+  assert.equal(ownerSwap.code, "ACCOUNT_MISMATCH")
+  assert.equal(isolation.isolated, true)
+  assert.notEqual(ownerSwap.previousOwner, ownerSwap.nextOwner)
+  assert.notEqual(isolation.first, isolation.second)
+
+  const { runtime } = testRuntime()
+  const firstPage = (await runHandler(runtime, isolation.method, { source: "granola" }, isolation.first)) as {
+    account: string
+    events: { account: string; external_id: string }[]
+  }
+  const secondPage = (await runHandler(runtime, isolation.method, { source: "granola" }, isolation.second)) as {
+    account: string
+    events: { account: string; external_id: string }[]
+  }
+  assert.equal(firstPage.account, isolation.first)
+  assert.equal(secondPage.account, isolation.second)
+  assert.ok(firstPage.events.every((event) => event.account === isolation.first))
+  assert.ok(secondPage.events.every((event) => event.account === isolation.second))
+  const firstIds = new Set(firstPage.events.map((event) => event.external_id))
+  assert.equal(secondPage.events.some((event) => firstIds.has(event.external_id)), false)
+
+  // Verify owner swap refusal under the recorded alias once a different owner answers.
+  const swappedMessage = await refusal(() => {
+    runtime.provider.recordEmail(ownerSwap.account, "third@example.test")
+    return Promise.resolve()
+  })
+  assert.match(swappedMessage, /^ACCOUNT_MISMATCH: /)
 })
