@@ -75,7 +75,7 @@ export async function registerMcpAccounts(
     if (context.mcp.list === undefined) return
     const serverName = accountName(manifest.plugin.name, alias)
     const entry = (await context.mcp.list().catch(() => undefined))?.data.find((item) => item.name === serverName)
-    if (entry === undefined) return
+    if (entry === undefined || entry.status.status === "pending") return
     const connected = entry.status.status === "connected"
     let credentialID: string | undefined
     if (entry.integrationID !== undefined && context.integration.connection !== undefined) {

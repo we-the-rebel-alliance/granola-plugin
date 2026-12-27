@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.0-beta.2 (2026-12-27)
+
+- **Sign-in instructions:** server sign-ins name `/mcps` and `opencode mcp auth <server>`.
+- **Connecting status:** `status` reports a server that is still connecting as `error` ("the server is still connecting") with next step "Ask again in a few seconds.", ignores transient `pending` states in disconnect checks, and names a `needs_auth` server as needing a sign-in.
+
 ## 0.0.0-beta.1 (2026-12-27)
 
 - **Contract:** moves to `plugin-contract` v0.0.0-beta.2, commit `e6eb2d0715665d27fbe5f921171c5de224d2c3bd`.

@@ -8,7 +8,7 @@ README is the complete list. This page says what to do about each one.
 
 | Code | What to do |
 |---|---|
-| `NEEDS_SIGN_IN` | Sign in to that alias: `/connect`, or `opencode mcp auth granola` and `opencode mcp auth granola-<alias>`. |
+| `NEEDS_SIGN_IN` | Open `/mcps` and choose the server (`granola` or `granola-<alias>`), or run `opencode mcp auth <server>`. |
 | `SCOPE_MISSING` | Confirm the scope OpenCode asks for. The plugin requests no scope of its own. |
 | `ACCOUNT_REQUIRED` | Pass `account`, one of the aliases `status` lists. |
 | `ACCOUNT_UNKNOWN` | The alias is not configured. Add it under `accounts` and sign in to its server. |

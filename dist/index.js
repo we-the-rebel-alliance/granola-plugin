@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/granola-plugin 0.0.0-beta.1. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/granola-plugin 0.0.0-beta.2. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -28892,7 +28892,7 @@ var MCP_URL = "https://mcp.granola.ai/mcp";
 var SIGN_IN = (server) => ({
   code: "NEEDS_SIGN_IN",
   what: `${server} needs a Granola sign-in`,
-  next: `Sign in to the MCP server ${server} through OpenCode, then try again.`
+  next: `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}`
 });
 var UNAVAILABLE = (what) => ({
   code: "UNAVAILABLE",
@@ -28927,13 +28927,13 @@ function createProvider(context, plugin2, clock = Date.now, mcpAllowance) {
       case "connected":
         return { state: "ready" };
       case "needs_auth":
-        return { state: "needs_sign_in", reason: redactReason(entry.status.error) };
+        return { state: "needs_sign_in", reason: `${server} needs a sign-in.` };
       case "failed":
         return { state: "error", reason: redactReason(entry.status.error) };
       case "disabled":
         return { state: "error", reason: `the MCP server ${server} is disabled` };
       case "pending":
-        return { state: "error", reason: `the MCP server ${server} has not connected yet` };
+        return { state: "error", reason: "the server is still connecting" };
     }
   }
   async function call(callContext, alias, tool, input) {
@@ -29081,7 +29081,7 @@ async function registerMcpAccounts(context, manifest2, options, hooks = {}) {
     if (context.mcp.list === void 0) return;
     const serverName = accountName(manifest2.plugin.name, alias);
     const entry = (await context.mcp.list().catch(() => void 0))?.data.find((item3) => item3.name === serverName);
-    if (entry === void 0) return;
+    if (entry === void 0 || entry.status.status === "pending") return;
     const connected = entry.status.status === "connected";
     let credentialID;
     if (entry.integrationID !== void 0 && context.integration.connection !== void 0) {
@@ -31544,11 +31544,14 @@ function statusHandler(runtime, accountEvents) {
         };
       }
       const statuses = accountStatuses(runtime.accounts, signals);
-      accountEvents.record(statuses, {
-        traceparent: call.traceparent,
-        ...call.tracestate === void 0 ? {} : { tracestate: call.tracestate }
-      });
-      return statusAnswer({
+      accountEvents.record(
+        statuses.filter((account) => account.reason !== "the server is still connecting"),
+        {
+          traceparent: call.traceparent,
+          ...call.tracestate === void 0 ? {} : { tracestate: call.tracestate }
+        }
+      );
+      const answer = statusAnswer({
         manifest: runtime.manifest,
         version: runtime.version,
         hostVersion: runtime.hostVersion,
@@ -31556,6 +31559,10 @@ function statusHandler(runtime, accountEvents) {
         problems: runtime.accountProblems,
         unguardedAgents: await call.unguardedAgents()
       });
+      if (answer.state === "ready" && statuses.some((account) => account.state === "error" && account.reason === "the server is still connecting")) {
+        return { ...answer, state: "error", nextStep: "Ask again in a few seconds." };
+      }
+      return answer;
     }
   };
 }

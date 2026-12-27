@@ -54,7 +54,7 @@ A release is an annotated tag `v<version>` on a `master` commit whose CI passed.
 | `SHA256SUMS` | the SHA-256 sum of the tarball and `conformance.json` | `sha256sum` output |
 
 Nothing is published to npm. A consumer installs the tag with
-`opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.0-beta.1`. The committed `dist/index.js` is what the
+`opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.0-beta.2`. The committed `dist/index.js` is what the
 tag carries, so an install needs no build step. See [Release](../development/release.md).
 
 ## Consumes

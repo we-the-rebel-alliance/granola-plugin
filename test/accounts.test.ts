@@ -66,7 +66,7 @@ test("default, work and personal aliases register, resolve and revoke independen
 
 test("disconnecting one alias via event stream revokes only that alias", async () => {
   const servers = new Map<string, unknown>()
-  const states: Record<"default" | "work" | "personal", "connected" | "needs_auth"> = {
+  const states: Record<"default" | "work" | "personal", "connected" | "needs_auth" | "pending"> = {
     default: "connected",
     work: "connected",
     personal: "connected",
@@ -123,6 +123,12 @@ test("disconnecting one alias via event stream revokes only that alias", async (
     { onRevoke: (alias) => void revoked.push(alias) },
   )
   await new Promise((resolve) => setTimeout(resolve, 10))
+  // A reconnect is no sign-out: the personal alias keeps what the plugin knows about it.
+  for (const next of ["pending", "connected"] as const) {
+    states.personal = next
+    emitEvent?.({ type: "mcp.status.changed", data: { server: "granola-personal" } })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
   states.work = "needs_auth"
   activeCreds.mcp_work = undefined
   emitEvent?.({ type: "mcp.status.changed", data: { server: "granola-work" } })

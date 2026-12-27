@@ -41,10 +41,29 @@ test("a server that needs a sign-in answers NEEDS_SIGN_IN", async () => {
   fake.setState("personal", "needs_auth")
   const state = await runtime.provider.serverState("personal")
   assert.equal(state.state, "needs_sign_in")
+  assert.equal(state.reason, "granola-personal needs a sign-in.")
   await assert.rejects(
     () => runtime.provider.call(methodCall("personal"), "personal", "get_meetings", { meeting_ids: ["p-01"] }),
-    (error: unknown) => error instanceof SourceError && error.code === "NEEDS_SIGN_IN",
+    (error: unknown) =>
+      error instanceof SourceError &&
+      error.code === "NEEDS_SIGN_IN" &&
+      error.message.includes("Open /mcps, choose granola-personal and sign in, or run: opencode mcp auth granola-personal"),
   )
+})
+
+test("a pending server reports still connecting, not ready, and src/ never sends MCP sign-ins to /connect", async () => {
+  const { runtime, fake } = testRuntime()
+  fake.setState("work", "pending")
+  const state = await runtime.provider.serverState("work")
+  assert.equal(state.state, "error")
+  assert.equal(state.reason, "the server is still connecting")
+  const { readdirSync, readFileSync } = await import("node:fs")
+  const { join } = await import("node:path")
+  const srcRoot = new URL("../src/", import.meta.url)
+  for (const entry of readdirSync(srcRoot, { recursive: true }).map(String).filter((path) => path.endsWith(".ts"))) {
+    const content = readFileSync(join(srcRoot.pathname, entry), "utf8")
+    assert.equal(content.includes("/connect"), false, `src/${entry} must not point MCP sign-ins to /connect`)
+  }
 })
 
 test("a failed server answers an error state, not ready", async () => {

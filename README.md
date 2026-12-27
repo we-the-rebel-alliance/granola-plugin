@@ -99,9 +99,12 @@ The host chooses an available account method and verifies the selected account a
 ## 30-second start
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.0-beta.1
+opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.0-beta.2
 opencode mcp auth granola
 ```
+
+Open `/mcps`, choose `granola`, and sign in (or run `opencode mcp auth granola`). In an app that has no `/mcps`, open
+its list of MCP servers in the settings and sign in there.
 
 Ask the agent to list last week's meetings, or run `status` to see every alias.
 

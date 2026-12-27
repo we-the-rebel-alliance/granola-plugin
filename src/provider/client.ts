@@ -98,7 +98,7 @@ export interface Provider {
 const SIGN_IN = (server: string) => ({
   code: "NEEDS_SIGN_IN" as const,
   what: `${server} needs a Granola sign-in`,
-  next: `Sign in to the MCP server ${server} through OpenCode, then try again.`,
+  next: `Open /mcps, choose ${server} and sign in, or run: opencode mcp auth ${server}`,
 })
 
 const UNAVAILABLE = (what: string) => ({
@@ -142,13 +142,13 @@ export function createProvider(context: ProviderContext, plugin: string, clock: 
       case "connected":
         return { state: "ready" }
       case "needs_auth":
-        return { state: "needs_sign_in", reason: redactReason(entry.status.error) }
+        return { state: "needs_sign_in", reason: `${server} needs a sign-in.` }
       case "failed":
         return { state: "error", reason: redactReason(entry.status.error) }
       case "disabled":
         return { state: "error", reason: `the MCP server ${server} is disabled` }
       case "pending":
-        return { state: "error", reason: `the MCP server ${server} has not connected yet` }
+        return { state: "error", reason: "the server is still connecting" }
     }
   }
 

@@ -38,11 +38,15 @@ export function statusHandler(runtime: HandlerRuntime, accountEvents: AccountTel
         }
       }
       const statuses = accountStatuses(runtime.accounts, signals)
-      accountEvents.record(statuses, {
-        traceparent: call.traceparent,
-        ...(call.tracestate === undefined ? {} : { tracestate: call.tracestate }),
-      })
-      return statusAnswer({
+      // A server that is still connecting says nothing about the sign-in, so the recorder keeps the last state it knew.
+      accountEvents.record(
+        statuses.filter((account) => account.reason !== "the server is still connecting"),
+        {
+          traceparent: call.traceparent,
+          ...(call.tracestate === undefined ? {} : { tracestate: call.tracestate }),
+        },
+      )
+      const answer = statusAnswer({
         manifest: runtime.manifest,
         version: runtime.version,
         hostVersion: runtime.hostVersion,
@@ -50,6 +54,10 @@ export function statusHandler(runtime: HandlerRuntime, accountEvents: AccountTel
         problems: runtime.accountProblems,
         unguardedAgents: await call.unguardedAgents(),
       })
+      if (answer.state === "ready" && statuses.some((account) => account.state === "error" && account.reason === "the server is still connecting")) {
+        return { ...answer, state: "error", nextStep: "Ask again in a few seconds." }
+      }
+      return answer
     },
   }
 }
