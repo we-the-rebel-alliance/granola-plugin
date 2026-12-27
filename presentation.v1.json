@@ -25,6 +25,10 @@
   ],
   "connection": {
     "accountLabel": "Granola account",
-    "instructions": "Sign in with the Granola account that holds your meeting notes. Review the access to notes and transcripts before continuing."
+    "instructions": "Sign in with the Granola account that holds your meeting notes. Review the access to notes and transcripts before continuing.",
+    "scopeDescriptions": {
+      "personal": "See and search the meetings in your private Granola notes.",
+      "public": "See and search Granola notes shared with a workspace or by a public link."
+    }
   }
 }

@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.0.0-beta (2026-12-27)
+
+- **Contract:** moves to `plugin-contract` v0.0.0-beta.1, commit `db6f0b6c3d407022e0ec8527df9063589a33fc10`.
+
+Beta release for OpenCode `2.6.7`, pinned to `@we-the-rebel-alliance/plugin-contract` `v0.0.0-beta`, commit
+`f69c3b5ae77c52546e5e6c0a2def611dfeb46ec0`.
+
+- **Manifest v2 and OpenCode 2.6.7 target.** `capabilities.version` is 2; `plugin.host` targets `2.6.7` with `tested: []`
+  pending real binary evidence. Other OpenCode releases start and `status` reports them as untested; only a missing
+  required host API refuses startup. `@opencode/plugin` and `@opencode/sdk` are pinned to `2.6.7`.
+- **Classified sources and verified signal.** Both meeting sources declare `category: "meeting"`, `private: true` and
+  the bus signal, because observed write commits emit `changed`. Source note links are kept only from
+  `notes.granola.ai`.
+- **Folder membership, visibility, audience and workspace binding.** `plan_folder_add`, `commit_folder_add`,
+  `plan_folder_remove`, `commit_folder_remove` and workspace `plan_folder_create` / `commit_folder_create` preview and
+  commit, asking freshly every time with `metadata: { required: true, input }` and no saved answer. Folder membership
+  previews read `list_meeting_folders` (paging past the first 100 folders up to 1,100) to show title, visibility,
+  audience and role, refuse unlisted folders, and re-check those facts plus the active workspace (when `get_account_info`
+  reports one) before committing. Private folder text points to the reported audience, and workspace folders state that
+  everyone in the workspace can see them.
+- **Confirmation and action-backed raw tools.** Every own export and non-local commit carries `effect: "ask"`, so it asks
+  even under `access: "all"`. Action-backed raw mutating MCP tools carry `effect: "ask"` and ask every time on direct
+  calls (off at `read-only`), while a commit runs its fresh inner `call_<uuid>` under its single confirmation.
+  `update_folder` and `update_summary` follow their `write` class.
+- **Preview details.** `plan_note_create` shows attendees and `allow_duplicate` without contradicting deduplication;
+  `plan_notes_update` says `delete` when `new_text` is empty, includes bounded old/new text previews in `changes`, and
+  omits optional `edits` from `output` above 24,000 bytes to stay under the 64 KB plan budget.
+- **Observed write outcomes.** A write answer is classified as explicit proof of a change, explicit no change
+  (`unchanged`, `already_in_folder`, `already_exists`, `already_imported`, `not_in_folder`), explicit failure or
+  uncertainty. A malformed, missing or unknown provider answer or a thrown write call refuses as uncertain with
+  non-retryable `PLAN_USED`; an explicit failure refuses as a failure with the same code. Neither is retried, both
+  leave the plan spent and emit no `changed` nudge; only an observed change emits `changed`.
+- **Owner-bound cursors and `accounts_list`.** Cursors bind the alias together with the provider-reported current owner
+  and host grant revision. `accounts_list` (`accounts: "none"`) returns every configured alias with its server,
+  non-secret owner label and `active` flag without mutating active credentials, and disconnect/revoke clears only the
+  targeted alias's cached owner and plan state.
+- **Tool metadata, skills and presentation copy.** Every tool description is one line of at most 300 characters and
+  states its inputs and effect; the namespace line is at most 400 characters and states the routing boundary. Both
+  skills state that boundary, and the `granola` skill lists the error next steps. The presentation sidecar explains the
+  personal and public Granola note scopes.
+
 ## 0.0.11 (2026-12-21)
 
 Wave 4 (`#79`) makes every Granola write a preview a person approves before the commit runs.
@@ -31,15 +72,6 @@ Wave 4 (`#79`) makes every Granola write a preview a person approves before the 
 ## 0.0.9 (2026-12-19)
 
 - **OpenCode 2.6.4 and contract pin (`v0.9.0`):** upgrades `@opencode/plugin` and `@opencode/sdk` to `2.6.4`, sets `host.opencode` to `>=2.5.1 <2.7.0` (`tested: ["2.6.4", "2.5.1"]`), and pins `@we-the-rebel-alliance/plugin-contract` (`plugin-contract` v0.9.0) at commit `d4a0d0db5b48e06d883555ab9fb39ba94e6c692a` over `git+https://`.
-
-## Unreleased
-
-- **`plugin-contract` `v0.0.0-beta`.** Moves the pin to `v0.0.0-beta`, commit
-  `06404083bb6a9f201e05c95410afefcbee0ca570`, and widens the pin guards to accept a prerelease suffix.
-- **`accounts_list` and per-alias disconnect cleanup.** Adds `accounts_list` (`accounts: "none"`) returning every
-  configured alias with its server, non-secret owner label and `active` flag without mutating active credentials, and
-  clears only the targeted alias's cached owner and plan state on disconnect or revoke.
-- **`plugin-contract` 0.8.0.** Updates the pin to `v0.8.0` (`97fdf34a7deb0aebacf364b94174312a9ed41eff`).
 
 ## 0.0.8 (2026-12-14)
 

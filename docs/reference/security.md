@@ -7,15 +7,30 @@ OpenCode registered for the alias, with the OAuth session OpenCode holds. What l
 OpenCode makes to `https://mcp.granola.ai/mcp`: the tool name and the arguments the person or agent asked for. The
 plugin writes nothing else and sends nothing to another host.
 
-`plan_export_markdown` checks the request and the path without reading a meeting, and `export_markdown` reads the
-meetings, renders the document and writes it under `exportDirectory` (default `~/Granola`). The text never goes back
-through the model: the commit reads the meetings and writes the file itself.
+`plan_export_markdown` reads the documented account answer and checks the request and the path without reading a
+meeting, and `export_markdown` re-reads the provider-reported owner, reads the meetings, renders the document and
+writes it under `exportDirectory` (default `~/Granola`). The text never goes back through the model: the commit reads
+the meetings and writes the file itself.
 
-A `plan_*` write preview calls Granola not at all: it checks the request and answers the planId its `commit_*` takes.
-The commit sends the one Granola tool the manifest names, as the account the plan was made for, and answers only the
-outcome word and the identifiers the tool named. Note text, a title and a summary never come back as output. A commit
-also checks that the plan's output names the account it runs as, so a plan the register kept for another alias is
-refused with `PLAN_INVALID` before any tool runs.
+A `plan_*` write preview writes nothing: it checks the request, reads `get_account_info` (and `list_meeting_folders`
+for folder membership changes) for the account, binds the host account alias, server, provider-reported owner and, when
+reported, active workspace in the plan, and answers the planId its `commit_*` takes. The commit re-reads the owner,
+workspace and folder facts, refuses a changed owner, workspace, folder snapshot, or a forged or crossed plan with
+`ACCOUNT_MISMATCH` or `PLAN_INVALID`, and sends the one Granola tool the manifest names as the account the plan was
+made for. Folder membership previews show title, visibility, audience and role from `list_meeting_folders`, workspace
+folder creation states that everyone in the workspace can see the folder, and both ask freshly every time on stock
+OpenCode. The commit answers only the reviewed request fields,
+the outcome word and the identifiers the tool named; provider note text, a title and a summary never come back as
+output. A write answer that explicitly reports failure refuses as a failure; a malformed, missing or unknown outcome,
+or a thrown write call, refuses as uncertain. Both return non-retryable `PLAN_USED` without retry advice, neither is
+retried, both keep the plan spent, both emit no changed nudge, and the person checks Granola before any new attempt.
+
+Previews and commit results are kept in `opencode/plugin-data/granola/execution.sqlite` under `$XDG_DATA_HOME` (default
+`~/.local/share`), readable only by that person's account. It holds the whole preview, with message text and names and
+text that the question only counts, such as the full transcript of a new note, and no sign-in token or key. A plan can
+be committed for 15 minutes, also after a restart, and the commit asks as always; an uncommitted preview is deleted at
+the next preview after its 15 minutes, but a restart or a late commit attempt can keep it for seven more days, a
+finished one goes after seven days, and one whose outcome is unknown stays so nothing is sent twice.
 
 ## Credentials
 
@@ -44,10 +59,10 @@ query string, a token or a credential.
 
 ## Confirmation
 
-The plugin has eight declared actions. `granola.meetings.export` previews with `plan_export_markdown`, a read that
-writes nothing, and commits with `export_markdown`:
+The plugin has six declared actions. `granola.meetings.export` previews with `plan_export_markdown`, a read that
+writes nothing, and commits with `export_markdown`, which carries `effect: "ask"`:
 
-- under `access: "all"` it runs without an ask, and the tool's description says so;
+- under `access: "all"` it still asks first, including when the export includes verbatim transcripts;
 - under `ask-changes` it asks first;
 - under `read-only` it is refused.
 
@@ -55,20 +70,26 @@ The commit takes only the `planId` its preview answered, reads the meetings that
 `overwrite` defaults to false, the path must stay inside `exportDirectory`, and a target that is a link or a folder is
 refused.
 
-The seven Granola writes have the same shape: `granola.notes-update` (`plan_notes_update`, `commit_notes_update`),
-`granola.note-create`, `granola.title-update`, `granola.summary-generate`, `granola.folder-create`,
-`granola.folder-add` and `granola.folder-remove`. Each `plan_*` is a read that calls Granola not at all; each
-`commit_*` runs the one tool the manifest names for the plan's account and emits `changed`.
-`commit_folder_add` is class `share`, because a note added to a workspace folder is shared with everyone in the
-workspace, and its action carries `effect: "notify"`, so the grant it takes names a person's confirmation.
-`commit_folder_remove` is class `delete`. A folder write says in its preview that adding a note shares it with everyone
-who can see the folder, and that removing one may revoke their access.
+The offered Granola writes have the same shape: `granola.notes-update` (`plan_notes_update`,
+`commit_notes_update`), `granola.note-create`, `granola.title-update`, `granola.summary-generate` and
+`granola.folder-create` (private folders only). Each `plan_*` is a read that writes nothing and binds the host
+account alias, server and provider-reported owner; each `commit_*` carries `effect: "ask"`, re-reads the documented
+owner, runs the one tool the manifest names for the plan's account and emits `changed` only when the provider
+observed an actual change. `granola.folder-create`, `granola.folder-add` and `granola.folder-remove` keep
+`effects: ["notify"]` conservatively and claim no untested undo; folder membership previews read `list_meeting_folders`
+to show title, visibility, audience and workspace. The raw `add_note_to_folder` and `remove_note_from_folder` MCP
+tools carry `effect: "ask"` and ask every time on direct calls (off at `read-only`), while a commit runs its fresh inner
+call id under the commit's single confirmation.
 
-The pass-through Granola writes (`update_*`, `remove_*`, `give_feedback`) are executed by Granola's MCP
-server; the plugin declares each one's class, and the access module generates its rule. `give_feedback` sends a report
-to Granola's team, so it carries `effect: "ask"`: the generated rule asks the person under every access level,
-including `all`, and a refusal sends nothing. The namespace line and every skill say the same, and the ask does not
-depend on the model reading them. See [Access](access.md) for the classes.
+The raw Granola mutating MCP tools are executed directly by Granola's MCP server, so the plugin cannot bind a direct
+call to a plan or guard a duplicate dispatch. The seven tools a declared action commits carry `effect: "ask"` and
+ask every time on direct calls (off at `read-only`); the action shows more before you decide, and a commit's own fresh
+inner call id runs under the commit's single confirmation. `update_folder` and `update_summary` are class `write` and
+follow the access level; they have no verified preview
+and commit pair. `give_feedback` sends a report to Granola's team, so it carries `effect: "ask"`: the
+generated rule asks the person under every access level, including `all`, and a refusal sends nothing. The namespace
+line and every skill say the same, and the ask does not depend on the model reading them. See [Access](access.md) for
+the classes.
 
 ## Reporting
 

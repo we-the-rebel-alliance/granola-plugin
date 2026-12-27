@@ -22,8 +22,8 @@ function pages(): string[] {
 
 const { version } = JSON.parse(read("package.json")) as { version: string }
 
-test("the package version is a release version", () => {
-  assert.match(version, /^\d+\.\d+\.\d+$/)
+test("the package version is a release or beta version", () => {
+  assert.match(version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/)
 })
 
 test("the lockfile names the package version", () => {
@@ -33,14 +33,14 @@ test("the lockfile names the package version", () => {
 })
 
 test("the changelog's newest section names the package version", () => {
-  const newest = /^## (\d+\.\d+\.\d+) \(/m.exec(read("CHANGELOG.md"))
+  const newest = /^## (\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?) \(/m.exec(read("CHANGELOG.md"))
   assert.ok(newest !== null, "CHANGELOG.md holds no released section")
   assert.equal(newest[1], version)
 })
 
 test("every install line pins the package version", () => {
   const pins = pages().flatMap((path) =>
-    [...read(path).matchAll(/granola-plugin#(v\d+\.\d+\.\d+)/g)].map((match) => ({ path, pin: match[1] as string })),
+    [...read(path).matchAll(/granola-plugin#(v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)/g)].map((match) => ({ path, pin: match[1] as string })),
   )
   assert.ok(pins.length > 0, "no page pins a release tag")
   for (const { path, pin } of pins) assert.equal(pin, `v${version}`, `${path} pins ${pin}`)

@@ -1,17 +1,18 @@
 /**
  * `plan_summary_generate` and `commit_summary_generate`: preview and commit a fresh AI summary for one meeting.
  *
- * The preview writes nothing and calls Granola not at all. It checks the meeting and the optional template, and answers
- * the generation a person will start. The commit takes only the `planId`, runs `generate_summary` for the account its
- * plan was made for, and tells every app the meetings source changed. Granola keeps the existing summary until the new
- * one is ready, 30 to 90 seconds later, so reading straight after the commit still answers the old one.
+ * The preview writes nothing and reads only the documented account answer for the account. It checks the meeting and
+ * the optional template, binds the observed owner in the plan, and answers the generation a person will start. The
+ * commit takes only the `planId`, re-reads the owner, runs `generate_summary` for the account its plan was made for,
+ * and tells every app the meetings source changed. Granola keeps the existing summary until the new one is ready, 30
+ * to 90 seconds later, so reading straight after the commit still answers the old one.
  */
 import { COMMIT_INPUT } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest"
-import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
+import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { oneLine } from "../export/render.ts"
 import { writeFacts } from "../provider/changes.ts"
-import { announceChanged, checkBudget, commitAnswer, plannedRequest, planAnswer, UNTRUSTED } from "./actions.ts"
+import { announceChanged, BINDING_SCHEMA, bindingFor, checkBudget, commitAnswer, planAnswer, UNTRUSTED, verifiedPlan } from "./actions.ts"
 import { extraFields, invalidRequest, noteReference } from "./notes-shared.ts"
 import type { HandlerRuntime } from "./index.ts"
 
@@ -50,7 +51,7 @@ const OUTPUT = {
 const PLAN_ANSWER = {
   type: "object",
   additionalProperties: false,
-  required: ["method", "account", "output", "changes", "trust", "request"],
+  required: ["method", "account", "output", "changes", "trust", "request", "binding"],
   properties: {
     method: { type: "string", const: "commit_summary_generate" },
     account: { type: "string" },
@@ -58,6 +59,7 @@ const PLAN_ANSWER = {
     changes: { type: "array", maxItems: 4, items: { type: "string", minLength: 1, maxLength: 500 } },
     trust: { type: "string", const: UNTRUSTED },
     request: INPUT,
+    binding: BINDING_SCHEMA,
   },
 } as const
 
@@ -87,26 +89,22 @@ function parseRequest(raw: Readonly<Record<string, unknown>>): SummaryRequest {
   return { meetingID, ...(templateID === undefined ? {} : { templateID }) }
 }
 
-/** The plan the register kept, checked again so a direct call cannot forge one. */
-function requestOf(call: MethodCall): SummaryRequest {
-  return parseRequest(plannedRequest(call, "commit_summary_generate"))
-}
-
 /** `plan_summary_generate`: preview a fresh summary, without generating it. */
-export function planSummaryGenerateHandler(_runtime: HandlerRuntime): MethodHandler {
+export function planSummaryGenerateHandler(runtime: HandlerRuntime): MethodHandler {
   return {
     description:
-      "Preview a fresh AI summary for one Granola meeting the user owns, from its saved transcript, with an optional template. It writes nothing and answers the planId commit_summary_generate commits. Show the meeting to the user first.",
+      "Preview starting a fresh Granola AI summary for one meeting from its saved transcript. Inputs: meeting_id and optional template_id from list_templates. Reads account info and writes nothing. Commit with commit_summary_generate and its planId.",
     input: INPUT as JsonSchema,
     output: PLAN_ANSWER as JsonSchema,
     async run(input, call) {
       const request = parseRequest(input)
       checkBudget(request as unknown as Record<string, unknown>)
+      const binding = await bindingFor(runtime, call)
       return planAnswer(
+        binding,
         "commit_summary_generate",
-        call.account,
         // The preview has started nothing: the commit is what starts the generation, and it answers true.
-        { account: call.account, meeting_id: request.meetingID, ...(request.templateID === undefined ? {} : { template_id: request.templateID }), started: false, trust: UNTRUSTED },
+        { account: binding.account, meeting_id: request.meetingID, ...(request.templateID === undefined ? {} : { template_id: request.templateID }), started: false, trust: UNTRUSTED },
         { meeting_id: request.meetingID, ...(request.templateID === undefined ? {} : { template_id: request.templateID }) },
         [
           `Start a new AI summary for the meeting ${request.meetingID}${request.templateID === undefined ? "" : `, from the template ${oneLine(request.templateID, 200)}`}.`,
@@ -121,24 +119,24 @@ export function planSummaryGenerateHandler(_runtime: HandlerRuntime): MethodHand
 export function commitSummaryGenerateHandler(runtime: HandlerRuntime): MethodHandler {
   return {
     description:
-      "Commit a plan_summary_generate: start the summary it previewed for the same meeting and template, as the account its plan was made for. It takes only the planId plan_summary_generate answered.",
+      "Commit a plan_summary_generate preview, starting the reviewed summary for the same meeting and template as the plan's account. Input: planId only. Emits changed only when Granola reports the summary started.",
     input: COMMIT_INPUT as JsonSchema,
     output: COMMIT_ANSWER as JsonSchema,
     async run(_input, call) {
-      const request = requestOf(call)
+      const request = (await verifiedPlan(runtime, call, "commit_summary_generate", parseRequest)).request
       const facts = writeFacts(
         await runtime.provider.call(call, call.account, "generate_summary", {
           meeting_id: request.meetingID,
           ...(request.templateID === undefined ? {} : { template_id: request.templateID }),
         }),
       )
-      await announceChanged(call, "summary-generate")
+      await announceChanged(call, facts, "summary-generate")
       return commitAnswer(call.account, {
         account: call.account,
         meeting_id: facts.meetingID ?? request.meetingID,
         ...(request.templateID === undefined ? {} : { template_id: request.templateID }),
         started: true,
-        ...(facts.outcome === undefined ? {} : { outcome: oneLine(facts.outcome, 64) }),
+        outcome: oneLine(facts.outcome, 64),
         trust: UNTRUSTED,
       })
     },

@@ -16,14 +16,22 @@ The plugin serves several aliases and the call names none. Pass `account`, one o
 
 ## `CURSOR_INVALID` or `CURSOR_EXPIRED`
 
-A cursor belongs to one account and source. Read again without it, or pass the cursor with the account that issued it.
-`CURSOR_EXPIRED` means Granola no longer keeps the history the cursor names; read again without it.
+A cursor belongs to one account, provider-reported current owner and grant revision. Read again without it, or pass
+the cursor with the account, owner and grant revision that issued it. `CURSOR_EXPIRED` means Granola no longer keeps
+the history the cursor names; read again without it.
 
 ## `RATE_LIMITED` or `UNAVAILABLE`
 
 `RATE_LIMITED` means Granola asked the plugin to slow down: wait a minute, then retry with fewer, narrower calls.
-`UNAVAILABLE` means Granola could not be reached, or the plugin could not read the answer as a whole. Retry once, then
-call `status`.
+`UNAVAILABLE` means Granola could not be reached or the plugin could not read the answer as a whole. Retry a read
+once, then call `status`. Folder membership previews read title, visibility, audience and role from
+`list_meeting_folders`, and both folder membership and workspace folder commits ask freshly every time.
+
+## `PLAN_USED`
+
+The plan is already in flight, or its commit failed after starting, including an explicit write failure, an unreadable
+write answer or a thrown write call. The outcome may be uncertain: check Granola before any new attempt, then plan a
+new change. Never reuse or retry the spent plan.
 
 ## An export fails
 
@@ -34,10 +42,11 @@ call `status`.
   Choose a plain path inside the folder.
 - `TOO_LARGE` means the export would pass the export's 8 MB limit. Export fewer meetings or less content.
 
-## `HOST_UNTESTED`
+## Host version
 
-OpenCode is outside the plugin's `>=2.5.1 <2.7.0` range. Install 2.5.1. `allowUntestedHost` exists for one migration
-and should stay `false`.
+OpenCode `2.6.7` is the supported target. Another OpenCode release starts and `status` reports it as untested; only a
+missing required host API refuses startup, with `UNAVAILABLE` naming each missing API. `allowUntestedHost` is accepted
+and has no effect.
 
 ## `PERMISSION_DENIED`
 

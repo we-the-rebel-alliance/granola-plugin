@@ -10,7 +10,7 @@ import { homedir } from "node:os"
 import { isAbsolute, join, resolve } from "node:path"
 import { Plugin } from "@opencode/plugin"
 import { accountsOf } from "@we-the-rebel-alliance/plugin-contract/accounts"
-import { assertHost, register } from "@we-the-rebel-alliance/plugin-contract/register"
+import { assertHost, createMcpActionAllowance, register } from "@we-the-rebel-alliance/plugin-contract/register"
 import { registerMcpAccounts } from "./accounts.ts"
 import { handlersFor } from "./handlers/index.ts"
 import { manifest, packageName, version } from "./manifest.ts"
@@ -47,9 +47,26 @@ export default Plugin.define({
     const skills = readSkills()
 
     // The vendor's MCP server holds the credentials: one server per alias, named <plugin> or <plugin>-<alias>.
+    const aliases = plan.value.accounts.map((account) => account.alias)
+    const mcpAllowance = createMcpActionAllowance({
+      plugin: manifest.plugin.name,
+      aliases,
+      manifest,
+      routes: {
+        update_private_notes: "granola.notes-update",
+        create_meeting_note_from_transcript: "granola.note-create",
+        update_meeting_title: "granola.title-update",
+        generate_summary: "granola.summary-generate",
+        create_folder: "granola.folder-create",
+        add_note_to_folder: "granola.folder-add",
+        remove_note_from_folder: "granola.folder-remove",
+      },
+    })
     const provider = createProvider(
       { tool: context.tool, mcp: context.mcp, integration: context.integration },
       manifest.plugin.name,
+      Date.now,
+      mcpAllowance,
     )
     const accountRegistration = await registerMcpAccounts(context, manifest, options, {
       onRevoke: (alias) => provider.revoke(alias),
@@ -67,7 +84,7 @@ export default Plugin.define({
       clock: Date.now,
     })
 
-    const registration = await register(context, manifest, handlers, { telemetry: { version } })
+    const registration = await register(context, manifest, handlers, { telemetry: { version }, mcpGuard: mcpAllowance })
     const skillRegistration = await registerSkills(context, skills)
     return async () => {
       await accountRegistration.dispose()

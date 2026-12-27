@@ -2,15 +2,17 @@
  * `plan_export_markdown` and `export_markdown`: preview and commit one Markdown export of notes, transcripts or both
  * for 1 to 20 meetings in the export folder.
  *
- * The preview is a read: it checks the request and the path and answers the file the commit will write, and it reads
- * no meeting and writes nothing. The commit reads the meetings from the plan's own request and time, then writes the
- * file. `overwrite` defaults to false, and the access rule is the confirmation for the commit. The local file is the
- * plugin's only own write.
+ * The preview is a read: it reads the documented account answer for the account, checks the request and the path,
+ * binds the observed owner in the plan, and answers the file the commit will write; it reads no meeting and writes
+ * nothing. The commit re-reads the owner, then reads the meetings from the plan's own request and time and writes the
+ * file. `overwrite` defaults to false, and the access rule is the confirmation for the commit.
+ * The local file is the plugin's only own write.
  */
 import { join } from "node:path"
 import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import { connect, NOT_ON_PLAN } from "../provider/transcript.ts"
+import { BINDING_SCHEMA, bindingFor, plannedCall, recheckBinding, type PlanBinding } from "./actions.ts"
 import { defaultName, exportPath, errorCode, preflight, prepare } from "../export/paths.ts"
 import { exists, invalidInput, invalidPath, tooLarge, writeFailed } from "../export/errors.ts"
 import { MarkdownExportRefusal, writeMarkdownExport } from "../export/write.ts"
@@ -85,14 +87,16 @@ const COMMIT_INPUT = {
 const PLAN_ANSWER = {
   type: "object",
   additionalProperties: false,
-  required: ["method", "output", "changes", "trust", "request", "retrievedAt"],
+  required: ["method", "account", "output", "changes", "trust", "request", "retrievedAt", "binding"],
   properties: {
     method: { type: "string", const: "export_markdown" },
+    account: { type: "string" },
     output: EXPORT_OUTPUT,
     changes: { type: "array", maxItems: 20, items: { type: "string", minLength: 1, maxLength: 500 } },
     trust: { type: "string", const: "untrusted" },
     request: EXPORT_INPUT,
     retrievedAt: { type: "integer", minimum: 0 },
+    binding: BINDING_SCHEMA,
   },
 } as const
 
@@ -111,10 +115,11 @@ interface ExportRequest {
   readonly overwrite: boolean
 }
 
-/** What the preview keeps for its commit: the request and the time its default file name was made from. */
+/** What the preview keeps for its commit: the request, the preview time and the observed owner binding. */
 interface ExportPlan {
   readonly request: ExportRequest
   readonly retrievedAt: number
+  readonly binding: PlanBinding
 }
 
 /** The handler's own check, for a caller the host's schema validation did not run for. */
@@ -143,8 +148,8 @@ function parseRequest(raw: unknown): ExportRequest {
   }
 }
 
-/** The plan the register kept for a commit, checked again here so a direct call cannot forge one. */
-function parsePlan(raw: unknown): ExportPlan {
+/** The plan the register kept for a commit, checked again here so a direct call cannot forge or cross one. */
+function parsePlan(call: MethodCall): ExportPlan {
   const invalid = (what: string): never => {
     throw new SourceError({
       code: "PLAN_INVALID",
@@ -152,12 +157,17 @@ function parsePlan(raw: unknown): ExportPlan {
       next: "Preview the export again with plan_export_markdown, then commit the planId it answers.",
     })
   }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return invalid("the commit carries no export plan")
-  const plan = raw as Record<string, unknown>
-  const retrievedAt = plan["retrievedAt"]
+  let planned: ReturnType<typeof plannedCall>
+  try {
+    planned = plannedCall(call, "export_markdown")
+  } catch (error) {
+    if (error instanceof SourceError) throw error
+    return invalid("the commit carries no export plan")
+  }
+  const retrievedAt = planned.plan["retrievedAt"]
   if (typeof retrievedAt !== "number" || !Number.isSafeInteger(retrievedAt) || retrievedAt < 0) return invalid("the export plan has no valid preview time")
   try {
-    return { request: parseRequest(plan["request"]), retrievedAt }
+    return { request: parseRequest(planned.request), retrievedAt, binding: planned.binding }
   } catch {
     return invalid("the export plan carries no valid request")
   }
@@ -258,10 +268,10 @@ function previewPath(runtime: HandlerRuntime, parts: readonly string[]): string 
 export function planExportMarkdownHandler(runtime: HandlerRuntime): MethodHandler {
   return {
     description:
-      "Preview an export of Granola meeting notes, transcripts or both for 1 to 20 meetings to one Markdown file in the user's export folder. It checks the request and the path, writes nothing, and answers the file's path, meetings and content. Show it to the user, then commit with export_markdown and only the planId.",
+      "Preview exporting 1 to 20 Granola meetings as one Markdown file in the export folder. Inputs: meeting_ids, content (notes, transcript or both), optional relative path and overwrite. Reads only account info and writes nothing. Commit with export_markdown and its planId.",
     input: EXPORT_INPUT,
     output: PLAN_ANSWER,
-    async run(input) {
+    async run(input, call) {
       const now = new Date(runtime.clock())
       const request = parseRequest(input)
       const parts = partsOf(request, now)
@@ -272,8 +282,10 @@ export function planExportMarkdownHandler(runtime: HandlerRuntime): MethodHandle
         throw writeProblem(error, relative, LIMITS.maxBytes)
       }
       const path = previewPath(runtime, parts)
+      const binding = await bindingFor(runtime, call)
       return {
         method: "export_markdown",
+        account: binding.account,
         output: {
           path,
           meeting_ids: [...request.meetingIDs],
@@ -289,6 +301,7 @@ export function planExportMarkdownHandler(runtime: HandlerRuntime): MethodHandle
           overwrite: request.overwrite,
         },
         retrievedAt: now.getTime(),
+        binding,
       }
     },
   }
@@ -298,11 +311,12 @@ export function planExportMarkdownHandler(runtime: HandlerRuntime): MethodHandle
 export function exportMarkdownHandler(runtime: HandlerRuntime): MethodHandler {
   return {
     description:
-      "Commit one Markdown export plan from plan_export_markdown, exactly as its preview named. Pass only the planId. It reads the meetings, writes one local file, and answers its output with the path, size and SHA-256 checksum, marked untrusted.",
+      "Commit a plan_export_markdown preview exactly as reviewed. Input: planId only. Reads the meetings, writes the Markdown file in the export folder and returns its path, bytes and SHA-256 checksum.",
     input: COMMIT_INPUT,
     output: COMMIT_ANSWER,
     async run(_input, call) {
-      const plan = parsePlan(call.plan)
+      const plan = parsePlan(call)
+      await recheckBinding(runtime, call, plan.binding)
       const now = new Date(plan.retrievedAt)
       const request = plan.request
       const parts = partsOf(request, now)

@@ -3,9 +3,9 @@
 **Granola's official MCP server in OpenCode: meetings as events, notes, transcripts and exports.**
 
 Granola for OpenCode is for people whose meeting notes live in Granola. It reads the signed-in person's meetings as
-events for automations, reports who is signed in, and passes Granola's 20 MCP tools through to the agent: find a
-meeting, read a summary, search a transcript, create a folder, update notes. Each account alias is its own Granola MCP
-server, so two accounts never share an OAuth session, permission rule or cursor.
+events for automations, reports who is signed in, and declares Granola's 20 MCP tools: raw reads pass through, the seven action-backed raw
+mutating tools ask every time on direct calls (off at `read-only`), `update_folder` and `update_summary` follow their `write` class, and preview-then-commit pairs handle changes to notes, titles, summaries and folders. Each
+account alias is its own Granola MCP server, so two accounts never share an OAuth session, permission rule or cursor.
 
 ## Start here
 
@@ -21,10 +21,10 @@ server, so two accounts never share an OAuth session, permission rule or cursor.
 ## What it declares
 
 The plugin has twenty methods of its own (`status`, `accounts_list`, `probe`, `events_list`, `plan_export_markdown`,
-`export_markdown`, and the fourteen `plan_*` and `commit_*` methods of the seven Granola writes), 20 pass-through
-`mcp:<tool>` rows, two sources, `granola.meetings` and `granola.meetings.list`, and eight actions. It emits one bus
-event, `changed`. The complete declaration is in [Capabilities](capabilities.md); the error codes are in
-[Errors](reference/errors.md).
+`export_markdown`, and the fourteen `plan_*` and `commit_*` methods of the seven Granola writes, including folder
+membership previews showing title, visibility, audience and role from `list_meeting_folders`), 20 pass-through `mcp:<tool>` rows, two sources,
+`granola.meetings` and `granola.meetings.list`, and eight actions. It emits one bus event, `changed`. The complete declaration is in
+[Capabilities](capabilities.md); the error codes are in [Errors](reference/errors.md).
 
 ## How a read works
 
@@ -39,7 +39,9 @@ flowchart LR
 ```
 
 OpenCode owns the transport, the sign-in and the permission rule. Granola owns the tool inputs and results. The plugin
-declares the account, maps the answer and returns a page with a cursor; it stores nothing.
+declares the account, maps the answer and returns a page with a cursor. Pending previews and commit results are kept
+locally in `opencode/plugin-data/granola/execution.sqlite` under `$XDG_DATA_HOME` (default `~/.local/share`); see
+[Security](reference/security.md).
 
 ## Help
 

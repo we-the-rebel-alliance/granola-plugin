@@ -1,20 +1,20 @@
 /**
  * `plan_note_create` and `commit_note_create`: preview and commit a private meeting note made from transcript text.
  *
- * The preview writes nothing and calls Granola not at all. It checks the title, the start, the transcript's shape and
- * the attendees, and answers the note a person will create. The commit takes only the `planId`, runs
- * `create_meeting_note_from_transcript` for the account its plan was made for, and tells every app the meetings
- * source changed.
+ * The preview writes nothing and reads only the documented account answer for the account. It checks the title, the
+ * start, the transcript's shape and the attendees, binds the observed owner in the plan, and answers the note a person
+ * will create. The commit takes only the `planId`, re-reads the owner, runs `create_meeting_note_from_transcript` for
+ * the account its plan was made for, and tells every app the meetings source changed.
  *
  * The transcript is bounded at 40,000 characters rather than Granola's 200,000, because the plan the host keeps holds
  * 64 KB: a longer transcript is sent in parts, each part its own preview and commit.
  */
 import { COMMIT_INPUT } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest"
-import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
+import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { oneLine } from "../export/render.ts"
 import { writeFacts } from "../provider/changes.ts"
-import { announceChanged, checkBudget, commitAnswer, plannedRequest, planAnswer, UNTRUSTED } from "./actions.ts"
+import { announceChanged, BINDING_SCHEMA, bindingFor, checkBudget, commitAnswer, planAnswer, UNTRUSTED, verifiedPlan } from "./actions.ts"
 import { extraFields, invalidRequest, prose, titleText } from "./notes-shared.ts"
 import type { HandlerRuntime } from "./index.ts"
 
@@ -106,6 +106,8 @@ const OUTPUT = {
     transcript_chars: { title: "Transcript characters", type: "integer", minimum: 1 },
     upload_id: { title: "Upload", type: "string" },
     more_parts: { title: "More parts follow", type: "boolean" },
+    allow_duplicate: { title: "Allow a duplicate", type: "boolean" },
+    attendees: { title: "Attendees", type: "array", items: { type: "string" } },
     outcome: { title: "Outcome", type: "string" },
     trust: { type: "string", enum: [UNTRUSTED] },
   },
@@ -114,14 +116,15 @@ const OUTPUT = {
 const PLAN_ANSWER = {
   type: "object",
   additionalProperties: false,
-  required: ["method", "account", "output", "changes", "trust", "request"],
+  required: ["method", "account", "output", "changes", "trust", "request", "binding"],
   properties: {
     method: { type: "string", const: "commit_note_create" },
     account: { type: "string" },
     output: OUTPUT,
-    changes: { type: "array", maxItems: 6, items: { type: "string", minLength: 1, maxLength: 500 } },
+    changes: { type: "array", maxItems: 8, items: { type: "string", minLength: 1, maxLength: 500 } },
     trust: { type: "string", const: UNTRUSTED },
     request: INPUT,
+    binding: BINDING_SCHEMA,
   },
 } as const
 
@@ -252,38 +255,57 @@ function requestBody(request: NoteCreateRequest): Record<string, unknown> {
   }
 }
 
-/** The plan the register kept, checked again so a direct call cannot forge one. */
-function requestOf(call: MethodCall): NoteCreateRequest {
-  return parseRequest(plannedRequest(call, "commit_note_create"))
-}
-
 /** `plan_note_create`: preview a private note made from transcript text, without creating it. */
-export function planNoteCreateHandler(_runtime: HandlerRuntime): MethodHandler {
+export function planNoteCreateHandler(runtime: HandlerRuntime): MethodHandler {
   return {
     description:
-      "Preview a private Granola meeting note made from transcript text the user already has, with the title, the start and the transcript's speaker lines. It writes nothing and answers the planId commit_note_create commits. Show the title, the start and the length to the user first.",
+      "Preview creating a private Granola note from transcript text the user has. Input: transcript (max 40,000 chars), title and meeting_started_at, or upload_id for a later part; optional attendees, source, times, platform and flags. Writes nothing. Commit with commit_note_create and its planId.",
     input: INPUT as JsonSchema,
     output: PLAN_ANSWER as JsonSchema,
     async run(input, call) {
       const request = parseRequest(input)
       const body = requestBody(request)
       checkBudget(body)
+      const binding = await bindingFor(runtime, call)
       const spoken = request.transcript.split("\n").filter((line) => line.trim() !== "").length
+      const attendeeLabels = request.attendees.map((attendee) => {
+        if (attendee.name !== undefined && attendee.email !== undefined) return `${oneLine(attendee.name, 80)} <${oneLine(attendee.email, 120)}>`
+        if (attendee.email !== undefined) return oneLine(attendee.email, 120)
+        return oneLine(attendee.name ?? "", 80)
+      })
       const changes = [
         `Create a private Granola note${request.title === undefined ? "" : ` titled ${oneLine(request.title, 200)}`} from ${request.transcript.length} characters of transcript in ${spoken} lines.`,
         "Granola writes the summary in the background, and the note is readable as soon as it is created.",
       ]
+      if (attendeeLabels.length > 0) {
+        const shown: string[] = []
+        let len = 0
+        for (const label of attendeeLabels) {
+          const nextLen = len + label.length + (shown.length > 0 ? 2 : 0)
+          if (nextLen > 420 && shown.length > 0) break
+          shown.push(label)
+          len = nextLen
+        }
+        const rest = attendeeLabels.length - shown.length
+        changes.push(`Attendees (${attendeeLabels.length}): ${shown.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}.`)
+      }
       if (request.moreParts === true) changes.push("More parts of this transcript follow, so the summary waits for the last part.")
-      if (request.source !== undefined) changes.push(`A retry with the same source (${oneLine(request.source.app, 40)}) returns this note instead of making a second one.`)
+      if (request.allowDuplicate === true) {
+        changes.push("allow_duplicate is true: Granola will create a separate note even if a matching note or source already exists.")
+      } else if (request.source !== undefined) {
+        changes.push(`A retry with the same source (${oneLine(request.source.app, 40)}) returns this note instead of making a second one.`)
+      }
       return planAnswer(
+        binding,
         "commit_note_create",
-        call.account,
         {
-          account: call.account,
+          account: binding.account,
           ...(request.title === undefined ? {} : { title: request.title }),
           transcript_chars: request.transcript.length,
           ...(request.uploadID === undefined ? {} : { upload_id: request.uploadID }),
           ...(request.moreParts === undefined ? {} : { more_parts: request.moreParts }),
+          ...(request.allowDuplicate === undefined ? {} : { allow_duplicate: request.allowDuplicate }),
+          ...(attendeeLabels.length === 0 ? {} : { attendees: attendeeLabels }),
           trust: UNTRUSTED,
         },
         body,
@@ -297,13 +319,13 @@ export function planNoteCreateHandler(_runtime: HandlerRuntime): MethodHandler {
 export function commitNoteCreateHandler(runtime: HandlerRuntime): MethodHandler {
   return {
     description:
-      "Commit a plan_note_create: create the note it previewed from the same transcript, as the account its plan was made for. It takes only the planId plan_note_create answered, and answers the new note's ID, link and upload_id.",
+      "Commit a plan_note_create preview from the same transcript and source, as the plan's account. Input: planId only. Returns the new note's ID, link, upload_id and outcome; emits changed only on an observed change.",
     input: COMMIT_INPUT as JsonSchema,
     output: COMMIT_ANSWER as JsonSchema,
     async run(_input, call) {
-      const request = requestOf(call)
+      const request = (await verifiedPlan(runtime, call, "commit_note_create", parseRequest)).request
       const facts = writeFacts(await runtime.provider.call(call, call.account, "create_meeting_note_from_transcript", requestBody(request)))
-      await announceChanged(call, "note-create")
+      await announceChanged(call, facts, "note-create")
       // A first part answers the upload_id the caller sends with the next part; a later part names the same one.
       const uploadID = request.moreParts === true ? (facts.uploadID ?? request.uploadID) : request.uploadID
       return commitAnswer(call.account, {
@@ -314,7 +336,7 @@ export function commitNoteCreateHandler(runtime: HandlerRuntime): MethodHandler 
         transcript_chars: request.transcript.length,
         ...(uploadID === undefined ? {} : { upload_id: uploadID }),
         ...(request.moreParts === undefined ? {} : { more_parts: request.moreParts }),
-        ...(facts.outcome === undefined ? {} : { outcome: oneLine(facts.outcome, 64) }),
+        outcome: oneLine(facts.outcome, 64),
         trust: UNTRUSTED,
       })
     },

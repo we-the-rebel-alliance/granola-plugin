@@ -5,7 +5,6 @@
  * Every alias registers Granola's official endpoint under its own server name (`granola`, `granola-work`, …), and
  * OpenCode keys OAuth per server, so two aliases are two independent sign-ins.
  */
-import type { Plugin } from "@opencode/plugin"
 import { accountName, accountsOf, registerAccounts, type AccountsRegistration } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import { MCP_URL } from "./provider/client.ts"
@@ -35,9 +34,6 @@ export interface AccountsContext {
     }) => AsyncIterable<unknown>
   } | undefined
 }
-
-const hostContextIsAccountsContext = (context: Pick<Plugin.Context, "integration" | "mcp" | "event">): AccountsContext => context
-void hostContextIsAccountsContext
 
 /** Account registration result with per-alias revoke cleanup and lifecycle disposal. */
 export interface GranolaAccountsRegistration extends AccountsRegistration {

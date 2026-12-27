@@ -57,14 +57,48 @@ test("each alias gets its own give_feedback rule, and no wildcard covers another
   assert.deepEqual(actions, [action("give_feedback", "default"), action("give_feedback", "work")].sort())
 })
 
-test("the ask narrows one method and loosens nothing else", () => {
-  // A pass-through write keeps the level's own effect, so the narrowing is local to give_feedback.
-  assert.equal(effect("all", action("update_meeting_title")), "allow")
-  assert.equal(effect("ask-changes", action("update_meeting_title")), "ask")
-  assert.equal(effect("read-only", action("update_meeting_title")), "deny")
-  // The transcript reads ask at every level for the same reason, and keep doing so beside give_feedback.
+test("raw mutations follow their class or ask, while the transcript reads keep asking at every level", () => {
+  for (const tool of [
+    "add_note_to_folder",
+    "create_folder",
+    "create_meeting_note_from_transcript",
+    "generate_summary",
+    "remove_note_from_folder",
+    "update_meeting_title",
+    "update_private_notes",
+  ]) {
+    for (const level of ["all", "ask-changes"] as const) {
+      assert.equal(effect(level, action(tool)), "ask", `${tool} is hook-guarded ask under ${level}`)
+    }
+    assert.equal(effect("read-only", action(tool)), "deny", `${tool} under read-only`)
+  }
+  for (const tool of ["update_folder", "update_summary"]) {
+    assert.equal(effect("all", action(tool)), "allow", `${tool} under all`)
+    assert.equal(effect("ask-changes", action(tool)), "ask", `${tool} under ask-changes`)
+    assert.equal(effect("read-only", action(tool)), "deny", `${tool} under read-only`)
+  }
+  // Reading a raw tool stays available at every level, and the two transcript reads ask at every level.
   for (const level of ["all", "ask-changes", "read-only"] as const) {
+    assert.equal(effect(level, action("search_meetings")), "allow", level)
     assert.equal(effect(level, action("search_transcripts")), "ask", level)
+  }
+})
+
+test("every own export and non-local commit asks even under access all", () => {
+  const name = manifest.plugin.name
+  for (const method of [
+    "export_markdown",
+    "commit_notes_update",
+    "commit_note_create",
+    "commit_title_update",
+    "commit_summary_generate",
+    "commit_folder_create",
+    "commit_folder_add",
+    "commit_folder_remove",
+  ]) {
+    assert.equal(effect("all", `${name}.${method}`), "ask", `${method} under all`)
+    assert.equal(effect("ask-changes", `${name}.${method}`), "ask", `${method} under ask-changes`)
+    assert.equal(effect("read-only", `${name}.${method}`), "deny", `${method} under read-only`)
   }
 })
 

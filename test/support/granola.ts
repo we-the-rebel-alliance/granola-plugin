@@ -1,10 +1,11 @@
 /**
- * A synthetic Granola MCP server for tests: invented meetings, answered in the shapes Granola's live tools use.
+ * A synthetic Granola MCP server for tests: invented meetings, answered in the documented shapes only.
  *
  * `search_meetings` filters by `from_date` and `to_date` and `attended_only`, lists newest first, and pages with a
  * `<pagination next_cursor>` element; `get_meetings` opens with a `<connected_user_email>` preamble and leaves a meeting
- * out of a batch when its size budget would be exceeded; `get_account_info` is a JSON object with the plan and note
- * scopes. On the free (Basic) plan the account answers only the last 30 days. Every name and address is made up.
+ * out of a batch when its size budget would be exceeded; `get_account_info` is a JSON object with the signed-in email,
+ * `list_meeting_folders` returns each folder's `id`, `title`, `visibility`, `audience` and `role`. On the free (Basic) plan the account answers only the last 30 days. Every name and
+ * address is made up, and no synthetic answer is treated as evidence of a real provider's undocumented fields.
  */
 import type { Plugin } from "@opencode/plugin"
 import type { ProviderContext } from "../../src/provider/client.ts"
@@ -22,6 +23,8 @@ interface SyntheticMeeting {
   readonly attended: boolean
   readonly participants: readonly { readonly name?: string; readonly email?: string; readonly role?: string }[]
   readonly summary: string
+  /** The note link get_meetings returns; defaults to Granola's notes host. */
+  readonly url?: string
   /** search_meetings gives no ISO start for it, only a display date, so get_meetings must. */
   readonly displayDateOnly?: boolean
   /** get_meetings leaves it out of a batch of several, as it does past its size budget. */
@@ -67,6 +70,8 @@ interface SyntheticAccount {
   readonly transcripts?: "available" | "plan" | "none"
   /** A tool's exact answer, when a test needs the word or shape a real one writes and the default is another. */
   readonly answers?: Readonly<Record<string, string>>
+  /** A tool failure that throws from the server, to prove a thrown write is uncertain rather than retryable. */
+  readonly errors?: Readonly<Record<string, string>>
 }
 
 export const ACCOUNTS: Readonly<Record<string, SyntheticAccount>> = {
@@ -82,7 +87,7 @@ interface Call {
 
 type ConnectionState = "connected" | "needs_auth" | "pending" | "failed" | "disabled"
 
-/** The 21 tools Granola's live server lists, in the names the plugin's manifest declares. */
+/** The 20 pass-through tools the plugin's manifest declares, in Granola's own names. */
 const TOOLS = [
   "add_note_to_folder",
   "create_folder",
@@ -131,20 +136,33 @@ export function createFakeMCP(accounts: Readonly<Record<string, SyntheticAccount
     const account = accounts[alias]
     if (account === undefined) throw new Error(`the fake Granola has no account ${alias}`)
     calls.push({ server: serverName(alias), tool, input: { ...args } })
+    const failure = account.errors?.[tool]
+    if (failure !== undefined) throw new Error(failure)
     const override = account.answers?.[tool]
     if (override !== undefined) return override
     const meetings = account.meetings.filter((meeting) => account.plan !== FREE_PLAN || Date.parse(meeting.at) >= visibleFrom)
     switch (tool) {
       case "get_account_info":
-        return JSON.stringify({ email: account.email, active_workspace: { id: "w-1", display_name: "Synthetic" }, mcp_note_access: { scopes: ["personal", "public"] }, mcp_plan: account.plan })
+        return JSON.stringify({ email: account.email, mcp_note_access: { scopes: ["personal", "public"] }, mcp_plan: account.plan })
       case "search_meetings": {
         const offset = typeof args["cursor"] === "string" ? Number(args["cursor"].replace(/^c-/, "")) : 0
         const from = Date.parse(String(args["from_date"]))
         const to = Date.parse(String(args["to_date"]))
+        const keywords = typeof args["keywords"] === "string" ? args["keywords"].toLowerCase() : undefined
+        const participant = typeof args["participant"] === "string" ? args["participant"].toLowerCase() : undefined
         const matching = meetings
           .filter((meeting) => {
             const at = Date.parse(meeting.at)
-            return at >= from && at <= to && (args["attended_only"] !== true || meeting.attended)
+            if (at < from || at > to) return false
+            if (args["attended_only"] === true && !meeting.attended) return false
+            if (keywords !== undefined && !`${meeting.title}\n${meeting.summary}`.toLowerCase().includes(keywords)) return false
+            if (
+              participant !== undefined &&
+              !meeting.participants.some((person) => `${person.name ?? ""}\n${person.email ?? ""}`.toLowerCase().includes(participant))
+            ) {
+              return false
+            }
+            return true
           })
           .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
         const page = matching.slice(offset, offset + 2)
@@ -164,7 +182,7 @@ export function createFakeMCP(accounts: Readonly<Record<string, SyntheticAccount
         const ids = Array.isArray(args["meeting_ids"]) ? args["meeting_ids"].map(String) : []
         const found = meetings.filter((meeting) => ids.includes(meeting.id) && !(meeting.omittedInBatch === true && ids.length > 1))
         const body = found.map((meeting) => [
-          `<meeting id="${meeting.id}" title="${xmlEscape(meeting.title)}" meeting_at="${meeting.at}" url="https://notes.granola.ai/d/${meeting.id}">`,
+          `<meeting id="${meeting.id}" title="${xmlEscape(meeting.title)}" meeting_at="${meeting.at}" url="${xmlEscape(meeting.url ?? `https://notes.granola.ai/d/${meeting.id}`)}">`,
           participants(meeting),
           meeting.summary === "" ? "" : `<summary>${xmlEscape(meeting.summary)}</summary>`,
           `<private_notes>Private notes are never read.</private_notes>`,
@@ -194,11 +212,18 @@ export function createFakeMCP(accounts: Readonly<Record<string, SyntheticAccount
       case "generate_summary":
         return JSON.stringify({ meeting_id: String(args["meeting_id"] ?? args["note_id"]), outcome: "started" })
       case "create_folder":
-        return JSON.stringify({ outcome: "created", id: "fol-synthetic-01", folder_id: "fol-synthetic-01", visibility: args["visibility"] ?? "private" })
+        return JSON.stringify({ outcome: "created", id: "fol-synthetic-01", folder_id: "fol-synthetic-01" })
       case "add_note_to_folder":
         return JSON.stringify({ outcome: "added", note_id: String(args["note_id"]), folder_id: String(args["folder_id"]) })
       case "remove_note_from_folder":
         return JSON.stringify({ outcome: "removed", note_id: String(args["note_id"]), folder_id: String(args["folder_id"]) })
+      case "list_meeting_folders":
+        return JSON.stringify({
+          folders: [
+            { id: "fol-synthetic-01", title: "Pilot", visibility: "private", audience: "Only you", role: "owner" },
+            { id: "fol-workspace-01", title: "Shared", visibility: "workspace", audience: "Everyone in Example Co", role: "editor" },
+          ],
+        })
       default:
         return JSON.stringify({ ok: true })
     }

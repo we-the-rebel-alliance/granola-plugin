@@ -65,7 +65,34 @@ test("a cursor issued for one alias is CURSOR_INVALID under another", async () =
   const work = await events({ since: SINCE }, "work", runtime)
   const message = await refusal(() => events({ cursor: work.cursor }, "personal", runtime))
   assert.match(message, /^CURSOR_INVALID: /)
+  assert.match(message, /provider-reported owner/)
+  assert.doesNotMatch(message, /verified user/)
   assert.match(message, /Next step: /)
+})
+
+test("a cursor is bound to the provider-reported current owner and grant revision, not only the alias", async () => {
+  const { runtime, fake } = testRuntime()
+  const principal = (grantRev: number) => ({
+    actor: { kind: "person" as const, id: "acc_synthetic" },
+    grantId: "grant_synthetic",
+    grantRev,
+  })
+  const first = (await runHandler(runtime, "events_list", { source: "granola", since: SINCE }, "work", { principal: principal(1) })) as { cursor: string }
+  assert.equal(fake.calls[0]?.tool, "get_account_info", "the read verifies the current user before binding")
+  const same = await runHandler(runtime, "events_list", { source: "granola", cursor: first.cursor }, "work", { principal: principal(1) })
+  assert.ok(same)
+  const moved = await refusal(() => runHandler(runtime, "events_list", { source: "granola", cursor: first.cursor }, "work", { principal: principal(2) }))
+  assert.match(moved, /^CURSOR_INVALID: /)
+  const ungranted = await refusal(() => runHandler(runtime, "events_list", { source: "granola", cursor: first.cursor }, "work"))
+  assert.match(ungranted, /^CURSOR_INVALID: /)
+
+  const aliasReused = createFakeMCP(
+    { work: { ...ACCOUNTS.work!, email: "new.owner@example.test" }, personal: ACCOUNTS.personal! },
+    { now: NOW },
+  )
+  const { runtime: other } = testRuntime({ fake: aliasReused })
+  const message = await refusal(() => runHandler(other, "events_list", { source: "granola", cursor: first.cursor }, "work"))
+  assert.match(message, /^CURSOR_INVALID: /)
 })
 
 test("a since filter with a one-event page returns every matching event exactly once", async () => {
@@ -141,7 +168,7 @@ test("status lists every alias, with its owner and its live server state", async
   const status = (await runHandler(runtime, "status", {}, "default")) as { name: string; state: string; accounts: { alias: string; state: string; owner?: { id: string } }[]; unguardedAgents: string[]; nextStep: string | null; host: { range: string } }
   assert.equal(status.name, "granola")
   assert.equal(status.state, "ready")
-  assert.equal(status.host.range, ">=2.5.1 <2.7.0")
+  assert.equal(status.host.range, "2.6.7")
   assert.deepEqual(status.accounts.map((account) => account.alias), ["work", "personal"])
   assert.deepEqual(status.accounts.map((account) => account.state), ["ready", "ready"])
   assert.deepEqual(status.accounts.map((account) => account.owner?.id), [`mailto:${WORK_EMAIL}`, "mailto:ada.personal@example.test"])
@@ -225,7 +252,7 @@ test("accounts_list returns every configured alias with active state without mut
     manifest,
     packageName,
     version,
-    hostVersion: "2.6.4",
+    hostVersion: "2.6.7",
     accounts: plan.value.accounts,
     accountProblems: [],
     exportDirectory: `${dataRoot}/granola-export`,

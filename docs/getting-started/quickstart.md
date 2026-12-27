@@ -6,7 +6,7 @@ Granola account can sign in to the MCP server.
 ## 1. Install and sign in
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.11
+opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.0-beta
 opencode mcp auth granola
 ```
 
@@ -62,13 +62,17 @@ Export the notes and transcript of the weekly sync as Markdown.
 `plan_export_markdown` previews one file under the export folder, `~/Granola` by default, and answers its absolute
 path, meetings, content and `overwrite` without writing anything. It takes 1 to 20 meeting IDs, `content` as `notes`,
 `transcript` or `both`, an optional relative `path` and `overwrite` (false by default). `export_markdown` then commits
-the preview's `planId`, reads the meetings and writes that file, and reports its path, size and SHA-256 checksum. See
+the preview's `planId` after a fresh confirmation under every access level, including when the export includes
+verbatim transcripts, reads the meetings and writes that file, and reports its path, size and SHA-256 checksum. See
 [Configuration](../configuration.md) for `exportDirectory`.
 
 ## 6. Preview a change, then commit it
 
-The seven Granola writes have the same shape: a `plan_*` method writes nothing, calls Granola not at all, and answers
-the planId its `commit_*` takes. Ask for a change:
+The offered Granola writes have the same shape: a `plan_*` method writes nothing, reads `get_account_info` (and
+`list_meeting_folders` for folder membership changes), binds the host account alias, server, provider-reported owner
+and, when reported, active workspace in the plan, and answers the planId its `commit_*` takes. Folder membership
+previews show title, visibility, audience and role from `list_meeting_folders`; workspace folder creation states that
+everyone in the workspace can see the folder. Both ask freshly every time on stock OpenCode. Ask for a change:
 
 ```text
 Add a line to the private notes of the weekly sync, then rename it.
@@ -76,8 +80,11 @@ Add a line to the private notes of the weekly sync, then rename it.
 
 The agent calls `plan_notes_update` and `plan_title_update`, each answering the exact change and a `planId`, and shows
 them. Only after the person agrees does it call `commit_notes_update` and `commit_title_update` with those planIds. A
-commit runs the one Granola tool the manifest names, as the account the plan was made for, and emits `changed` so
-another app re-reads the meetings. See [Capabilities](../capabilities.md) for the seven pairs.
+commit asks first under every access level, re-reads the provider-reported owner and refuses a changed account, server
+or owner, runs the one Granola tool the manifest names as the account the plan was made for, and emits `changed` only
+when the provider observed an actual change so another app re-reads the meetings. See
+[Capabilities](../capabilities.md) for the offered pairs. Every `plan_*` method takes `account` when the plugin has
+more than one alias.
 
 ## 7. Add a second account
 

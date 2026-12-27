@@ -55,7 +55,7 @@ export function testRuntime(options: { readonly exportDirectory?: string; readon
       manifest,
       packageName,
       version,
-      hostVersion: "2.6.4",
+      hostVersion: "2.6.7",
       accounts: profiles(),
       accountProblems: [],
       exportDirectory: options.exportDirectory ?? join(dataRoot, "granola-export"),

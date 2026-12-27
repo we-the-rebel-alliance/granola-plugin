@@ -14,7 +14,7 @@ import type { HandlerRuntime } from "./index.ts"
 /** `probe`: the owner and the provider sign-in's scopes for one account. */
 export function probeHandler(runtime: HandlerRuntime): MethodHandler {
   return {
-    description: "Read the signed-in Granola owner and note-access scopes for one account. It reads no meetings.",
+    description: "Read the signed-in Granola owner (mailto address) and note-access scopes for one alias. Reads no meetings. Input: optional account; optional source, only granola.",
     input: {
       type: "object",
       properties: { source: { type: "string", description: "The source to probe; only granola." } },

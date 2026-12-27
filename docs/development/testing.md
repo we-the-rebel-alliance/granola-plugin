@@ -2,7 +2,7 @@
 
 CI calls the organisation's reusable plugin workflow. `plugin / check` runs the plugin's checks, `plugin / docs` builds
 this site with `mkdocs build --strict`, `plugin / actionlint` lints the workflows, and `plugin / install` installs the
-pushed commit in OpenCode 2.6.4. The `pack` job runs the pack smoke test, the `docs` job builds the site and proves its
+pushed commit in OpenCode 2.6.7. The `pack` job runs the pack smoke test, the `docs` job builds the site and proves its
 faces, the `repo-check` job runs the organisation's repository standards check, and the top-level `ci` check passes only
 when `plugin`, `pack`, `docs` and `repo-check` passed.
 
@@ -20,8 +20,8 @@ python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
 
 1. `biome check .` for lint;
 2. `tsc -p tsconfig.json` for the type check;
-3. `npm test`, which bundles `dist/index.js` and runs the unit, fixture and real 2.5.1 host tests;
-4. `npm run test:pack`, which packs the tarball, installs it and starts it in OpenCode 2.6.4;
+3. `npm test`, which bundles `dist/index.js` and runs the unit, fixture and real host tests;
+4. `npm run test:pack`, which packs the tarball, installs it and starts it in OpenCode 2.6.7;
 5. `plugin-kit check`, the conformance, doc file set and forbidden pattern checks;
 6. `plugin-kit docs --check`, which fails when a generated section drifts.
 
@@ -48,8 +48,8 @@ npx plugin-kit docs
 ## Fixtures
 
 `fixtures/conformance.json` is the plugin's evidence to the conformance kit. It records two synthetic aliases (`work`,
-`personal`) driven through the real handlers over a synthetic Granola server that answers in the live text shapes.
-Regenerate it after changing an answer:
+`personal`) driven through the real handlers over a synthetic Granola server that answers in the documented shapes
+only. Regenerate it after changing an answer:
 
 ```sh
 npm run fixtures
@@ -57,6 +57,15 @@ npm run fixtures
 
 Every person, meeting, id and link in it is invented. For a real-account recording, use
 `npx plugin-kit record --account <alias>`; it redacts secrets and personal data before writing.
+
+## Operational proof
+
+The offline tests and the synthetic fixture prove only the plugin's own logic and the documented field names encoded in
+the synthetic server. They are not operational proof of a real Granola account, a real provider answer or a real stock
+host. No real provider, account, agent or host proof was collected for this beta release. Folder membership previews
+read title, visibility, audience and role from `list_meeting_folders` (and re-check them at commit), and `get_account_info`
+binds the active workspace when reported; workspace folder creation and folder membership commits ask freshly every
+time.
 
 ## More
 

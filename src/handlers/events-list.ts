@@ -6,7 +6,7 @@
  */
 import { EVENTS_LIST_INPUT_SCHEMA, PAGE_SCHEMA, parseEventsListInput } from "@we-the-rebel-alliance/plugin-contract/events"
 import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest"
-import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
+import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { LIST_SNAPSHOT_SCHEMA, refuseInput } from "./shared.ts"
 import { PLAN_TTL_MS, SOURCE, listEvents, meetingsList, ownerEmail } from "../provider/meetings.ts"
 import { sourceUnknown } from "../provider/errors.ts"
@@ -29,14 +29,29 @@ const INPUT: JsonSchema = {
 /** The events fields a snapshot read does not take. */
 const SNAPSHOT_ONLY = ["source", "list"] as const
 
+/** The host-asserted grant binding a cursor is tied to, or a fixed marker when the host supplied no grant. */
+function grantBinding(principal: MethodCall["principal"]): string {
+  const pairs =
+    principal?.grants !== undefined && principal.grants !== null && principal.grants.length > 0
+      ? principal.grants
+      : typeof principal?.grantId === "string" && principal.grantId !== "" && typeof principal.grantRev === "number"
+        ? [{ grantId: principal.grantId, grantRev: principal.grantRev }]
+        : []
+  if (pairs.length === 0) return "none"
+  return pairs
+    .map((entry) => `${entry.grantId}:${entry.grantRev}`)
+    .sort()
+    .join(",")
+}
+
 /**
- * `events_list`: one account's page of meetings, oldest first, with a cursor bound to the alias, or the `list`
- * snapshot of recent meeting titles.
+ * `events_list`: one account's page of meetings, oldest first, with a cursor bound to the alias, its provider-reported
+ * current owner and the grant revision, or the `list` snapshot of recent meeting titles.
  */
 export function eventsListHandler(runtime: HandlerRuntime): MethodHandler {
   return {
     description:
-      "List Granola meetings as events, oldest first, with a cursor tied to the account. Pass the cursor a page returned to read what follows it. With list: meetings, answer the recent meeting titles as a list snapshot instead.",
+      "Read Granola meetings as normalised events, oldest first, with a cursor bound to the account, provider-reported current owner and grant revision. Inputs: optional account, source (only granola), since, cursor, limit and scope; list: meetings returns a recent-title snapshot.",
     input: INPUT,
     output: OUTPUT,
     async run(input, call) {
@@ -55,10 +70,12 @@ export function eventsListHandler(runtime: HandlerRuntime): MethodHandler {
       if (!parsed.ok) refuseInput(parsed.problems)
       if (parsed.value.source !== undefined && parsed.value.source !== SOURCE) throw sourceUnknown(parsed.value.source)
       const now = runtime.clock()
-      const owner = await runtime.provider.ensureOwner(call, call.account)
+      // Probe on every read so the cursor binds to the provider-reported current owner, not a remembered alias identity.
+      const owner = (await runtime.provider.probe(call, call.account)).owner
       return listEvents(runtime.provider.reader(call, call.account), rest, {
         alias: call.account,
         owner,
+        grant: grantBinding(call.principal),
         now,
         plan: runtime.provider.planOf(call.account, now, PLAN_TTL_MS),
         plugin: runtime.packageName,

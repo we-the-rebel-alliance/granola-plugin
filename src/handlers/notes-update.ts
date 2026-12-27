@@ -1,17 +1,18 @@
 /**
  * `plan_notes_update` and `commit_notes_update`: preview and commit edits to one meeting's private notes.
  *
- * The preview writes nothing and calls Granola not at all. It checks the meeting, the purpose and every operation, and
- * answers the edits a person will make: append, prepend or replace, in the order Granola applies them. The commit
- * takes only the `planId`, runs `update_private_notes` for the account its plan was made for, and tells every app the
- * meetings source changed.
+ * The preview writes nothing and reads only the documented account answer for the account. It checks the meeting, the
+ * purpose and every operation, binds the observed owner in the plan, and answers the edits a person will make:
+ * append, prepend or replace, in the order Granola applies them. The commit takes only the `planId`, re-reads the
+ * owner, runs `update_private_notes` for the account its plan was made for, and tells every app the meetings source
+ * changed.
  */
 import { COMMIT_INPUT } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest"
-import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
+import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { oneLine } from "../export/render.ts"
 import { writeFacts } from "../provider/changes.ts"
-import { announceChanged, checkBudget, commitAnswer, plannedRequest, planAnswer, UNTRUSTED } from "./actions.ts"
+import { announceChanged, BINDING_SCHEMA, bindingFor, checkBudget, commitAnswer, planAnswer, UNTRUSTED, verifiedPlan } from "./actions.ts"
 import { extraFields, invalidRequest, noteReference, oneOf, prose } from "./notes-shared.ts"
 import type { HandlerRuntime } from "./index.ts"
 
@@ -70,6 +71,12 @@ const OUTPUT = {
     meeting_id: { title: "Meeting", type: "string" },
     purpose: { title: "Purpose", type: "string", enum: PURPOSE },
     operations: { title: "Edits applied", type: "integer", minimum: 1, maximum: MAX_OPS },
+    edits: {
+      title: "Planned edits",
+      type: "array",
+      maxItems: MAX_OPS,
+      items: OPERATION_INPUT,
+    },
     outcome: { title: "Outcome", type: "string" },
     trust: { type: "string", enum: [UNTRUSTED] },
   },
@@ -78,7 +85,7 @@ const OUTPUT = {
 const PLAN_ANSWER = {
   type: "object",
   additionalProperties: false,
-  required: ["method", "account", "output", "changes", "trust", "request"],
+  required: ["method", "account", "output", "changes", "trust", "request", "binding"],
   properties: {
     method: { type: "string", const: "commit_notes_update" },
     account: { type: "string" },
@@ -86,6 +93,7 @@ const PLAN_ANSWER = {
     changes: { type: "array", maxItems: MAX_OPS, items: { type: "string", minLength: 1, maxLength: 500 } },
     trust: { type: "string", const: UNTRUSTED },
     request: INPUT,
+    binding: BINDING_SCHEMA,
   },
 } as const
 
@@ -156,48 +164,57 @@ function toolInput(request: NotesUpdateRequest): Record<string, unknown> {
   }
 }
 
-/** The plan the register kept, checked again so a direct call cannot forge one. */
-function requestOf(call: MethodCall): NotesUpdateRequest {
-  return parseRequest(plannedRequest(call, "commit_notes_update"))
-}
-
 /** The most changes lines a plan may carry: the register refuses a longer list, so a preview caps itself here. */
 const CHANGES_MAX = 20
 
 /** `plan_notes_update`: preview edits to one meeting's private notes, without writing. */
-export function planNotesUpdateHandler(_runtime: HandlerRuntime): MethodHandler {
+export function planNotesUpdateHandler(runtime: HandlerRuntime): MethodHandler {
   return {
     description:
-      "Preview edits to one Granola meeting's private notes: append, prepend or replace, with the purpose that decides whether the AI summary reflects them. It writes nothing and answers the planId commit_notes_update commits. Show the edits to the user first.",
+      "Preview edits to one Granola meeting's private notes. Inputs: meeting_id, operations (1 to 20 append, prepend or replace edits), optional purpose (prep or notes). Reads only account info and writes nothing. Commit with commit_notes_update and its planId.",
     input: INPUT as JsonSchema,
     output: PLAN_ANSWER as JsonSchema,
     async run(input, call) {
       const request = parseRequest(input)
       checkBudget(request as unknown as Record<string, unknown>)
+      const binding = await bindingFor(runtime, call)
+      const previewEdits = request.operations.map((operation) => ({
+        op: operation.op,
+        ...(operation.text === undefined ? {} : { text: operation.text }),
+        ...(operation.oldText === undefined ? {} : { old_text: operation.oldText }),
+        ...(operation.newText === undefined ? {} : { new_text: operation.newText }),
+        ...(operation.replaceAll === undefined ? {} : { replace_all: operation.replaceAll }),
+      }))
       const lines = request.operations.map((operation, index) => {
         const at = `Edit ${index + 1}`
-        if (operation.op === "append") return `${at}: append ${operation.text?.length ?? 0} characters to the end of the private notes of ${request.meetingID}.`
-        if (operation.op === "prepend") return `${at}: add ${operation.text?.length ?? 0} characters at the start of the private notes of ${request.meetingID}.`
-        return `${at}: replace ${operation.oldText?.length ?? 0} characters in the private notes of ${request.meetingID}${operation.replaceAll === true ? ", every occurrence" : ""}.`
+        if (operation.op === "append") return `${at}: append "${oneLine(operation.text ?? "", 160)}" to the end of the private notes of ${request.meetingID}.`
+        if (operation.op === "prepend") return `${at}: add "${oneLine(operation.text ?? "", 160)}" at the start of the private notes of ${request.meetingID}.`
+        const every = operation.replaceAll === true ? ", every occurrence" : ""
+        if (operation.newText === "") {
+          return `${at}: delete "${oneLine(operation.oldText ?? "", 160)}" from the private notes of ${request.meetingID}${every}.`
+        }
+        return `${at}: replace "${oneLine(operation.oldText ?? "", 120)}" with "${oneLine(operation.newText ?? "", 120)}" in the private notes of ${request.meetingID}${every}.`
       })
       if (request.purpose === "notes") lines.push("The AI summary reflects these notes once it is generated again.")
       // The register keeps at most 20 changes: a plan with 20 edits and a purpose note would make 21, so the tail is
       // summarised rather than dropped, and the count is always the person's own.
       const changes = lines.length <= CHANGES_MAX ? lines : [...lines.slice(0, CHANGES_MAX - 1), `...and ${lines.length - (CHANGES_MAX - 1)} more changes.`]
       return planAnswer(
+        binding,
         "commit_notes_update",
-        call.account,
-        { account: call.account, meeting_id: request.meetingID, purpose: request.purpose, operations: request.operations.length, trust: UNTRUSTED },
+        {
+          account: binding.account,
+          meeting_id: request.meetingID,
+          purpose: request.purpose,
+          operations: request.operations.length,
+          // The plan holds the request too, so long texts are shown shortened in `changes` only.
+          ...(Buffer.byteLength(JSON.stringify(previewEdits)) > 24_000 ? {} : { edits: previewEdits }),
+          trust: UNTRUSTED,
+        },
         {
           meeting_id: request.meetingID,
           purpose: request.purpose,
-          operations: request.operations.map((operation) => ({
-            op: operation.op,
-            ...(operation.text === undefined ? {} : { text: operation.text }),
-            ...(operation.oldText === undefined ? {} : { old_text: operation.oldText }),
-            ...(operation.newText === undefined ? {} : { new_text: operation.newText }),
-            ...(operation.replaceAll === undefined ? {} : { replace_all: operation.replaceAll }),
-          })),
+          operations: previewEdits,
         },
         changes,
       )
@@ -209,19 +226,19 @@ export function planNotesUpdateHandler(_runtime: HandlerRuntime): MethodHandler 
 export function commitNotesUpdateHandler(runtime: HandlerRuntime): MethodHandler {
   return {
     description:
-      "Commit a plan_notes_update: apply the same edits to the same meeting's private notes, as the account its plan was made for. It takes only the planId plan_notes_update answered.",
+      "Commit a plan_notes_update preview against the same Granola meeting's private notes, as the plan's account. Input: planId only. Emits changed only when Granola reports the write changed something.",
     input: COMMIT_INPUT as JsonSchema,
     output: COMMIT_ANSWER as JsonSchema,
     async run(_input, call) {
-      const request = requestOf(call)
+      const request = (await verifiedPlan(runtime, call, "commit_notes_update", parseRequest)).request
       const facts = writeFacts(await runtime.provider.call(call, call.account, "update_private_notes", toolInput(request)))
-      await announceChanged(call, "notes-update")
+      await announceChanged(call, facts, "notes-update")
       return commitAnswer(call.account, {
         account: call.account,
         meeting_id: facts.meetingID ?? request.meetingID,
         purpose: request.purpose,
         operations: request.operations.length,
-        ...(facts.outcome === undefined ? {} : { outcome: oneLine(facts.outcome, 64) }),
+        outcome: oneLine(facts.outcome, 64),
         trust: UNTRUSTED,
       })
     },

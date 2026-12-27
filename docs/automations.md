@@ -6,7 +6,7 @@ the suggested interval; a provider's own floor, when it states one, is the minim
 <!-- generated:automations -->
 | Source | Method | Provider floor | Suggested | Signals |
 |---|---|---|---|---|
-| `granola.meetings` | `tools.granola.events_list` | none | 5 min | none |
+| `granola.meetings` | `tools.granola.events_list` | none | 5 min | `bus` |
 <!-- /generated:automations -->
 
 ## The recipe
@@ -30,8 +30,8 @@ const page = await tools.granola.events_list({
 state.cursor = page.cursor
 ```
 
-A cursor is bound to the plugin, source, account and scope. Do not share one between accounts: the plugin refuses it
-with `CURSOR_INVALID`.
+A cursor is bound to the plugin, source, account, provider-reported current owner and host grant revision. Do not
+share one between accounts, owners or grant revisions: the plugin refuses it with `CURSOR_INVALID`.
 
 ## Free plan and gap
 
@@ -48,7 +48,9 @@ fresh list, not for a timer: a timer reads the events source, which carries a cu
 
 ## After a write
 
-Every commit of the seven Granola writes emits `changed` for `granola.meetings`, with the alias that made the change.
-The nudge carries no content: a subscriber reads `events_list` again and finds the note's new title, summary or folder
-membership. The nudge is best effort, because the write has already happened, so a missed nudge costs one re-read and
-never a lost change.
+Every commit of an offered Granola write emits `changed` for `granola.meetings` only when the provider observed an
+actual change, with the alias that made the change. A malformed or unknown answer, a thrown write call, an explicit
+failure or an unchanged outcome emits nothing, and a failed or uncertain write returns non-retryable `PLAN_USED` and
+is never retried. The nudge carries no
+content: a subscriber reads `events_list` again and finds the note's new title or summary. The nudge is best effort,
+because the write has already happened, so a missed nudge costs one re-read and never a lost change.

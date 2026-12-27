@@ -5,12 +5,16 @@
  * token. This module is the only place the server URL is named, and the only place that turns an alias into a server
  * name and a tool id. It never reads a credential.
  */
+import { randomUUID } from "node:crypto"
 import type { Plugin } from "@opencode/plugin"
 import type { ToolContext } from "@opencode/plugin/promise/tool"
 import { accountName, redactReason, type AccountState } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import type { Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
-import { accountEmail, accountPlan, accountScopes } from "./granola.ts"
+import { toolAction } from "@we-the-rebel-alliance/plugin-contract/access"
+import type { McpActionAllowance } from "@we-the-rebel-alliance/plugin-contract/register"
+import { isWriteTool } from "./changes.ts"
+import { accountEmail, accountPlan, accountScopes, accountWorkspace, type AccountWorkspace } from "./granola.ts"
 
 /** Granola's official remote MCP server. Every alias registers the same endpoint under its own server name. */
 export const MCP_URL = "https://mcp.granola.ai/mcp"
@@ -24,7 +28,6 @@ export interface ProviderContext {
   readonly mcp: Pick<Plugin.Context["mcp"], "list">
   readonly integration?: {
     readonly connection: Pick<Plugin.Context["integration"]["connection"], "active">
-    readonly get?: Plugin.Context["integration"]["get"]
   }
 }
 
@@ -59,9 +62,11 @@ interface ServerState {
 /** A tool read bound to one call and one alias. */
 export type Read = (tool: string, input: Record<string, unknown>) => Promise<Result>
 
-/** What `get_account_info` names for an alias. */
+/** What documented `get_account_info` and host account naming give for an alias: its server, owner, workspace, scopes and plan. */
 interface AccountRead {
+  readonly server: string
   readonly owner: Owner
+  readonly workspace?: AccountWorkspace
   readonly scopes?: readonly string[]
   readonly plan?: string
 }
@@ -82,8 +87,6 @@ export interface Provider {
   revoke(alias: string): void
   /** Read `get_account_info`, record the owner and plan for the alias, and return them. */
   probe(call: CallContext, alias: string): Promise<AccountRead>
-  /** Ensure the alias's owner is known: the cached one, or one `get_account_info` read. */
-  ensureOwner(call: CallContext, alias: string): Promise<Owner>
   /** Record the signed-in email a `get_meetings` answer named; another email for the alias is ACCOUNT_MISMATCH. */
   recordEmail(alias: string, email: string, plan?: string): Owner
   /** Whether the alias's MCP server currently offers a tool. */
@@ -104,22 +107,28 @@ const UNAVAILABLE = (what: string) => ({
   next: "Try again; if it keeps failing, check the plugin's status.",
 })
 
+const UNCERTAIN_WRITE = (tool: string, alias: string, reason: string) => ({
+  code: "PLAN_USED" as const,
+  what: `Granola's ${tool} failed for ${alias} without a readable outcome, so the outcome is uncertain and the change may or may not have happened: ${reason}`,
+  next: "Check the change in Granola before any new attempt; this plan cannot be replayed or retried.",
+})
+
 /** The tool id OpenCode gives an MCP tool: the server name, an underscore, and the tool's own name. */
 function toolID(server: string, tool: string): string {
   return `${server.replaceAll(".", "_")}_${tool}`
 }
 
 /** A provider over OpenCode's MCP tool executors and connection list. */
-export function createProvider(context: ProviderContext, plugin: string, clock: () => number = Date.now): Provider {
+export function createProvider(context: ProviderContext, plugin: string, clock: () => number = Date.now, mcpAllowance?: McpActionAllowance): Provider {
   const owners = new Map<string, Owner>()
   const plans = new Map<string, { readonly plan: string | undefined; readonly at: number }>()
 
-  const toolContext = (call: CallContext): ToolContext =>
+  const toolContext = (call: CallContext, id: string): ToolContext =>
     ({
       sessionID: call.sessionID,
       agent: call.agent,
       messageID: call.messageID,
-      id: call.id,
+      id,
       signal: call.signal,
       progress: (update: Record<string, unknown>) => call.progress(update),
       codemode: call.door === "codemode",
@@ -153,16 +162,22 @@ export function createProvider(context: ProviderContext, plugin: string, clock: 
       if (state.state === "needs_sign_in") throw new SourceError(SIGN_IN(server))
       throw new SourceError(UNAVAILABLE(`${server} does not offer ${tool} for ${alias}${state.reason === undefined ? "" : ` (${state.reason})`}`))
     }
+    const innerId = `call_${randomUUID()}`
+    const release = mcpAllowance?.dispatch(innerId, toolAction(server, tool))
     try {
-      return await found.execute(input as never, toolContext(callContext))
+      return await found.execute(input as never, toolContext(callContext, innerId))
     } catch (error) {
-      if (error instanceof SourceError) throw error
-      const state = await serverState(alias)
+      if (!isWriteTool(tool) && error instanceof SourceError) throw error
       const reason = redactReason(error instanceof Error ? error.message : String(error))
+      // A thrown write may have reached Granola before the connection failed: refuse as uncertain, never as a retry.
+      if (isWriteTool(tool)) throw new SourceError(UNCERTAIN_WRITE(tool, alias, reason))
+      const state = await serverState(alias)
       if (state.state === "needs_sign_in" || /needs? (?:auth|sign-in)|unauthori[sz]ed|\b401\b/i.test(reason)) {
         throw new SourceError(SIGN_IN(server))
       }
       throw new SourceError(UNAVAILABLE(`Granola's ${tool} failed for ${alias}: ${reason}`))
+    } finally {
+      release?.()
     }
   }
 
@@ -202,14 +217,15 @@ export function createProvider(context: ProviderContext, plugin: string, clock: 
     }
     const plan = accountPlan(result)
     const owner = recordEmail(alias, email, plan)
+    const workspace = accountWorkspace(result)
     const scopes = accountScopes(result)
-    return { owner, ...(scopes === undefined ? {} : { scopes }), ...(plan === undefined ? {} : { plan }) }
-  }
-
-  async function ensureOwner(callContext: CallContext, alias: string): Promise<Owner> {
-    const known = owners.get(alias)
-    if (known !== undefined) return known
-    return (await probe(callContext, alias)).owner
+    return {
+      server: accountName(plugin, alias),
+      owner,
+      ...(workspace === undefined ? {} : { workspace }),
+      ...(scopes === undefined ? {} : { scopes }),
+      ...(plan === undefined ? {} : { plan }),
+    }
   }
 
   /** The plan a probe recorded for an alias within `ttlMs`; undefined when none is, or it named none. */
@@ -265,7 +281,6 @@ export function createProvider(context: ProviderContext, plugin: string, clock: 
     accountInfo,
     revoke,
     probe,
-    ensureOwner,
     recordEmail,
     planOf,
     has,

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, test } from "node:test"
+import { ACCOUNTS, NOW, createFakeMCP } from "./support/granola.ts"
 import { refusal, runHandler, testRuntime, type TestRuntime } from "./support/runtime.ts"
 
 const roots: string[] = []
@@ -29,12 +30,12 @@ async function exportViaPlan(runtime: TestRuntime["runtime"], input: Record<stri
   return (await commit(runtime, await preview(runtime, input, account), account)).output
 }
 
-test("a preview writes nothing, and its commit writes one Markdown file with notes, transcript and a checksum", async () => {
+test("a preview writes nothing and reads only the identity, and its commit writes one Markdown file with notes, transcript and a checksum", async () => {
   const exportDirectory = join(tempRoot(), "Granola")
   const { runtime, fake } = testRuntime({ exportDirectory })
   const planned = await preview(runtime, { meeting_ids: ["m-01"], content: "both" }, "work")
   assert.equal(existsSync(exportDirectory), false, "the preview creates no folder")
-  assert.deepEqual(fake.calls, [], "the preview reads no meeting")
+  assert.deepEqual(fake.calls.map((call) => call.tool), ["get_account_info"], "the preview reads only the documented account answer, never a meeting")
   const shown = planned["output"] as { path: string; meeting_ids: string[]; content: string; overwrite: boolean }
   assert.equal(shown.path.startsWith(exportDirectory), true)
   assert.deepEqual(shown.meeting_ids, ["m-01"])
@@ -56,6 +57,31 @@ test("a preview writes nothing, and its commit writes one Markdown file with not
   assert.match(text, /## Kickoff/)
   assert.match(text, /Speaker A: Welcome to the weekly sync\./)
   assert.equal(result.bytes, Buffer.byteLength(text))
+})
+
+test("a transcript export includes quoted speech and its line breaks verbatim", async () => {
+  const exportDirectory = join(tempRoot(), "Granola")
+  const transcript = "Speaker A [00:00:00]: \"We ship on Friday,\" said Ada.\nSpeaker B [00:00:05]: It's \"quoted\" text & <tags>."
+  const fake = createFakeMCP(
+    {
+      work: {
+        ...ACCOUNTS.work!,
+        answers: {
+          get_meeting_transcript: JSON.stringify({ meeting_id: "m-01", title: "Quoted sync", transcript, total_chars: transcript.length, truncated: false }),
+        },
+      },
+      personal: ACCOUNTS.personal!,
+    },
+    { now: NOW },
+  )
+  const { runtime, fake: calls } = testRuntime({ exportDirectory, fake })
+  const result = await exportViaPlan(runtime, { meeting_ids: ["m-01"], content: "transcript" }, "work")
+  const text = readFileSync(result.path, "utf8")
+  assert.match(text, /^# Granola meeting transcripts/m)
+  assert.match(text, /## Quoted sync/)
+  assert.ok(text.includes('Speaker A [00:00:00]: "We ship on Friday," said Ada.'), "the quoted transcript keeps its quotes")
+  assert.ok(text.includes('Speaker B [00:00:05]: It\'s "quoted" text & <tags>.'), "the transcript keeps its second line")
+  assert.equal(calls.calls.some((call) => call.tool === "get_meetings"), false, "a transcript-only export reads no notes")
 })
 
 test("a transcript the plan does not include falls back to the notes and says why", async () => {

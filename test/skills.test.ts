@@ -28,6 +28,30 @@ test("reads every skills/<name>/SKILL.md from the package root", () => {
   )
 })
 
+test("both skills send account on every plan_* call and describe folder visibility checks", () => {
+  const skills = readSkills()
+  const granola = skills.find((skill) => skill.id === "granola")
+  const brief = skills.find((skill) => skill.id === "granola-meeting-brief")
+  assert.ok(granola && brief)
+  assert.match(granola.content, /every `plan_\*` method/)
+  assert.match(granola.content, /hook-guarded/)
+  assert.match(granola.content, /list_meeting_folders/)
+  assert.match(granola.content, /title, visibility and audience/)
+  assert.match(brief.content, /pass `account`\s+to every `plan_\*` call/)
+  assert.match(brief.content, /title, visibility and audience in `list_meeting_folders`/)
+})
+
+test("the granola skill names the write-class raw tools and never tells an agent to retry an uncertain write", () => {
+  const granola = readSkills().find((skill) => skill.id === "granola")
+  assert.ok(granola)
+  assert.match(granola.content, /`update_folder`\s+and `update_summary` are class `write`/)
+  assert.match(granola.content, /have no verified preview\s+and commit pair/)
+  assert.doesNotMatch(granola.content, /deliberately unavailable/)
+  assert.match(granola.content, /raw mutating MCP tools a declared\s+action commits are hook-guarded/)
+  assert.doesNotMatch(granola.content, /did not answer; try again/)
+  assert.match(granola.content, /do not retry the plan/)
+})
+
 test("parses folded and literal block descriptions from the front matter", () => {
   const skills = readSkills(
     tree({

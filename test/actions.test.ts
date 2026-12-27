@@ -1,10 +1,12 @@
 /**
- * The seven Granola write actions, from their preview through their commit.
+ * The Granola write actions, from their preview through their commit.
  *
  * Each test drives a handler directly, the way the register runs it after resolving the account, so it proves what the
- * preview answers, that the preview writes nothing and calls Granola not at all, that the commit runs the one tool the
- * manifest names with the request the plan held, that the change reaches the bus, and that a forged or crossed plan is
- * refused. The account the plan was made for is the commit's account, because the register resolves it from the plan.
+ * preview answers, that the preview writes nothing and reads only the documented account answer, that the commit
+ * re-reads the owner and runs the one tool the manifest names with the request the plan held, that the change reaches
+ * the bus, and that a forged or crossed plan is refused. The account the plan was made for is the commit's account,
+ * because the register resolves it from the plan. Folder membership previews and commits are covered beside the
+ * other writes: both ask every time and check title, visibility, audience and role in `list_meeting_folders`.
  */
 import assert from "node:assert/strict"
 import { test } from "node:test"
@@ -12,7 +14,7 @@ import type { PermissionRule } from "@we-the-rebel-alliance/plugin-contract/acce
 import { register, type MethodCall, type RegisterContext } from "@we-the-rebel-alliance/plugin-contract/register"
 import { handlersFor } from "../src/handlers/index.ts"
 import { manifest } from "../src/manifest.ts"
-import { ACCOUNTS, PAID_PLAN, createFakeMCP } from "./support/granola.ts"
+import { ACCOUNTS, PAID_PLAN, WORK_EMAIL, createFakeMCP } from "./support/granola.ts"
 import { refusal, runHandler, testRuntime } from "./support/runtime.ts"
 
 interface ActionCase {
@@ -43,8 +45,8 @@ const CASES: readonly ActionCase[] = [
     operation: "update_private_notes",
     input: { meeting_id: NOTE, purpose: "notes", operations: [{ op: "append", text: "Recorded from the retro." }] },
     holds: { meeting_id: NOTE, purpose: "notes", operations: [{ op: "append", text: "Recorded from the retro." }] },
-    change: /append 24 characters to the end of the private notes of m-01/,
-    previewOutput: { meeting_id: NOTE, purpose: "notes", operations: 1 },
+    change: /append "Recorded from the retro\." to the end of the private notes of m-01/,
+    previewOutput: { meeting_id: NOTE, purpose: "notes", operations: 1, edits: [{ op: "append", text: "Recorded from the retro." }] },
     commitOutput: { meeting_id: NOTE, purpose: "notes", operations: 1, outcome: "updated" },
   },
   {
@@ -91,37 +93,11 @@ const CASES: readonly ActionCase[] = [
     previewOutput: { title: "Pilot", visibility: "private" },
     commitOutput: { folder_id: FOLDER, title: "Pilot", visibility: "private", outcome: "created" },
   },
-  {
-    id: "granola.folder-add",
-    preview: "plan_folder_add",
-    commit: "commit_folder_add",
-    operation: "add_note_to_folder",
-    input: { meeting_id: NOTE, folder_id: FOLDER },
-    holds: { meeting_id: NOTE, folder_id: FOLDER },
-    change: /Add the note m-01 to the folder fol-synthetic-01/,
-    previewOutput: { meeting_id: NOTE, folder_id: FOLDER },
-    commitOutput: { meeting_id: NOTE, folder_id: FOLDER, outcome: "added" },
-  },
-  {
-    id: "granola.folder-remove",
-    preview: "plan_folder_remove",
-    commit: "commit_folder_remove",
-    operation: "remove_note_from_folder",
-    input: { meeting_id: NOTE, folder_id: FOLDER },
-    holds: { meeting_id: NOTE, folder_id: FOLDER },
-    change: /Remove the note m-01 from the folder fol-synthetic-01/,
-    previewOutput: { meeting_id: NOTE, folder_id: FOLDER },
-    commitOutput: { meeting_id: NOTE, folder_id: FOLDER, outcome: "removed" },
-  },
 ]
 
-/** The tool input a commit sends Granola, which names a note as `note_id` where the request names a meeting. */
+/** The tool input a commit sends Granola, which is the request the preview kept. */
 function toolInputOf(testCase: ActionCase): Record<string, unknown> {
-  const request = testCase.holds
-  if (testCase.operation === "add_note_to_folder" || testCase.operation === "remove_note_from_folder") {
-    return { note_id: request.meeting_id, folder_id: request.folder_id }
-  }
-  return request
+  return testCase.holds
 }
 
 /** A bus that records each event, so a commit's nudge is visible. */
@@ -155,8 +131,6 @@ function reasonOf(id: string): string {
     "granola.title-update": "title-update",
     "granola.summary-generate": "summary-generate",
     "granola.folder-create": "folder-create",
-    "granola.folder-add": "folder-add",
-    "granola.folder-remove": "folder-remove",
   }
   const reason = reasons[id]
   assert.ok(reason, `${id} names a reason`)
@@ -180,8 +154,9 @@ for (const testCase of CASES) {
     assert.equal(output.account, "work")
     const changes = answer.changes as string[]
     assert.ok(changes.some((change) => testCase.change.test(change)), `${testCase.id}'s changes say what it does`)
-    // The preview calls Granola not at all: a plan is a check of the request, never a read.
-    assert.deepEqual(fake.calls, [], `${testCase.preview} reads no Granola tool`)
+    // The preview reads only the documented account answer: no write runs.
+    assert.deepEqual(fake.calls.map((call) => call.tool), ["get_account_info"], `${testCase.preview} reads only the documented account answer`)
+    assert.equal(fake.calls.some((call) => call.tool === testCase.operation), false, `${testCase.preview} performs no write`)
   })
 
   test(`${testCase.id}'s preview refuses an unsupported field`, async () => {
@@ -203,17 +178,20 @@ for (const testCase of CASES) {
       assert.deepEqual(output[key], value, `${testCase.id}'s commit answer names ${key}`)
     }
     assert.equal(output.account, "work")
-    // The commit ran exactly the tool the manifest names, as the account the plan was made for.
-    assert.equal(fake.calls.length, 1)
-    assert.equal(fake.calls[0]?.tool, testCase.operation)
-    assert.equal(fake.calls[0]?.server, "granola-work")
-    assert.deepEqual(fake.calls[0]?.input, toolInputOf(testCase))
+    // The commit reauthenticated and ran exactly the tool the manifest names, as the account the plan was made for.
+    const writes = fake.calls.filter((call) => call.tool === testCase.operation)
+    assert.equal(writes.length, 1)
+    assert.equal(writes[0]?.tool, testCase.operation)
+    assert.equal(writes[0]?.server, "granola-work")
+    assert.deepEqual(writes[0]?.input, toolInputOf(testCase))
+    assert.equal(fake.calls.at(-1)?.tool, testCase.operation, "the write is the commit's last provider call")
     assert.deepEqual(events, [{ event: "changed", data: { capability: "granola.meetings", account: "work", reason: reasonOf(testCase.id) } }])
   })
 
   test(`${testCase.id}'s commit refuses a plan another preview answered, or none`, async () => {
     const { runtime, fake } = testRuntime()
     const kept = await plan(runtime, testCase)
+    const before = fake.calls.length
     const wrongMethod = await refusal(() => runHandler(runtime, testCase.commit, { planId: "p" }, "work", commitCall("work", { ...kept, method: "export_markdown" }, recordingBus().bus)))
     assert.match(wrongMethod, /^PLAN_INVALID: /)
     assert.match(wrongMethod, /Next step: /)
@@ -221,7 +199,7 @@ for (const testCase of CASES) {
     assert.match(noRequest, /^PLAN_INVALID: /)
     const noPlan = await refusal(() => runHandler(runtime, testCase.commit, { planId: "p" }, "work"))
     assert.match(noPlan, /^PLAN_INVALID: /)
-    assert.deepEqual(fake.calls, [], `${testCase.commit} calls Granola only with a valid plan`)
+    assert.equal(fake.calls.length, before, `${testCase.commit} calls Granola only with a valid plan`)
   })
 }
 
@@ -238,17 +216,35 @@ test("the preview's changes are the confirmation a person sees, and every output
   }
 })
 
-test("the folder writes say that adding shares and that removing may revoke access", async () => {
-  const { runtime } = testRuntime()
-  const find = (id: string): ActionCase => {
-    const found = CASES.find((entry) => entry.id === id)
-    assert.ok(found, `${id} is a case`)
-    return found
+test("folder membership previews and commits read list_meeting_folders and report title, visibility and audience", async () => {
+  const { runtime, fake } = testRuntime()
+  for (const [preview, commit, operation, outcome] of [
+    ["plan_folder_add", "commit_folder_add", "add_note_to_folder", "added"],
+    ["plan_folder_remove", "commit_folder_remove", "remove_note_from_folder", "removed"],
+  ] as const) {
+    const planned = (await runHandler(runtime, preview, { meeting_id: NOTE, folder_id: FOLDER }, "work")) as Record<string, unknown> & {
+      changes: string[]
+      request: Record<string, unknown>
+    }
+    assert.deepEqual(planned.request, { meeting_id: NOTE, folder_id: FOLDER })
+    assert.ok(planned.changes.some((line) => line.includes('folder "Pilot"')), preview)
+    assert.ok(planned.changes.some((line) => line.includes("visibility: private, audience: Only you, your role: owner")), preview)
+    assert.deepEqual(fake.calls.map((call) => call.tool).slice(0, 2), ["get_account_info", "list_meeting_folders"], preview)
+    assert.equal(fake.calls.some((call) => call.tool === operation), false, `${preview} writes nothing`)
+    const { bus, events } = recordingBus()
+    const committed = (await runHandler(runtime, commit, { planId: "plan_test" }, "work", { plan: planned, bus })) as {
+      output: Record<string, unknown>
+    }
+    assert.equal(committed.output.meeting_id, NOTE)
+    assert.equal(committed.output.folder_id, FOLDER)
+    assert.equal(committed.output.outcome, outcome)
+    assert.deepEqual(fake.calls.at(-1)?.input, { note_id: NOTE, folder_id: FOLDER })
+    assert.deepEqual(events, [{ event: "changed", data: { capability: "granola.meetings", account: "work", reason: operation === "add_note_to_folder" ? "folder-add" : "folder-remove" } }])
   }
-  const add = (await plan(runtime, find("granola.folder-add"))) as { changes: string[] }
-  assert.ok(add.changes.some((change) => /Everyone who can see the folder then sees this note/.test(change)))
-  const remove = (await plan(runtime, find("granola.folder-remove"))) as { changes: string[] }
-  assert.ok(remove.changes.some((change) => /may revoke the folder-derived access other people had/.test(change)))
+  const created = (await runHandler(runtime, "plan_folder_create", { title: "Pilot" }, "work")) as Record<string, unknown> & { changes: string[] }
+  assert.ok(created.changes.some((change) => /Only you can see the private folder/.test(change)))
+  assert.equal(created.changes.some((change) => /undo/i.test(change)), false, "folder-create claims no undo")
+  assert.equal(Object.hasOwn(created, "folder"), false, "the plan carries no undeclared folder property")
 })
 
 test("the note-create preview refuses a whole transcript with no title, no start, or a guessed start", async () => {
@@ -318,7 +314,7 @@ test("the notes-update preview refuses a request whose plan would not fit, namin
   assert.match(huge, /Next step: Send less text in one change/)
 })
 
-test("a folder write refuses a reference with whitespace or control characters", async () => {
+test("a folder preview still refuses a reference with whitespace or control characters", async () => {
   const { runtime } = testRuntime()
   const spaced = await refusal(() => runHandler(runtime, "plan_folder_add", { meeting_id: "m 01", folder_id: FOLDER }, "work"))
   assert.match(spaced, /^INPUT_INVALID: meeting_id is not a meeting ID/)
@@ -336,11 +332,118 @@ test("a title write refuses an empty or over-long title, and a visibility outsid
   assert.match(hidden, /^INPUT_INVALID: visibility is not one of private, workspace/)
 })
 
-test("a workspace folder's preview says everyone in the workspace will see it", async () => {
+test("a workspace folder previews and commits with workspace visibility details", async () => {
+  const { runtime, fake } = testRuntime()
+  const planned = (await runHandler(runtime, "plan_folder_create", { title: "Pilot", visibility: "workspace" }, "work")) as Record<string, unknown> & {
+    changes: string[]
+    request: Record<string, unknown>
+  }
+  assert.equal(planned.request["visibility"], "workspace")
+  assert.ok(planned.changes.includes("Everyone in the workspace can see this folder and any note added to it."))
+  assert.equal(fake.calls.some((call) => call.tool === "create_folder"), false, "the preview writes nothing")
+  const { bus, events } = recordingBus()
+  const committed = (await runHandler(runtime, "commit_folder_create", { planId: "plan_test" }, "work", { plan: planned, bus })) as {
+    output: Record<string, unknown>
+  }
+  assert.equal(committed.output.visibility, "workspace")
+  assert.equal(committed.output.outcome, "created")
+  assert.deepEqual(fake.calls.at(-1)?.input, { title: "Pilot", visibility: "workspace" })
+  assert.equal(events.length, 1)
+})
+
+test("already_exists, already_imported and not_in_folder are normal unchanged answers, not uncertain outcomes", async () => {
+  for (const [preview, commit, tool, input, providerAnswer, idField, expectedId] of [
+    [
+      "plan_folder_create",
+      "commit_folder_create",
+      "create_folder",
+      { title: "Pilot" },
+      { outcome: "already_exists", folder_id: "fol-existing-01" },
+      "folder_id",
+      "fol-existing-01",
+    ],
+    [
+      "plan_note_create",
+      "commit_note_create",
+      "create_meeting_note_from_transcript",
+      { transcript: TRANSCRIPT, title: "Weekly sync", meeting_started_at: "2026-11-05T09:30:00Z", source: { app: "wispr", meeting_id: "w-1" } },
+      { outcome: "already_imported", meeting_id: "not-existing-01" },
+      "meeting_id",
+      "not-existing-01",
+    ],
+    [
+      "plan_folder_remove",
+      "commit_folder_remove",
+      "remove_note_from_folder",
+      { meeting_id: NOTE, folder_id: FOLDER },
+      { outcome: "not_in_folder", note_id: NOTE, folder_id: FOLDER },
+      "folder_id",
+      FOLDER,
+    ],
+  ] as const) {
+    const { runtime } = testRuntime({
+      fake: createFakeMCP({
+        work: {
+          email: WORK_EMAIL,
+          plan: "business",
+          meetings: [],
+          answers: { [tool]: JSON.stringify(providerAnswer) },
+        },
+      }),
+    })
+    const planned = await runHandler(runtime, preview, input, "work")
+    const { bus, events } = recordingBus()
+    const committed = (await runHandler(runtime, commit, { planId: "plan_test" }, "work", { plan: planned, bus })) as {
+      output: Record<string, unknown>
+    }
+    assert.equal(committed.output.outcome, providerAnswer.outcome, tool)
+    assert.equal(committed.output[idField], expectedId, tool)
+    assert.equal(events.length, 0, `${providerAnswer.outcome} emits no changed event`)
+  }
+})
+
+test("plan_note_create shows attendees and allow_duplicate without contradicting deduplication", async () => {
   const { runtime } = testRuntime()
-  const answer = (await runHandler(runtime, "plan_folder_create", { title: "Pilot", visibility: "workspace" }, "work")) as { changes: string[]; request: Record<string, unknown> }
-  assert.equal(answer.request.visibility, "workspace")
-  assert.ok(answer.changes.some((change) => /Everyone in the workspace sees the folder/.test(change)))
+  const planned = (await runHandler(
+    runtime,
+    "plan_note_create",
+    {
+      transcript: TRANSCRIPT,
+      title: "Weekly sync",
+      meeting_started_at: "2026-11-05T09:30:00Z",
+      attendees: [{ name: "Ada Example", email: "ada@example.test" }],
+      source: { app: "wispr", meeting_id: "w-1" },
+      allow_duplicate: true,
+    },
+    "work",
+  )) as { changes: string[]; output: Record<string, unknown> }
+  assert.ok(planned.changes.some((line) => line.includes("Ada Example <ada@example.test>")), "attendees shown in changes")
+  assert.ok(planned.changes.some((line) => line.includes("allow_duplicate is true")), "allow_duplicate shown in changes")
+  assert.equal(planned.changes.some((line) => line.includes("returns this note instead of making a second one")), false, "no contradicting dedupe line")
+  assert.equal(planned.output["allow_duplicate"], true)
+  assert.deepEqual(planned.output["attendees"], ["Ada Example <ada@example.test>"])
+})
+
+test("plan_notes_update shows delete when new_text is empty and includes old and new text", async () => {
+  const { runtime } = testRuntime()
+  const planned = (await runHandler(
+    runtime,
+    "plan_notes_update",
+    {
+      meeting_id: NOTE,
+      operations: [
+        { op: "replace", old_text: "secret phrase", new_text: "", replace_all: true },
+        { op: "replace", old_text: "old line", new_text: "new line" },
+      ],
+    },
+    "work",
+  )) as { changes: string[]; output: Record<string, unknown> }
+  assert.ok(planned.changes.some((line) => line.includes('delete "secret phrase"') && line.includes("every occurrence")), "deletion says delete and names old text")
+  assert.ok(planned.changes.some((line) => line.includes('replace "old line" with "new line"')), "replacement names both old and new text")
+  assert.deepEqual(planned.output["edits"], [
+    { op: "replace", old_text: "secret phrase", new_text: "", replace_all: true },
+    { op: "replace", old_text: "old line", new_text: "new line" },
+  ])
 })
 
 // BLOCKER 1: a person's text keeps its newlines and tabs. A transcript is one utterance per line and a note is
@@ -395,14 +498,15 @@ test("plan_notes_update leaves a small edit list unsnipped", async () => {
 
 // A plan belongs to the account its preview was made for. The commit resolves its account from the plan, so a plan the
 // register kept for another alias is refused before the tool runs.
-test("a commit refuses a plan another account made, before it calls Granola", async () => {
+test("a commit refuses a plan another account made, before it calls Granola for the commit", async () => {
   const { runtime, fake } = testRuntime()
   const kept = (await runHandler(runtime, "plan_title_update", { meeting_id: NOTE, title: "Kickoff, renamed" }, "work")) as Record<string, unknown>
+  const before = fake.calls.length
   const crossed = await refusal(() => runHandler(runtime, "commit_title_update", { planId: "p" }, "personal", { plan: kept }))
   assert.match(crossed, /^PLAN_INVALID: /)
   assert.match(crossed, /was made for another account than personal/)
   assert.match(crossed, /Next step: /)
-  assert.deepEqual(fake.calls, [], "no Granola tool runs for a plan made for another account")
+  assert.equal(fake.calls.length, before, "no Granola tool runs for a plan made for another account")
 })
 
 /**
@@ -430,7 +534,7 @@ async function registerAndPreview(runtime: ReturnType<typeof testRuntime>["runti
     },
     tool: {
       async transform(callback: (editor: unknown) => void) {
-        callback({ namespace: () => {}, add: () => {} })
+        callback({ list: () => [], update: () => {}, namespace: () => {}, add: () => {} })
         return { dispose: async () => {} }
       },
     },
@@ -526,4 +630,52 @@ test("a folder description loses control characters and is shown in the preview 
   }
   assert.equal(answer.request["description"], "Pilot notes\nfor Q4", "the bell is removed and the newline stays")
   assert.ok(answer.changes.some((change) => /Its description reads: Pilot notes for Q4\./.test(change)))
+})
+
+// A provider update that answers prose, an empty object or a malformed word cannot prove the change happened. The
+// commit refuses with an uncertain outcome, emits no changed nudge, and leaves the plan spent rather than retrying.
+test("a malformed provider write response refuses every write as uncertain and emits no changed nudge", async () => {
+  const malformed = ["update_private_notes", "create_meeting_note_from_transcript", "update_meeting_title", "generate_summary", "create_folder"]
+  for (const testCase of CASES) {
+    for (const answer of ["plain prose", "{}", JSON.stringify({ outcome: "not a word" }), JSON.stringify({ outcome: "bad word", status: "updated" })]) {
+      const fake = createFakeMCP(
+        {
+          work: {
+            ...ACCOUNTS["work"]!,
+            answers: Object.fromEntries(malformed.map((tool) => [tool, tool === testCase.operation ? answer : JSON.stringify({ outcome: "updated", meeting_id: NOTE, folder_id: FOLDER, id: FOLDER })])),
+          },
+          personal: ACCOUNTS["personal"]!,
+        },
+        { now: 0 },
+      )
+      const { runtime } = testRuntime({ fake })
+      const kept = await plan(runtime, testCase)
+      const { bus, events } = recordingBus()
+      const message = await refusal(() => runHandler(runtime, testCase.commit, { planId: "p" }, "work", commitCall("work", kept, bus)))
+      assert.match(message, /^PLAN_USED: /, `${testCase.id}: ${answer}`)
+      assert.match(message, /outcome is uncertain and the change may or may not have happened/, testCase.id)
+      assert.match(message, /Next step: Check the change in Granola/, testCase.id)
+      assert.doesNotMatch(message, /Try again/, testCase.id)
+      assert.deepEqual(events, [], `${testCase.id} emits no changed nudge for an unreadable answer`)
+    }
+  }
+})
+
+test("a provider write outcome that made no change emits no changed nudge, while an observed change does", async () => {
+  const unchanged: Readonly<Record<string, string>> = {
+    update_private_notes: JSON.stringify({ meeting_id: NOTE, status: "unchanged" }),
+    create_meeting_note_from_transcript: JSON.stringify({ outcome: "unchanged" }),
+    update_meeting_title: JSON.stringify({ meeting_id: NOTE, status: "unchanged" }),
+    generate_summary: JSON.stringify({ meeting_id: NOTE, outcome: "unchanged" }),
+    create_folder: JSON.stringify({ outcome: "unchanged" }),
+  }
+  for (const testCase of CASES) {
+    const fake = createFakeMCP({ work: { ...ACCOUNTS["work"]!, answers: unchanged }, personal: ACCOUNTS["personal"]! }, { now: 0 })
+    const { runtime } = testRuntime({ fake })
+    const kept = await plan(runtime, testCase)
+    const { bus, events } = recordingBus()
+    const answer = (await runHandler(runtime, testCase.commit, { planId: "p" }, "work", commitCall("work", kept, bus))) as { output: Record<string, unknown> }
+    assert.equal(answer.output["outcome"], "unchanged", testCase.id)
+    assert.deepEqual(events, [], `${testCase.id} emits no changed nudge when the provider observed no change`)
+  }
 })
