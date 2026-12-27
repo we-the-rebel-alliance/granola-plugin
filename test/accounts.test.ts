@@ -75,7 +75,7 @@ test("one MCP server per alias, named granola and granola-<alias>", async () => 
   assert.deepEqual(registration.accounts.map((account) => account.name).sort(), ["granola-personal", "granola-work"])
 })
 
-test("options.oauth forwards only redirect_uri for DCR and omits client_id even when both are passed", async () => {
+test("options.oauth forwards client_id and redirect_uri when both are passed, redirect_uri alone otherwise, and {} when absent", async () => {
   const both = fakeContext()
   const bothReg = await registerMcpAccounts(both.context, manifest, {
     accounts: { work: {} },
@@ -86,10 +86,10 @@ test("options.oauth forwards only redirect_uri for DCR and omits client_id even 
     type: "remote",
     url: MCP_URL,
     oauth: {
+      client_id: "https://app.example.test/oauth/client.json",
       redirect_uri: "https://app.example.test/connected",
     },
   })
-  assert.equal("client_id" in bothServer.oauth, false, "client_id must be omitted for Granola DCR even when host passes clientId")
   await bothReg.dispose()
 
   const dcr = fakeContext()
@@ -103,6 +103,17 @@ test("options.oauth forwards only redirect_uri for DCR and omits client_id even 
     oauth: { redirect_uri: "https://app.example.test/connected" },
   })
   await dcrReg.dispose()
+
+  const absent = fakeContext()
+  const absentReg = await registerMcpAccounts(absent.context, manifest, {
+    accounts: { work: {} },
+  })
+  assert.deepEqual(absent.servers.get("granola-work"), {
+    type: "remote",
+    url: MCP_URL,
+    oauth: {},
+  })
+  await absentReg.dispose()
 
   for (const bad of [
     { redirectUri: "https://app.example.test/connected", clientSecret: "secret" },
