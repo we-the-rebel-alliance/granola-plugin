@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { OAUTH_CLIENT_OPTIONS_SCHEMA } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { handlersFor } from "../src/handlers/index.ts"
 import { manifest, packageName } from "../src/manifest.ts"
 import { testRuntime } from "./support/runtime.ts"
@@ -17,7 +18,7 @@ test("the package and the v2 manifest name one plugin on the exact beta host", (
 test("methods classify every callable, including every reachable pass-through MCP tool", () => {
   const methods = manifest.methods
   const names = Object.keys(methods)
-  assert.equal(names.length, 40)
+  assert.equal(names.length, 42)
   const classes: Record<string, string[]> = {}
   for (const [name, item] of Object.entries(methods)) {
     const bucket = classes[item.class] ?? []
@@ -30,7 +31,17 @@ test("methods classify every callable, including every reachable pass-through MC
   assert.equal(classes["share"]?.length, 3)
   assert.equal(classes["delete"]?.length, 2)
   assert.equal(classes["export"]?.length, 1)
-  assert.equal(classes["admin"], undefined)
+  assert.equal(classes["admin"]?.length, 2)
+  assert.equal(methods["accounts_add"]?.class, "admin")
+  assert.equal(methods["accounts_add"]?.accounts, "none")
+  assert.equal(methods["accounts_add"]?.effect, "ask")
+  assert.equal(methods["accounts_remove"]?.class, "admin")
+  assert.equal(methods["accounts_remove"]?.accounts, "none")
+  assert.equal(methods["accounts_remove"]?.effect, "ask")
+  assert.deepEqual(
+    (manifest.options["properties"] as Record<string, unknown> | undefined)?.["oauth"],
+    OAUTH_CLIENT_OPTIONS_SCHEMA,
+  )
   assert.equal(names.includes("mcp:sign_out"), false, "sign_out stays out: the plugin removes it and it is not a contract method")
   assert.equal(methods["mcp:add_note_to_folder"]?.class, "share")
   assert.equal(methods["mcp:remove_note_from_folder"]?.class, "delete")
@@ -244,7 +255,8 @@ test("folder actions keep conservative notify effects and expose membership prev
 
 test("every offered write-capable method of the plugin's own is covered by an action", () => {
   const covered = new Set(manifest.actions.flatMap((action) => [action.preview, action.commit]))
-  const own = Object.entries(manifest.methods).filter(([name, item]) => !name.startsWith("mcp:") && item.class !== "read")
+  const lifecycle = new Set(["accounts_add", "accounts_remove"])
+  const own = Object.entries(manifest.methods).filter(([name, item]) => !name.startsWith("mcp:") && !lifecycle.has(name) && item.class !== "read")
   assert.deepEqual(
     own.map(([name]) => name),
     ["export_markdown", "commit_notes_update", "commit_note_create", "commit_title_update", "commit_summary_generate", "commit_folder_create", "commit_folder_add", "commit_folder_remove"],

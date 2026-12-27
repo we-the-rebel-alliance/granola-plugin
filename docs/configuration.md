@@ -9,6 +9,7 @@ The options and their defaults, generated from `capabilities.options`.
 | `accounts` | object | none | One profile per account alias. The MCP server holds each alias's sign-in, so a profile has no fields of its own. |
 | `exportDirectory` | string | `"~/Granola"` | Folder for Markdown exports. Absolute, or starting with ~/. |
 | `allowUntestedHost` | boolean | `false` | Accepted and has no effect. The plugin starts on other OpenCode versions, and status reports them as untested. |
+| `oauth` | object | none |  |
 <!-- /generated:configuration -->
 
 ## Configure two accounts

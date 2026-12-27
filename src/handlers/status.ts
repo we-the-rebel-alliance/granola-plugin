@@ -18,7 +18,7 @@ import {
 } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { EMPTY } from "./shared.ts"
-import type { HandlerRuntime } from "./index.ts"
+import { runtimeAccounts, type HandlerRuntime } from "./index.ts"
 
 /** `status`: name, version, host, state, one entry per alias, unguarded agents and a next step. */
 export function statusHandler(runtime: HandlerRuntime, accountEvents: AccountTelemetry): MethodHandler {
@@ -27,8 +27,9 @@ export function statusHandler(runtime: HandlerRuntime, accountEvents: AccountTel
     input: EMPTY,
     output: STATUS_SCHEMA,
     async run(_input, call) {
+      const accounts = runtimeAccounts(runtime)
       const signals: Record<string, AccountSignal> = {}
-      for (const account of runtime.accounts) {
+      for (const account of accounts) {
         const state = await runtime.provider.serverState(account.alias)
         const owner = runtime.provider.owner(account.alias)
         signals[account.alias] = {
@@ -37,7 +38,8 @@ export function statusHandler(runtime: HandlerRuntime, accountEvents: AccountTel
           ...(state.reason === undefined ? {} : { reason: state.reason }),
         }
       }
-      const statuses = accountStatuses(runtime.accounts, signals)
+      const statuses = accountStatuses(accounts, signals)
+      await runtime.onStatuses?.(statuses)
       // A server that is still connecting says nothing about the sign-in, so the recorder keeps the last state it knew.
       accountEvents.record(
         statuses.filter((account) => account.reason !== "the server is still connecting"),
