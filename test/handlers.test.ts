@@ -10,7 +10,17 @@ import { ACCOUNTS, EXPECTED, FREE_PLAN, NOW, PAID_PLAN, PERSONAL_MEETINGS, SINCE
 import { dataRoot, refusal, runHandler, testRuntime } from "./support/runtime.ts"
 
 const events = (input: Record<string, unknown>, account: string, runtime: ReturnType<typeof testRuntime>["runtime"]) =>
-  runHandler(runtime, "events_list", { source: "granola", ...input }, account) as Promise<{ source: string; account: string; owner: { id: string }; events: { external_id: string }[]; cursor: string; more: boolean; gap?: { reason: string }; asOf: string }>
+  runHandler(runtime, "events_list", { source: "granola", ...input }, account) as Promise<{
+    source: string
+    account: string
+    owner: { id: string }
+    events: { external_id: string; text: string; sections?: { heading: string; text: string }[] }[]
+    refused?: { external_id: string; reason: string; detail?: string }[]
+    cursor: string
+    more: boolean
+    gap?: { reason: string }
+    asOf: string
+  }>
 
 test("a work page lists the attended, settled meetings oldest first", async () => {
   const { runtime } = testRuntime()
@@ -304,4 +314,192 @@ test("accounts_list rejects unexpected input fields", async () => {
   const { runtime } = testRuntime()
   const message = await refusal(() => runHandler(runtime, "accounts_list", { extra: "work" }, "default"))
   assert.match(message, /^INPUT_INVALID: /)
+})
+
+test("long meeting summaries preserve full text across text and sections while short summaries omit sections", async () => {
+  const { runtime } = testRuntime()
+  const page = await events({ since: SINCE }, "work", runtime)
+  const short = page.events.find((event) => event.external_id === "m-01")
+  assert.ok(short)
+  assert.equal("sections" in short, false)
+
+  const long = page.events.find((event) => event.external_id === "m-04")
+  assert.ok(long)
+  assert.equal(long.text.length, 4096)
+  assert.deepEqual(long.sections, [{ heading: "Summary (part 2)", text: "x".repeat(1904) }])
+  assert.equal(`${long.text}${long.sections[0]!.text}`, "x".repeat(6000))
+
+  const partA = "a".repeat(3500)
+  const partB = "b".repeat(2500)
+  const secretToken = ["api", "key"].join("_") + '="' + "S".repeat(32) + '"'
+  const custom = createFakeMCP(
+    {
+      work: {
+        email: WORK_EMAIL,
+        plan: PAID_PLAN,
+        meetings: [
+          {
+            id: "split-newline",
+            title: "Long newline summary",
+            at: "2026-10-10T09:00:00Z",
+            attended: true,
+            participants: [],
+            summary: `${partA}\n${partB}`,
+          },
+          {
+            id: "capped",
+            title: "Very long summary",
+            at: "2026-10-11T09:00:00Z",
+            attended: true,
+            participants: [],
+            summary: "y".repeat(95_000),
+          },
+          {
+            id: "section-secret",
+            title: "Secret in continuation",
+            at: "2026-10-12T09:00:00Z",
+            attended: true,
+            participants: [],
+            summary: `${"z".repeat(4200)}\n${secretToken}`,
+          },
+        ],
+      },
+      personal: ACCOUNTS.personal!,
+    },
+    { now: NOW },
+  )
+  const { runtime: customRuntime } = testRuntime({ fake: custom })
+  const customPage = await events({ since: SINCE }, "work", customRuntime)
+
+  const newlineEvent = customPage.events.find((event) => event.external_id === "split-newline")
+  assert.ok(newlineEvent)
+  assert.equal(newlineEvent.text, partA)
+  assert.deepEqual(newlineEvent.sections, [{ heading: "Summary (part 2)", text: partB }])
+
+  const cappedEvent = customPage.events.find((event) => event.external_id === "capped")
+  assert.ok(cappedEvent)
+  assert.equal(cappedEvent.text.length, 4096)
+  assert.equal(cappedEvent.sections?.length, 20)
+  assert.equal(cappedEvent.sections?.[0]?.heading, "Summary (part 2)")
+  assert.equal(cappedEvent.sections?.[19]?.heading, "Summary (part 21)")
+  for (const section of cappedEvent.sections ?? []) assert.ok(section.text.length <= 4096)
+
+  assert.equal(customPage.events.some((event) => event.external_id === "section-secret"), false)
+  assert.deepEqual(
+    customPage.refused?.map((entry) => ({ external_id: entry.external_id, reason: entry.reason })),
+    [{ external_id: "section-secret", reason: "secret" }],
+  )
+})
+
+test("long summary screening catches boundary, null-byte and past-cap secrets, preserves order and surrogate pairs", async () => {
+  const bearerPrefix = ["Authorization", "Bearer"].join(": ")
+  const bearerValue = ["abc123", "DEF456", "ghi789"].join("")
+  const shapedKey = ["sk", "1234567890abcdefghij"].join("-")
+  const secretToken = ["api", "key"].join("_") + '="' + "S".repeat(32) + '"'
+  const nullSecret = `${["sk", "12345"].join("-")}\u000067890abcdefghij`
+
+  const custom = createFakeMCP(
+    {
+      work: {
+        email: WORK_EMAIL,
+        plan: PAID_PLAN,
+        meetings: [
+          {
+            id: "exact-4096",
+            title: "Exact limit",
+            at: "2026-10-01T09:00:00Z",
+            attended: true,
+            participants: [],
+            summary: "d".repeat(4096),
+          },
+          {
+            id: "plus-4097",
+            title: "One over limit",
+            at: "2026-10-02T09:00:00Z",
+            attended: true,
+            participants: [],
+            summary: "g".repeat(4097),
+          },
+          {
+            id: "surrogate-pair",
+            title: "Emoji at boundary",
+            at: "2026-10-03T09:00:00Z",
+            attended: true,
+            participants: [],
+            summary: `${"e".repeat(4095)}😀${"f".repeat(100)}`,
+          },
+          {
+            id: "bearer-split",
+            title: "Bearer split at 4096",
+            at: "2026-10-04T09:00:00Z",
+            attended: true,
+            participants: [],
+            summary: `${"p".repeat(4096 - bearerPrefix.length - 1)} ${bearerPrefix} ${bearerValue}`,
+          },
+          {
+            id: "short-secret",
+            title: "Short secret",
+            at: "2026-10-05T09:00:00Z",
+            attended: true,
+            participants: [],
+            summary: secretToken,
+          },
+          {
+            id: "shaped-split",
+            title: "Shaped key across 4096",
+            at: "2026-10-06T09:00:00Z",
+            attended: true,
+            participants: [],
+            summary: `${"q".repeat(4094)},${shapedKey}${"q".repeat(100)}`,
+          },
+          {
+            id: "null-secret",
+            title: "Null byte in secret",
+            at: "2026-10-07T09:00:00Z",
+            attended: true,
+            participants: [],
+            summary: `${"n".repeat(4200)}\n${nullSecret}`,
+          },
+          {
+            id: "past-cap-secret",
+            title: "Secret past 20 sections",
+            at: "2026-10-08T09:00:00Z",
+            attended: true,
+            participants: [],
+            summary: `${"w".repeat(90_000)}\n${secretToken}`,
+          },
+        ],
+      },
+      personal: ACCOUNTS.personal!,
+    },
+    { now: NOW },
+  )
+  const { runtime: customRuntime } = testRuntime({ fake: custom })
+  const page = await events({ since: SINCE }, "work", customRuntime)
+
+  const exact = page.events.find((event) => event.external_id === "exact-4096")
+  assert.ok(exact)
+  assert.equal(exact.text.length, 4096)
+  assert.equal("sections" in exact, false)
+
+  const plus = page.events.find((event) => event.external_id === "plus-4097")
+  assert.ok(plus)
+  assert.equal(plus.text.length, 4096)
+  assert.deepEqual(plus.sections, [{ heading: "Summary (part 2)", text: "g" }])
+
+  const emoji = page.events.find((event) => event.external_id === "surrogate-pair")
+  assert.ok(emoji)
+  assert.equal(emoji.text.length, 4095)
+  assert.equal(emoji.sections?.[0]?.text, `😀${"f".repeat(100)}`)
+
+  assert.deepEqual(
+    page.refused?.map((entry) => ({ external_id: entry.external_id, reason: entry.reason })),
+    [
+      { external_id: "bearer-split", reason: "secret" },
+      { external_id: "short-secret", reason: "secret" },
+      { external_id: "shaped-split", reason: "secret" },
+      { external_id: "null-secret", reason: "secret" },
+      { external_id: "past-cap-secret", reason: "secret" },
+    ],
+  )
 })

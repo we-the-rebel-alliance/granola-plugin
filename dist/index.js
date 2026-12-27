@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-// @we-the-rebel-alliance/granola-plugin 0.0.0-beta.3. Built by scripts/build.mjs; do not edit.
+// @we-the-rebel-alliance/granola-plugin 0.0.0-beta.4. Built by scripts/build.mjs; do not edit.
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -29122,6 +29122,21 @@ var UNAVAILABLE = (what) => ({
   what,
   next: "Try again; if it keeps failing, check the plugin's status."
 });
+var RATE_LIMIT_PATTERN = /(?<!:)\b429\b(?!:)|too many requests|rate[-_ ]limit/i;
+var RETRY_AFTER_PATTERN = /retry[- ]after[:=\s]+(\d+)/i;
+function parseRetryAfterSec(reason) {
+  const match = RETRY_AFTER_PATTERN.exec(reason);
+  if (match === null) return void 0;
+  const seconds = Number.parseInt(match[1], 10);
+  if (!Number.isFinite(seconds)) return void 0;
+  return Math.min(3600, Math.max(1, seconds));
+}
+var RATE_LIMITED = (tool, alias, reason, retryAfterSec) => ({
+  code: "RATE_LIMITED",
+  what: `Granola rate-limited ${tool} for ${alias}: ${reason}`,
+  next: retryAfterSec === void 0 ? "Wait a minute, then retry with fewer, narrower calls." : `Wait ${retryAfterSec} ${retryAfterSec === 1 ? "second" : "seconds"}, then retry with fewer, narrower calls.`,
+  ...retryAfterSec === void 0 ? {} : { retryAfterSec }
+});
 var UNCERTAIN_WRITE = (tool, alias, reason) => ({
   code: "PLAN_USED",
   what: `Granola's ${tool} failed for ${alias} without a readable outcome, so the outcome is uncertain and the change may or may not have happened: ${reason}`,
@@ -29180,6 +29195,9 @@ function createProvider(context, plugin2, clock = Date.now, mcpAllowance) {
       const state = await serverState(alias);
       if (state.state === "needs_sign_in" || /needs? (?:auth|sign-in)|unauthori[sz]ed|\b401\b/i.test(reason)) {
         throw new SourceError(SIGN_IN(server));
+      }
+      if (RATE_LIMIT_PATTERN.test(reason)) {
+        throw new SourceError(RATE_LIMITED(tool, alias, reason, parseRetryAfterSec(reason)));
       }
       throw new SourceError(UNAVAILABLE(`Granola's ${tool} failed for ${alias}: ${reason}`));
     } finally {
@@ -29466,7 +29484,9 @@ function accountUnnamed(alias) {
 
 // src/provider/meetings.ts
 var SOURCE2 = "granola";
-var MAX_BYTES2 = 65536;
+var MAX_BYTES2 = 262144;
+var LIST_MAX_BYTES = 65536;
+var SUMMARY_SPLIT_MIN = 3e3;
 var DAY_MS = 864e5;
 var FREE_WINDOW_MS = 30 * DAY_MS;
 var VISIBLE_MS = FREE_WINDOW_MS - DAY_MS;
@@ -29571,7 +29591,37 @@ async function searchWindow(listing, from, to) {
   return listed.map((meeting) => merged(meeting, listing.details.get(meeting.id))).filter((meeting) => meeting.time !== void 0);
 }
 var nameID = (name) => `name:${encodeURIComponent(name.trim().replace(/\s+/g, " "))}`;
+function summaryCut(text4) {
+  const limit = EVENT_LIMITS.text;
+  if (text4.length <= limit) return text4.length;
+  if (/\s/.test(text4[limit])) return limit;
+  const window = text4.slice(0, limit);
+  const newline = window.lastIndexOf("\n");
+  if (newline >= SUMMARY_SPLIT_MIN) return newline;
+  for (let index = limit - 1; index >= SUMMARY_SPLIT_MIN; index--) {
+    if (/\s/.test(window[index])) return index;
+  }
+  const code2 = text4.charCodeAt(limit - 1);
+  return code2 >= 55296 && code2 <= 56319 ? limit - 1 : limit;
+}
+var cleanSummary = (summary) => (summary ?? "").replaceAll("\0", "").trim();
+function splitSummary(summary) {
+  const trimmed = cleanSummary(summary);
+  if (trimmed.length <= EVENT_LIMITS.text) return { text: trimmed };
+  const firstCut = summaryCut(trimmed);
+  const text4 = trimmed.slice(0, firstCut).trimEnd();
+  let rest = trimmed.slice(firstCut).trimStart();
+  const sections = [];
+  while (rest.length > 0 && sections.length < EVENT_LIMITS.sections) {
+    const cut2 = summaryCut(rest);
+    const part = rest.slice(0, cut2).trimEnd();
+    if (part.length > 0) sections.push({ heading: `Summary (part ${sections.length + 2})`, text: part });
+    rest = rest.slice(cut2).trimStart();
+  }
+  return sections.length === 0 ? { text: text4 } : { text: text4, sections };
+}
 function toEvent(alias, meeting) {
+  const { text: text4, sections } = splitSummary(meeting.summary);
   return makeEvent({
     source: SOURCE2,
     account: alias,
@@ -29585,7 +29635,8 @@ function toEvent(alias, meeting) {
       ...participant.name ? { name: participant.name } : {}
     })),
     title: meeting.title ?? "",
-    text: meeting.summary ?? "",
+    text: text4,
+    ...sections === void 0 ? {} : { sections },
     url: meeting.url ?? null,
     labels: [],
     ids: { meeting_id: meeting.id }
@@ -29628,13 +29679,26 @@ async function listEvents(read, input, options) {
   const chosen = ordered.slice(0, request.limit);
   await readDetails(listing, chosen.map((meeting) => meeting.id));
   if (chosen.length > 0 && !listing.verified) throw accountUnnamed(alias);
-  const all = chosen.map((meeting) => toEvent(alias, { ...merged(meeting, listing.details.get(meeting.id)), time: meeting.time }));
+  const mergedChosen = chosen.map((meeting) => ({ ...merged(meeting, listing.details.get(meeting.id)), time: meeting.time }));
+  const all = mergedChosen.map((meeting) => toEvent(alias, meeting));
   const screened = screenEvents(all);
-  const fits = fitPage(screened.events, request.limit, MAX_BYTES2);
-  const page = screened.events.slice(0, fits);
+  const byId = new Map(mergedChosen.map((meeting) => [meeting.id, meeting]));
+  const kept = [];
+  const extraRefused = [];
+  for (const event of screened.events) {
+    const cleaned = cleanSummary(byId.get(event.external_id)?.summary);
+    const kinds = cleaned.length > EVENT_LIMITS.text ? secretKinds(cleaned) : [];
+    if (kinds.length > 0) {
+      extraRefused.push({ external_id: event.external_id, reason: "secret", detail: `holds a secret (${kinds.join(", ")})`.slice(0, EVENT_LIMITS.detail) });
+      continue;
+    }
+    kept.push(event);
+  }
+  const fits = fitPage(kept, request.limit, MAX_BYTES2);
+  const page = kept.slice(0, fits);
   const index = new Map(chosen.map((meeting, position2) => [meeting.id, position2]));
-  const last = fits === screened.events.length ? chosen.length - 1 : index.get(page[fits - 1].external_id);
-  const refused = screened.refused.filter((entry) => index.get(entry.external_id) <= last);
+  const last = fits === kept.length ? chosen.length - 1 : index.get(page[fits - 1].external_id);
+  const refused = [...screened.refused, ...extraRefused].filter((entry) => index.get(entry.external_id) <= last).sort((a, b) => index.get(a.external_id) - index.get(b.external_id));
   const more = ordered.length > last + 1 || scanned < end;
   const lastMeeting = chosen[last];
   const position = lastMeeting ? { t: lastMeeting.time, i: lastMeeting.id } : scanned > after.t ? { t: scanned, i: "" } : after;
@@ -29691,7 +29755,7 @@ async function meetingsList(read, alias, now, expectedEmail) {
     asOf: new Date(now).toISOString(),
     trust: "untrusted"
   };
-  while (items.length > 0 && new TextEncoder().encode(JSON.stringify(answer)).length > MAX_BYTES2) items.pop();
+  while (items.length > 0 && new TextEncoder().encode(JSON.stringify(answer)).length > LIST_MAX_BYTES) items.pop();
   return answer;
 }
 

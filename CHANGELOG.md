@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.0-beta.4 (2026-12-27)
+
+- **Rate-limit handling:** read calls that fail with HTTP 429, "too many requests" or a rate-limit error now return `RATE_LIMITED` and include `retryAfterSec` (clamped to 1 to 3600 seconds) when `Retry-After` is present. Write calls keep `PLAN_USED` with an uncertain outcome.
+- **Folder action bindings:** `granola.folder-add` and `granola.folder-remove` now declare `appliesTo` for `granola.meetings` and `granola.meetings.list` on `meeting` events, passing `ids.meeting_id` as `meeting_id`.
+- **Long meeting summaries:** summaries longer than 4,096 characters are split cleanly into `text` and up to 20 `sections[]` entries (`Summary (part 2)`, `Summary (part 3)`, and so on), preferring a newline or whitespace boundary at or after character 3,000. Summaries up to 4,096 characters omit `sections`. Continuation sections are screened for secrets, and `granola.meetings` raises `maxBytes` to 262,144 (`granola.meetings.list` stays at 65,536).
+
 ## 0.0.0-beta.3 (2026-12-27)
 
 - **Contract:** moves to `plugin-contract` v0.0.0-beta.3, commit `adf52f959f68bab604d8a28c457f7d60a1517986`.

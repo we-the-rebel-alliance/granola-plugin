@@ -31,8 +31,12 @@ import type { Read } from "./client.ts"
 
 /** The source every event names, and the `source` input the manifest gives. */
 export const SOURCE = "granola"
-/** The most bytes of JSON one page holds: the source's `maxBytes`. */
-const MAX_BYTES = 65_536
+/** The most bytes of JSON one events page holds: `granola.meetings`'s `maxBytes`. */
+const MAX_BYTES = 262_144
+/** The most bytes of JSON one list snapshot holds: `granola.meetings.list`'s `maxBytes`. */
+const LIST_MAX_BYTES = 65_536
+/** The earliest boundary used when splitting a long summary at a newline or space. */
+const SUMMARY_SPLIT_MIN = 3_000
 
 const DAY_MS = 86_400_000
 /** What Granola's free (Basic) plan lets MCP see: the last 30 days. */
@@ -204,7 +208,43 @@ async function searchWindow(listing: Listing, from: number, to: number): Promise
 /** `name:` and the name, for an attendee without an email; the id has no spaces. */
 const nameID = (name: string) => `name:${encodeURIComponent(name.trim().replace(/\s+/g, " "))}`
 
+function summaryCut(text: string): number {
+  const limit = EVENT_LIMITS.text
+  if (text.length <= limit) return text.length
+  if (/\s/.test(text[limit]!)) return limit
+  const window = text.slice(0, limit)
+  const newline = window.lastIndexOf("\n")
+  if (newline >= SUMMARY_SPLIT_MIN) return newline
+  for (let index = limit - 1; index >= SUMMARY_SPLIT_MIN; index--) {
+    if (/\s/.test(window[index]!)) return index
+  }
+  const code = text.charCodeAt(limit - 1)
+  return code >= 0xd800 && code <= 0xdbff ? limit - 1 : limit
+}
+
+const cleanSummary = (summary: string | undefined) => (summary ?? "").replaceAll("\0", "").trim()
+
+function splitSummary(summary: string | undefined): {
+  readonly text: string
+  readonly sections?: readonly { readonly heading: string; readonly text: string }[]
+} {
+  const trimmed = cleanSummary(summary)
+  if (trimmed.length <= EVENT_LIMITS.text) return { text: trimmed }
+  const firstCut = summaryCut(trimmed)
+  const text = trimmed.slice(0, firstCut).trimEnd()
+  let rest = trimmed.slice(firstCut).trimStart()
+  const sections: { heading: string; text: string }[] = []
+  while (rest.length > 0 && sections.length < EVENT_LIMITS.sections) {
+    const cut = summaryCut(rest)
+    const part = rest.slice(0, cut).trimEnd()
+    if (part.length > 0) sections.push({ heading: `Summary (part ${sections.length + 2})`, text: part })
+    rest = rest.slice(cut).trimStart()
+  }
+  return sections.length === 0 ? { text } : { text, sections }
+}
+
 function toEvent(alias: string, meeting: Dated): SourceEvent {
+  const { text, sections } = splitSummary(meeting.summary)
   return makeEvent({
     source: SOURCE,
     account: alias,
@@ -218,7 +258,8 @@ function toEvent(alias: string, meeting: Dated): SourceEvent {
       ...(participant.name ? { name: participant.name } : {}),
     })),
     title: meeting.title ?? "",
-    text: meeting.summary ?? "",
+    text,
+    ...(sections === undefined ? {} : { sections }),
     url: meeting.url ?? null,
     labels: [],
     ids: { meeting_id: meeting.id },
@@ -287,16 +328,31 @@ export async function listEvents(read: Read, input: unknown, options: ListOption
   await readDetails(listing, chosen.map((meeting) => meeting.id))
   // Every chosen meeting went to get_meetings; a page lists nothing unless an answer named the listing's account.
   if (chosen.length > 0 && !listing.verified) throw accountUnnamed(alias)
-  const all = chosen.map((meeting) => toEvent(alias, { ...merged(meeting, listing.details.get(meeting.id)), time: meeting.time }))
+  const mergedChosen = chosen.map((meeting) => ({ ...merged(meeting, listing.details.get(meeting.id)), time: meeting.time }))
+  const all = mergedChosen.map((meeting) => toEvent(alias, meeting))
   // A meeting whose title or summary holds a secret is refused for good; the rest fill the page up to its size.
   const screened = screenEvents(all)
-  const fits = fitPage(screened.events, request.limit, MAX_BYTES)
-  const page = screened.events.slice(0, fits)
+  const byId = new Map(mergedChosen.map((meeting) => [meeting.id, meeting]))
+  const kept: SourceEvent[] = []
+  const extraRefused: Array<{ external_id: string; reason: "secret"; detail: string }> = []
+  for (const event of screened.events) {
+    const cleaned = cleanSummary(byId.get(event.external_id)?.summary)
+    const kinds = cleaned.length > EVENT_LIMITS.text ? secretKinds(cleaned) : []
+    if (kinds.length > 0) {
+      extraRefused.push({ external_id: event.external_id, reason: "secret", detail: `holds a secret (${kinds.join(", ")})`.slice(0, EVENT_LIMITS.detail) })
+      continue
+    }
+    kept.push(event)
+  }
+  const fits = fitPage(kept, request.limit, MAX_BYTES)
+  const page = kept.slice(0, fits)
   const index = new Map(chosen.map((meeting, position) => [meeting.id, position]))
   // The last meeting this page accounts for: every chosen one when the whole screened list fits, so a refused meeting
   // at the end is passed too; otherwise the last listed.
-  const last = fits === screened.events.length ? chosen.length - 1 : index.get(page[fits - 1]!.external_id)!
-  const refused = screened.refused.filter((entry) => index.get(entry.external_id)! <= last)
+  const last = fits === kept.length ? chosen.length - 1 : index.get(page[fits - 1]!.external_id)!
+  const refused = [...screened.refused, ...extraRefused]
+    .filter((entry) => index.get(entry.external_id)! <= last)
+    .sort((a, b) => index.get(a.external_id)! - index.get(b.external_id)!)
   const more = ordered.length > last + 1 || scanned < end
   const lastMeeting = chosen[last]
   const position: Key = lastMeeting ? { t: lastMeeting.time, i: lastMeeting.id } : scanned > after.t ? { t: scanned, i: "" } : after
@@ -377,6 +433,6 @@ export async function meetingsList(read: Read, alias: string, now: number, expec
   }
   // `maxBytes` holds with 50 maximal items: drop items from the end, the oldest, until the answer fits. The registry
   // holds at most 50, so a shortened list is still a list.
-  while (items.length > 0 && new TextEncoder().encode(JSON.stringify(answer)).length > MAX_BYTES) items.pop()
+  while (items.length > 0 && new TextEncoder().encode(JSON.stringify(answer)).length > LIST_MAX_BYTES) items.pop()
   return answer
 }

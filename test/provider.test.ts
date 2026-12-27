@@ -190,3 +190,64 @@ test("a thrown write call is PLAN_USED without retry advice while a read failure
     (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE" && /Try again/.test(error.message),
   )
 })
+
+test("a rate-limited read tool answers RATE_LIMITED with optional clamped Retry-After, while a write tool stays PLAN_USED", async () => {
+  const cases: ReadonlyArray<{ readonly message: string; readonly retryAfterSec: number | undefined; readonly nextMatch: RegExp }> = [
+    { message: "HTTP 429 Too Many Requests", retryAfterSec: undefined, nextMatch: /Wait a minute/ },
+    { message: "429 rate-limited; Retry-After: 45", retryAfterSec: 45, nextMatch: /Wait 45 seconds/ },
+    { message: "too many requests retry-after=0", retryAfterSec: 1, nextMatch: /Wait 1 second,/ },
+    { message: "rate_limit_exceeded; Retry-After: 1", retryAfterSec: 1, nextMatch: /Wait 1 second,/ },
+    { message: "rate limit exceeded, retry after 9999", retryAfterSec: 3600, nextMatch: /Wait 3600 seconds/ },
+  ]
+  for (const { message, retryAfterSec, nextMatch } of cases) {
+    const fake = createFakeMCP(
+      {
+        work: {
+          ...ACCOUNTS.work!,
+          errors: {
+            get_meetings: message,
+            update_meeting_title: message,
+          },
+        },
+        personal: ACCOUNTS.personal!,
+      },
+      { now: NOW },
+    )
+    const { runtime } = testRuntime({ fake })
+    await assert.rejects(
+      () => runtime.provider.call(methodCall("work"), "work", "get_meetings", { meeting_ids: ["m-01"] }),
+      (error: unknown) =>
+        error instanceof SourceError &&
+        error.code === "RATE_LIMITED" &&
+        error.retryAfterSec === retryAfterSec &&
+        nextMatch.test(error.message),
+      message,
+    )
+    await assert.rejects(
+      () => runtime.provider.call(methodCall("work"), "work", "update_meeting_title", {}),
+      (error: unknown) =>
+        error instanceof SourceError &&
+        error.code === "PLAN_USED" &&
+        /outcome is uncertain/.test(error.message) &&
+        !/Try again|try again|retry once/i.test(error.message),
+      message,
+    )
+  }
+  const lineNumberFake = createFakeMCP(
+    {
+      work: {
+        ...ACCOUNTS.work!,
+        errors: {
+          get_meetings: "TypeError at src/provider/meetings.ts:429:12",
+        },
+      },
+      personal: ACCOUNTS.personal!,
+    },
+    { now: NOW },
+  )
+  const { runtime: lineNumberRuntime } = testRuntime({ fake: lineNumberFake })
+  await assert.rejects(
+    () => lineNumberRuntime.provider.call(methodCall("work"), "work", "get_meetings", { meeting_ids: ["m-01"] }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE",
+  )
+})

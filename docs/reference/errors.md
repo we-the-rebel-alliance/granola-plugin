@@ -23,7 +23,7 @@ README is the complete list. This page says what to do about each one.
 | `RATE_LIMITED` | Wait a minute, then retry with fewer, narrower calls. |
 | `BUDGET_EXCEEDED` | Raise the person's budget for the source, or read a smaller window. |
 | `SOURCE_DISABLED` | Turn the source back on for the person. |
-| `TOO_LARGE` | Read a smaller window; the source's `maxBytes` is 65536. |
+| `TOO_LARGE` | Read a smaller window; `granola.meetings` has `maxBytes` 262144 and `granola.meetings.list` has `maxBytes` 65536. |
 | `UNAVAILABLE` | Retry once, then call `status`; Granola may be unreachable or the answer unreadable as a whole. |
 
 ## Exports
