@@ -41,6 +41,21 @@ interface MeetingsPage {
   readonly incomplete: boolean
 }
 
+/** The active workspace `get_account_info` names, when Granola reports one. */
+export interface AccountWorkspace {
+  readonly id?: string
+  readonly name?: string
+}
+
+/** One folder as Granola's `list_meeting_folders` reports it. */
+export interface FolderInfo {
+  readonly id: string
+  readonly title?: string
+  readonly visibility?: string
+  readonly audience?: string
+  readonly role?: string
+}
+
 /** An email, as Granola names the signed-in account. */
 const EMAIL = /^[^\s@]+@[^\s@]+$/
 
@@ -54,6 +69,24 @@ export function resultText(result: { readonly output?: unknown; readonly content
     return result.content.flatMap((part) => (record(part) && part.type === "text" && typeof part.text === "string" ? [part.text] : [])).join("\n")
   }
   return ""
+}
+
+/** The one host Granola note links may use, matching the source's declared urlHosts. */
+const NOTE_HOST = "notes.granola.ai"
+
+/**
+ * A provider note link when it is an https link on Granola's note host. Any other scheme, credentials or host is
+ * dropped, so provider text cannot make an event point somewhere else.
+ */
+function noteUrl(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined
+  try {
+    const parsed = new URL(value)
+    if (parsed.protocol !== "https:" || parsed.hostname !== NOTE_HOST || parsed.username !== "" || parsed.password !== "") return undefined
+    return value
+  } catch {
+    return undefined
+  }
 }
 
 /** A time attribute Granola wrote as an ISO date-time with a zone; undefined for anything else, such as "Oct 30, 2026". */
@@ -88,7 +121,7 @@ function meetingFacts(meeting: Element): MeetingFacts | undefined {
   if (!id) return undefined
   const title = nonEmpty(meeting.attributes.title)
   const time = timeOf(meeting.attributes)
-  const url = nonEmpty(meeting.attributes.url) ?? nonEmpty(meeting.attributes.note_url)
+  const url = noteUrl(nonEmpty(meeting.attributes.url) ?? nonEmpty(meeting.attributes.note_url))
   const summary = findAll(meeting, "summary").map((element) => textContent(element).trim()).filter(Boolean).join("\n\n")
   return {
     id,
@@ -177,6 +210,130 @@ export function accountScopes(result: { readonly output?: unknown; readonly cont
     if (!Array.isArray(scopes)) continue
     const named = scopes.filter((scope): scope is string => typeof scope === "string" && scope.trim() !== "" && scope.length <= 256).map((scope) => scope.trim())
     return [...new Set(named)].slice(0, 64)
+  }
+  return undefined
+}
+
+/**
+ * The active workspace `get_account_info` names, when Granola reports one (`workspace`, `active_workspace` or
+ * `current_workspace`, as a string or an object with `id`/`name`/`title`). Undefined when absent.
+ */
+export function accountWorkspace(result: { readonly output?: unknown; readonly content?: unknown }): AccountWorkspace | undefined {
+  const candidates: unknown[] = [result.output]
+  const text = resultText(result).trim()
+  if (text.startsWith("{")) {
+    try {
+      candidates.push(JSON.parse(text))
+    } catch {
+      // Not JSON: no workspace.
+    }
+  }
+  const clean = (raw: unknown, max: number): string | undefined => {
+    if (typeof raw !== "string") return undefined
+    const trimmed = raw.trim()
+    return trimmed !== "" && trimmed.length <= max && !/\p{Cc}/u.test(trimmed) ? trimmed : undefined
+  }
+  for (const value of candidates) {
+    if (!record(value)) continue
+    const containers = [value, value.user, value.account].filter(record)
+    for (const container of containers) {
+      const raw = container.workspace ?? container.active_workspace ?? container.current_workspace
+      if (typeof raw === "string") {
+        const name = clean(raw, 200)
+        if (name !== undefined) return { name }
+      } else if (record(raw)) {
+        const id = clean(raw.id ?? raw.workspace_id, 200)
+        const name = clean(raw.name ?? raw.title, 200)
+        if (id !== undefined || name !== undefined) {
+          return { ...(id === undefined ? {} : { id }), ...(name === undefined ? {} : { name }) }
+        }
+      }
+      const flatId = clean(container.workspace_id ?? container.active_workspace_id, 200)
+      const flatName = clean(container.workspace_name ?? container.active_workspace_name, 200)
+      if (flatId !== undefined || flatName !== undefined) {
+        return { ...(flatId === undefined ? {} : { id: flatId }), ...(flatName === undefined ? {} : { name: flatName }) }
+      }
+    }
+  }
+  return undefined
+}
+
+/**
+ * The folders a `list_meeting_folders` answer lists, or `undefined` when the response cannot be read as a folder list.
+ * Preserves `title`, `visibility`, `audience` and `role` exactly as Granola reports them.
+ */
+export function readFolders(result: { readonly output?: unknown; readonly content?: unknown }): FolderInfo[] | undefined {
+  const clean = (raw: unknown, max: number): string | undefined => {
+    if (typeof raw === "string") {
+      const trimmed = raw.replace(/\p{Cc}+/gu, " ").replace(/\s+/g, " ").trim()
+      return trimmed === "" ? undefined : trimmed.slice(0, max)
+    }
+    if (Array.isArray(raw)) {
+      const parts = raw
+        .filter((entry): entry is string => typeof entry === "string" && entry.trim() !== "")
+        .map((entry) => entry.replace(/\p{Cc}+/gu, " ").replace(/\s+/g, " ").trim())
+      if (parts.length === 0) return undefined
+      return parts.join(", ").slice(0, max)
+    }
+    return undefined
+  }
+  const fromObject = (entry: Record<string, unknown>): FolderInfo | undefined => {
+    const id = clean(entry.id ?? entry.folder_id, 200)
+    if (id === undefined) return undefined
+    const title = clean(entry.title ?? entry.name, 200)
+    const visibility = clean(entry.visibility, 64)
+    const audience = clean(entry.audience, 200)
+    const role = clean(entry.role, 64)
+    return {
+      id,
+      ...(title === undefined ? {} : { title }),
+      ...(visibility === undefined ? {} : { visibility }),
+      ...(audience === undefined ? {} : { audience }),
+      ...(role === undefined ? {} : { role }),
+    }
+  }
+  const text = resultText(result).trim()
+  const candidates: unknown[] = []
+  if (result.output !== undefined) candidates.push(result.output)
+  if (text.startsWith("{") || text.startsWith("[")) {
+    try {
+      candidates.push(JSON.parse(text))
+    } catch {
+      // Not valid JSON: check XML below.
+    }
+  }
+  for (const value of candidates) {
+    const list = Array.isArray(value)
+      ? value
+      : record(value)
+        ? [value.folders, value.meeting_folders, value.data].find(Array.isArray)
+        : undefined
+    if (list !== undefined) {
+      return list.flatMap((entry) => (record(entry) ? (fromObject(entry) ?? []) : []))
+    }
+  }
+  if (isMarkup(text)) {
+    const root = parse(text)
+    const elements = findAll(root, "folder")
+    if (elements.length > 0 || findAll(root, "folders").length > 0) {
+      return elements.flatMap((element) => {
+        const id = clean(element.attributes.id ?? element.attributes.folder_id, 200)
+        if (id === undefined) return []
+        const title = clean(element.attributes.title ?? element.attributes.name, 200)
+        const visibility = clean(element.attributes.visibility, 64)
+        const audience = clean(element.attributes.audience, 200)
+        const role = clean(element.attributes.role, 64)
+        return [
+          {
+            id,
+            ...(title === undefined ? {} : { title }),
+            ...(visibility === undefined ? {} : { visibility }),
+            ...(audience === undefined ? {} : { audience }),
+            ...(role === undefined ? {} : { role }),
+          },
+        ]
+      })
+    }
   }
   return undefined
 }

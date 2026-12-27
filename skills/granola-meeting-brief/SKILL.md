@@ -1,12 +1,13 @@
 ---
 name: granola-meeting-brief
-description: "Build a sourced brief before a meeting or recap a period from the user's Granola notes: background, decisions, open questions and commitments. Use with the granola skill; not for calendars or upcoming meetings."
+description: "Build a sourced brief before a meeting or recap a period from the user's Granola notes: background, decisions, open questions and commitments. Use with the granola skill; Granola only, not Wispr Flow, Plaud, Notion, calendars or upcoming meetings."
 ---
 
 # Granola meeting brief
 
 A short brief in which every claim is tied to a meeting. Load the `granola` skill too; it covers the tools, quoting and
-citing.
+citing. Use Granola notes only: for Wispr Flow, Plaud or Notion notes and recordings, use that product's own connector or
+tools instead.
 
 ## 1. Pin down the meeting and the window
 
@@ -23,7 +24,7 @@ citing.
 
 - Search with `tools.granola.search_meetings` by the attendees (`participant`: a whole name, email, company or domain,
   one per call) and by the topic (`keywords`), then by the topic again without `participant`: internal meetings often
-  hold the answer. Always set `from_date`; the default window is 7 days.
+  hold the answer. Always set `from_date` and `to_date` for the agreed window; do not rely on the tool's default.
 - Read the meetings you chose with one `tools.granola.get_meetings` call (up to 10 ids). For what someone said, use
   `tools.granola.search_transcripts` on those `meeting_ids`. For a question across them, use
   `tools.granola.query_granola_meetings` with the ids as `document_ids`.
@@ -58,6 +59,9 @@ of inventing background. Never claim you searched every meeting.
 ## 5. After the brief
 
 Offer `tools.granola.plan_export_markdown` for the source meetings, show the file it would write, and do not commit it
-with `tools.granola.export_markdown` unless the user says yes. Do not change Granola notes or folders unless the user
-asks, and preview every change with its `plan_*` method before its `commit_*`. Report a Granola problem with
-`tools.granola.give_feedback` only when the user asks; OpenCode confirms every send of it.
+with `tools.granola.export_markdown` unless the user says yes. When more than one alias is configured, pass `account`
+to every `plan_*` call, the export preview included; each commit runs as the account its plan was made for. Do not
+change Granola notes or private folders unless the user asks, and preview every change with its `plan_*` method before
+its `commit_*`; folder membership previews check title, visibility and audience in `list_meeting_folders`, and folder
+membership and workspace folders ask every time. Report a Granola problem with `tools.granola.give_feedback` only when the user asks; OpenCode confirms
+every send of it.

@@ -76,8 +76,13 @@ const compare = (a: Key, b: Key) => a.t - b.t || (a.i < b.i ? -1 : a.i > b.i ? 1
 
 type Dated = MeetingFacts & { readonly time: number }
 
-/** What a cursor is bound to: this plugin, its one source and the account alias. */
-const bindingOf = (alias: string) => ({ plugin: "granola", source: SOURCE, account: alias })
+/** What a cursor is bound to: this plugin, its one source, the account alias, the provider-reported owner and grant revision. */
+const bindingOf = (alias: string, owner: Owner, grant: string) => ({
+  plugin: "granola",
+  source: SOURCE,
+  account: alias,
+  scope: { user: owner.id, grant },
+})
 
 /** A position, and the gap line of the read it continues, when that read answered a free-plan gap. */
 interface Position extends Key {
@@ -85,11 +90,12 @@ interface Position extends Key {
 }
 
 /**
- * The position a cursor holds for `alias`. Another account's cursor, or any malformed cursor, is CURSOR_INVALID; the
- * caller starts again with since.
+ * The position a cursor holds for `alias`, its provider-reported current owner and the host grant revision. A cursor
+ * of another alias, owner, grant revision or source, or any malformed cursor, is CURSOR_INVALID; the caller starts
+ * again with since.
  */
-function positionOf(cursor: string, alias: string): Position {
-  const decoded = decodeBoundCursor(bindingOf(alias), cursor)
+function positionOf(cursor: string, alias: string, owner: Owner, grant: string): Position {
+  const decoded = decodeBoundCursor(bindingOf(alias, owner, grant), cursor)
   if (!decoded.ok) throw cursorInvalid()
   const { state } = decoded
   const t = state["t"]
@@ -215,6 +221,7 @@ function toEvent(alias: string, meeting: Dated): SourceEvent {
     text: meeting.summary ?? "",
     url: meeting.url ?? null,
     labels: [],
+    ids: { meeting_id: meeting.id },
   })
 }
 
@@ -222,6 +229,8 @@ interface ListOptions {
   /** The resolved account alias. */
   readonly alias: string
   readonly owner: Owner
+  /** The host-asserted grant binding for this call, or a fixed marker when the host supplied none. */
+  readonly grant: string
   /** The clock, in epoch milliseconds. */
   readonly now: number
   /** The plan a probe recorded for the alias, or undefined. */
@@ -240,10 +249,10 @@ export async function listEvents(read: Read, input: unknown, options: ListOption
     throw new SourceError({ code: "INPUT_INVALID", what: parsed.problems.join("; "), next: "Pass only the input the method's schema describes." })
   }
   const request = parsed.value
-  if (request.source !== undefined && request.source !== SOURCE) throw sourceUnknown(SOURCE)
-  const { alias, owner, now } = options
+  if (request.source !== undefined && request.source !== SOURCE) throw sourceUnknown(request.source)
+  const { alias, owner, now, grant } = options
   const email = ownerEmail(owner)
-  const start: Position = request.cursor !== undefined ? positionOf(request.cursor, alias) : { t: startTime(request, now), i: "" }
+  const start: Position = request.cursor !== undefined ? positionOf(request.cursor, alias, owner, grant) : { t: startTime(request, now), i: "" }
   let after: Key = { t: start.t, i: start.i }
   const end = now - SETTLE_MS
   // On the free plan, or with no plan recorded, history before the window is out of reach: the page answers that once,
@@ -293,7 +302,7 @@ export async function listEvents(read: Read, input: unknown, options: ListOption
   const position: Key = lastMeeting ? { t: lastMeeting.time, i: lastMeeting.id } : scanned > after.t ? { t: scanned, i: "" } : after
   // The gap line rides on the cursor until the read is a day past it.
   const marked = line !== undefined && position.t < line + DAY_MS
-  const cursor = encodeBoundCursor(bindingOf(alias), { t: position.t, i: position.i, ...(marked ? { w: line } : {}) })
+  const cursor = encodeBoundCursor(bindingOf(alias, owner, grant), { t: position.t, i: position.i, ...(marked ? { w: line } : {}) })
   return eventsListResult({ source: SOURCE, account: alias, owner }, page, cursor, more, {
     refused,
     plugin: options.plugin,

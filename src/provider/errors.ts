@@ -10,11 +10,11 @@ export function sourceUnknown(source: string): SourceError {
   })
 }
 
-/** A cursor another account, source or scope issued, or one that is malformed. */
+/** A cursor another account, provider-reported owner, grant revision or source issued, or one that is malformed. */
 export function cursorInvalid(): SourceError {
   return new SourceError({
     code: "CURSOR_INVALID",
-    what: "the cursor belongs to another plugin, source, account or scope, or it is malformed",
+    what: "the cursor belongs to another plugin, source, account, provider-reported owner or grant revision, or it is malformed",
     next: "Read again without the cursor to start a fresh window.",
   })
 }

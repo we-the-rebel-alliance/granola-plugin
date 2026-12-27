@@ -23,7 +23,7 @@ import type { HandlerRuntime } from "./index.ts"
 /** `status`: name, version, host, state, one entry per alias, unguarded agents and a next step. */
 export function statusHandler(runtime: HandlerRuntime, accountEvents: AccountTelemetry): MethodHandler {
   return {
-    description: "Read the plugin's version, OpenCode host, account status and any next step.",
+    description: "Read the Granola plugin's version, OpenCode host, one state per account alias and any next step. Reads no meetings or credentials. Takes no input.",
     input: EMPTY,
     output: STATUS_SCHEMA,
     async run(_input, call) {

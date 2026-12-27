@@ -1,7 +1,7 @@
 /**
  * The export action end to end through the contract's own `register` and `act`: the preview mints a plan id, the
- * commit spends it once, a second commit is `PLAN_USED`, and a grant for another account cannot commit it. The fake
- * context is the smallest host the register needs; the handler runtime is the same one the other tests use.
+ * commit runs once, a second commit replays the recorded result, and a grant for another account cannot commit it. The
+ * fake context is the smallest host the register needs; the handler runtime is the same one the other tests use.
  */
 import assert from "node:assert/strict"
 import { generateKeyPairSync } from "node:crypto"
@@ -60,8 +60,8 @@ function fakeContext() {
       },
     },
     tool: {
-      async transform(callback: (editor: { namespace(namespace: { name: string; description: string }): void; add(tool: unknown): void }) => void) {
-        callback({ namespace: () => {}, add: () => {} })
+      async transform(callback: (editor: { list(): readonly unknown[]; update(id: string, change: (tool: unknown) => void): void; namespace(namespace: { name: string; description: string }): void; add(tool: unknown): void }) => void) {
+        callback({ list: () => [], update: () => {}, namespace: () => {}, add: () => {} })
         return { dispose: async () => {} }
       },
     },

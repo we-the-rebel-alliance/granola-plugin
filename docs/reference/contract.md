@@ -14,12 +14,21 @@ server into twenty methods of its own and 20 pass-through tools:
 - `events_list` reads meetings as events, with a cursor, for automations.
 - `plan_export_markdown` previews, and `export_markdown` commits, a local Markdown file of notes or transcripts for 1
   to 20 meetings. They are the preview and commit of the action `granola.meetings.export`.
-- Fourteen methods preview and commit seven Granola writes: `update_private_notes`, `create_meeting_note_from_transcript`,
-  `update_meeting_title`, `generate_summary`, `create_folder`, `add_note_to_folder` and `remove_note_from_folder`. Each
-  commit emits `changed` for `granola.meetings`.
+- Fourteen methods preview and commit seven Granola writes: the offered write pairs cover `update_private_notes`,
+  `create_meeting_note_from_transcript`, `update_meeting_title`, `generate_summary`, `create_folder` (private or
+  workspace), `add_note_to_folder` and `remove_note_from_folder`. Each offered preview reads Granola's documented
+  `get_account_info` answer and binds the host account alias, host server and provider-reported owner in the plan; each
+  commit re-reads that owner, asks first under every access level and emits `changed` for `granola.meetings` only when
+  the provider observed an actual change. Folder membership previews read `list_meeting_folders` to show title,
+  visibility, audience and workspace, and re-check them before committing. The seven action-backed raw mutating MCP
+  tools are hook-guarded: direct calls ask every time (off at `read-only`), while the action shows more before you decide
+  and a commit's own fresh inner call runs under its single confirmation. `update_folder` and `update_summary` are class
+  `write`, follow the access level and have no
+  verified pair.
 
-Each alias is its own Granola MCP server, OAuth session, permission rule and cursor, so two accounts stay apart. See
-[Capabilities](../capabilities.md) for the whole declaration.
+Each alias is its own Granola MCP server, OAuth session, permission rule and cursor, so two accounts stay apart; a
+cursor is also tied to the provider-reported current owner and grant revision. See [Capabilities](../capabilities.md)
+for the whole declaration.
 
 ## Not for
 
@@ -40,22 +49,22 @@ A release is an annotated tag `v<version>` on a `master` commit whose CI passed.
 
 | Artefact | Holds | Schema or API version |
 |---|---|---|
-| `@we-the-rebel-alliance/granola-plugin` tarball | `dist/index.js`, the two skills, the icons, `README.md`, `LICENSE` and `NOTICE` | the plugin manifest at `capabilities` version 1, for OpenCode `>=2.5.1 <2.7.0` |
-| `conformance.json` | the report of `npx plugin-kit check --json` | the `plugin-kit` report at `v0.0.0-beta` |
+| `@we-the-rebel-alliance/granola-plugin` tarball | `dist/index.js`, the two skills, the icons, `presentation.v1.json`, `README.md`, `LICENSE` and `NOTICE` | the plugin manifest at `capabilities` version 2, for OpenCode `2.6.7` |
+| `conformance.json` | the report of `npx plugin-kit check --json` | the `plugin-kit` report at `v0.0.0-beta.1` |
 | `SHA256SUMS` | the SHA-256 sum of the tarball and `conformance.json` | `sha256sum` output |
 
 Nothing is published to npm. A consumer installs the tag with
-`opencode plugin add github:we-the-rebel-alliance/granola-plugin#v<version>`. The committed `dist/index.js` is what the
+`opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.0-beta`. The committed `dist/index.js` is what the
 tag carries, so an install needs no build step. See [Release](../development/release.md).
 
 ## Consumes
 
 | Taken | From | Pinned by |
 |---|---|---|
-| `@we-the-rebel-alliance/plugin-contract` | `we-the-rebel-alliance/plugin-contract` | tag `v0.0.0-beta`, which `package-lock.json` resolves to commit `06404083bb6a9f201e05c95410afefcbee0ca570`; bundled into `dist/index.js` |
-| `@opencode/plugin` 2.6.4 | OpenCode | the version in `package.json` and the integrity in `package-lock.json`; the host supplies it at run time |
-| `@opencode/sdk` 2.6.4 | OpenCode | the version in `package.json` and the integrity in `package-lock.json`; the host test only |
-| `@opencode/client` 2.5.1 | OpenCode, through `@opencode/sdk` 2.6.4 | its integrity in `package-lock.json`; the host test's type only |
+| `@we-the-rebel-alliance/plugin-contract` | `we-the-rebel-alliance/plugin-contract` | tag `v0.0.0-beta.1` in `package.json`, which `package-lock.json` resolves to commit `db6f0b6c3d407022e0ec8527df9063589a33fc10`; bundled into `dist/index.js` |
+| `@opencode/plugin` 2.6.7 | OpenCode | the version in `package.json` and the integrity in `package-lock.json`; the host supplies it at run time |
+| `@opencode/sdk` 2.6.7 | OpenCode | the version in `package.json` and the integrity in `package-lock.json`; the host test only |
+| `@opencode/client` 2.6.7 | OpenCode, through `@opencode/sdk` 2.6.7 | its integrity in `package-lock.json`; the host test's type only |
 | Granola's official MCP server | Granola | the vendor's endpoint `https://mcp.granola.ai/mcp`; the vendor versions it, not this repository |
 | `actions/checkout`, `actions/setup-node`, `actions/configure-pages`, `actions/upload-pages-artifact` and `actions/deploy-pages` | GitHub's action repositories | each by commit in the workflow that uses it |
 

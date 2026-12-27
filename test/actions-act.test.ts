@@ -1,10 +1,10 @@
 /**
- * The seven Granola write actions through the contract's own `act`, its `register` and a real permission gate.
+ * The offered Granola write actions through the contract's own `act`, its `register` and a real permission gate.
  *
  * The per-handler suite proves what each preview and commit does. This suite proves the wiring a host depends on: the
  * act id the manifest declares is previewable, the preview answers a fresh planId and the commit method the act names,
- * the commit runs once, a second commit of the same planId is `PLAN_USED` rather than a second write, and a grant for
- * another account cannot commit the plan. The fake context is the smallest host the register needs.
+ * the commit runs once, a second commit of the same planId replays the recorded result rather than a second write, and
+ * a grant for another account cannot commit the plan. The fake context is the smallest host the register needs.
  */
 import assert from "node:assert/strict"
 import { generateKeyPairSync } from "node:crypto"
@@ -59,8 +59,8 @@ function fakeContext() {
       },
     },
     tool: {
-      async transform(callback: (editor: { namespace(namespace: { name: string; description: string }): void; add(tool: unknown): void }) => void) {
-        callback({ namespace: () => {}, add: () => {} })
+      async transform(callback: (editor: { list(): readonly unknown[]; update(id: string, change: (tool: unknown) => void): void; namespace(namespace: { name: string; description: string }): void; add(tool: unknown): void }) => void) {
+        callback({ list: () => [], update: () => {}, namespace: () => {}, add: () => {} })
         return { dispose: async () => {} }
       },
     },

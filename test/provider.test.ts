@@ -1,9 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
-import { writeFacts } from "../src/provider/changes.ts"
+import { changedOutcome, writeFacts } from "../src/provider/changes.ts"
 import { PLAN_TTL_MS, ownerEmail } from "../src/provider/meetings.ts"
-import { NOW } from "./support/granola.ts"
+import { ACCOUNTS, NOW, createFakeMCP } from "./support/granola.ts"
 import { methodCall, testRuntime } from "./support/runtime.ts"
 
 test("every call goes to the alias's own server", async () => {
@@ -93,9 +93,81 @@ test("the write facts keep a word, identifiers and a safe link, and drop everyth
   })
 })
 
-test("the write facts refuse a word with whitespace, a link another scheme, and a non-JSON answer", () => {
-  assert.deepEqual(writeFacts({ output: { outcome: "not a word", meeting_id: "m 01", url: "javascript:alert(1)" } }), {})
-  assert.deepEqual(writeFacts({ output: { url: "http://notes.granola.ai/d/m-01" } }), {})
-  assert.deepEqual(writeFacts({ output: "plain prose, not JSON" }), {})
-  assert.deepEqual(writeFacts({ output: null }), {})
+test("the write facts drop a bad identifier or link, and refuse a malformed or missing outcome as uncertain", () => {
+  assert.deepEqual(writeFacts({ output: { outcome: "updated", meeting_id: "m 01", url: "javascript:alert(1)" } }), { outcome: "updated" })
+  assert.deepEqual(writeFacts({ output: { outcome: "updated", url: "http://notes.granola.ai/d/m-01" } }), { outcome: "updated" })
+  for (const output of [
+    { outcome: "not a word", meeting_id: "m 01" },
+    { url: "http://notes.granola.ai/d/m-01" },
+    { outcome: "bad word", status: "updated" },
+    { outcome: "queued" },
+    "plain prose, not JSON",
+    null,
+  ]) {
+    assert.throws(
+      () => writeFacts({ output }),
+      (error: unknown) =>
+        error instanceof SourceError &&
+        error.code === "PLAN_USED" &&
+        /outcome is uncertain/.test(error.message) &&
+        /cannot be replayed or retried/.test(error.message) &&
+        !/Try again|try again|retry once/i.test(error.message),
+      JSON.stringify(output),
+    )
+  }
+  assert.equal(changedOutcome("added"), true)
+  assert.equal(changedOutcome("started"), true)
+  assert.equal(changedOutcome("unchanged"), false)
+  assert.equal(changedOutcome("already_in_folder"), false)
+})
+
+test("an explicit failure outcome is a failure, never an uncertain outcome, and never retried", () => {
+  for (const output of [{ outcome: "error" }, { status: "failed" }, { outcome: "denied" }, { outcome: "error", status: "updated" }]) {
+    assert.throws(
+      () => writeFacts({ output }),
+      (error: unknown) =>
+        error instanceof SourceError &&
+        error.code === "PLAN_USED" &&
+        /reported the write failed/.test(error.message) &&
+        /the change was not made/.test(error.message) &&
+        /cannot be replayed or retried/.test(error.message) &&
+        !/uncertain/.test(error.message) &&
+        !/Try again|try again|retry once/i.test(error.message),
+      JSON.stringify(output),
+    )
+  }
+})
+
+test("a thrown write call is PLAN_USED without retry advice while a read failure stays UNAVAILABLE", async () => {
+  const fake = createFakeMCP(
+    {
+      work: {
+        ...ACCOUNTS.work!,
+        errors: {
+          update_meeting_title: "socket hang up after the request was sent",
+          give_feedback: "socket hang up after the request was sent",
+          get_meetings: "connection reset",
+        },
+      },
+      personal: ACCOUNTS.personal!,
+    },
+    { now: NOW },
+  )
+  const { runtime } = testRuntime({ fake })
+  for (const tool of ["update_meeting_title", "give_feedback"]) {
+    await assert.rejects(
+      () => runtime.provider.call(methodCall("work"), "work", tool, {}),
+      (error: unknown) =>
+        error instanceof SourceError &&
+        error.code === "PLAN_USED" &&
+        /outcome is uncertain/.test(error.message) &&
+        /cannot be replayed or retried/.test(error.message) &&
+        !/Try again|try again|retry once/i.test(error.message),
+      tool,
+    )
+  }
+  await assert.rejects(
+    () => runtime.provider.call(methodCall("work"), "work", "get_meetings", { meeting_ids: ["m-01"] }),
+    (error: unknown) => error instanceof SourceError && error.code === "UNAVAILABLE" && /Try again/.test(error.message),
+  )
 })

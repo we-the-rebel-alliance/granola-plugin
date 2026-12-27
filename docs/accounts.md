@@ -16,22 +16,28 @@ session, so two aliases are two independent sign-ins.
 
 Sign in through OpenCode's MCP sign-in, once per alias. In a terminal, `opencode mcp auth granola-work` opens the
 sign-in page for the `work` alias. To sign out, use `opencode mcp logout granola-work`; the plugin declares no
-`sign_out` method, so an agent cannot end a session for the person.
+sign-out method, so an agent cannot end a session for the person.
 
 The profile has no fields: the MCP server holds the sign-in, and the plugin has nothing else to configure per alias.
 
 ## Picking an account
 
-Pass `account: "<alias>"` on every method that takes one: `events_list`, `probe`, `plan_export_markdown`, and the seven
-`plan_*` write previews. With two aliases and no account, the call is refused with `ACCOUNT_REQUIRED`, whose next step
+Pass `account: "<alias>"` on every method that takes one: `events_list`, `probe`, `plan_export_markdown` and every
+`plan_*` write preview. With two aliases and no account, the call is refused with `ACCOUNT_REQUIRED`, whose next step
 lists the aliases. A commit runs as the account its plan was made for: `export_markdown` and every `commit_*` take no
-account, and the register resolves one from the plan. An alias the plugin does not serve is `ACCOUNT_UNKNOWN`.
+account, and the register resolves one from the plan. A preview binds the host account alias, server,
+provider-reported owner and, when reported, active workspace from `get_account_info`; a commit re-reads that answer and
+refuses a plan for another account, server, owner or workspace with `PLAN_INVALID` or `ACCOUNT_MISMATCH` before any
+write. Folder membership previews read `list_meeting_folders` to show title, visibility, audience and role, and
+re-check those facts before committing. An alias the
+plugin does not serve is `ACCOUNT_UNKNOWN`.
 
-Granola's own MCP tools take no `account`: each alias is a different server, so `tools.granola-work.search_meetings`
+Granola's own MCP tools take no `account`: each alias is a different server, so `tools["granola-work"].search_meetings`
 reads the `work` account and no other. A permission rule for one alias never reaches another alias's tools.
 
-Cursors are bound to the account. A cursor issued for `work` and passed with `personal` is `CURSOR_INVALID`, never a
-silent restart.
+Cursors are bound to the account, its provider-reported current owner and the host grant revision. A cursor issued for
+`work` under one owner or grant revision and passed under another alias, owner or grant revision is `CURSOR_INVALID`,
+never a silent restart.
 
 ## Status and account listing
 

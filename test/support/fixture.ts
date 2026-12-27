@@ -36,7 +36,6 @@ interface Recorded {
 }
 
 const NOTE = "m-01"
-const FOLDER = "fol-synthetic-01"
 
 /** Every action, with the input its preview records. The order is the manifest's. */
 const PLAN_CASES: readonly PlanCase[] = [
@@ -51,8 +50,8 @@ const PLAN_CASES: readonly PlanCase[] = [
   { id: "granola.title-update", preview: "plan_title_update", commit: "commit_title_update", input: { meeting_id: NOTE, title: "Kickoff, renamed" } },
   { id: "granola.summary-generate", preview: "plan_summary_generate", commit: "commit_summary_generate", input: { meeting_id: NOTE } },
   { id: "granola.folder-create", preview: "plan_folder_create", commit: "commit_folder_create", input: { title: "Pilot" } },
-  { id: "granola.folder-add", preview: "plan_folder_add", commit: "commit_folder_add", input: { meeting_id: NOTE, folder_id: FOLDER } },
-  { id: "granola.folder-remove", preview: "plan_folder_remove", commit: "commit_folder_remove", input: { meeting_id: NOTE, folder_id: FOLDER } },
+  { id: "granola.folder-add", preview: "plan_folder_add", commit: "commit_folder_add", input: { meeting_id: NOTE, folder_id: "fol-synthetic-01" } },
+  { id: "granola.folder-remove", preview: "plan_folder_remove", commit: "commit_folder_remove", input: { meeting_id: NOTE, folder_id: "fol-synthetic-01" } },
 ]
 
 /** Redact every answer in the recorded tree, then reseal each events page over its redacted content. */
@@ -95,8 +94,9 @@ export async function buildFixture(): Promise<Record<string, unknown>> {
   const required = resolveAccount(plan, {})
   const unknown = resolveAccount(plan, { account: "nobodyhere" })
 
-  // Every action previews and commits once, so the kit sees a real plan and a real answer for each. A commit runs with
-  // the preview's own answer as its plan and the test account as its caller, exactly as the register hands both over.
+  // Every declared action previews and commits once, so the kit sees a real plan and a real answer for each. A commit
+  // runs with the preview's own answer as its plan and the test account as its caller, exactly as the register hands
+  // both over.
   const recorded: Recorded[] = []
   for (const subject of PLAN_CASES) {
     const input = { ...subject.input, ...(manifest.methods[subject.preview]?.accounts === "optional" ? { account: "work" } : {}) }
@@ -114,6 +114,7 @@ export async function buildFixture(): Promise<Record<string, unknown>> {
   }
 
   const signer = createSigner()
+  const nonLocal = new Set(manifest.actions.filter((action) => !action.effects.includes("local")).map((action) => action.id))
 
   const fixture = {
     plugin: packageName,
@@ -156,15 +157,16 @@ export async function buildFixture(): Promise<Record<string, unknown>> {
     },
     namespace: manifest.plugin.summary,
   }
-  // The grants are signed tokens: the kit's redaction would replace every one and rewrite the case names, and its secret
-  // scan exempts a signed token inside this one file. They are attached after that pass, so the recording keeps them.
+  // Only non-local actions need grants. The tokens are signed: the kit's redaction would replace every one and rewrite
+  // the case names, and its secret scan exempts a signed token inside this one file. They are attached after that pass,
+  // so the recording keeps them.
   return {
     ...(redacted(fixture) as Record<string, unknown>),
     grants: {
       publicKey: signer.publicKey,
-      cases: recorded.flatMap((entry) =>
-        grantCases(signer, { act: entry.id, capability: `granola.${entry.commitMethod}`, audience: packageName, input: { planId: entry.planId } }),
-      ),
+      cases: recorded
+        .filter((entry) => nonLocal.has(entry.id))
+        .flatMap((entry) => grantCases(signer, { act: entry.id, capability: `granola.${entry.commitMethod}`, audience: packageName, input: { planId: entry.planId } })),
     },
   }
 }

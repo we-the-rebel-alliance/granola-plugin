@@ -1,17 +1,19 @@
 /**
  * `plan_folder_create` and `commit_folder_create`: preview and commit one new top-level Granola folder.
  *
- * The preview writes nothing and calls Granola not at all. It checks the title, the description and the visibility,
- * and answers the folder a person will create. The commit takes only the `planId`, runs `create_folder` for the account
- * its plan was made for, and tells every app the meetings source changed. A folder with `workspace` visibility is seen
- * by everyone in the workspace, and notes added to it are shared with them.
+ * The preview writes nothing and reads `get_account_info` for the account and active workspace. It checks the title,
+ * description and visibility, binds the observed owner and workspace in the plan, and states clearly who can see the
+ * new folder. Both private and workspace commits ask freshly before dispatch on stock OpenCode. The commit takes only
+ * the `planId`, re-reads `get_account_info`, refuses when the owner or workspace changed, runs `create_folder` for the
+ * account its plan was made for, and tells every app the meetings source changed only when the provider observed the
+ * creation.
  */
 import { COMMIT_INPUT } from "@we-the-rebel-alliance/plugin-contract/register"
 import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest"
-import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
+import type { MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { oneLine } from "../export/render.ts"
 import { writeFacts } from "../provider/changes.ts"
-import { announceChanged, checkBudget, commitAnswer, plannedRequest, planAnswer, UNTRUSTED } from "./actions.ts"
+import { announceChanged, BINDING_SCHEMA, bindingFor, checkBudget, commitAnswer, planAnswer, plannedCall, recheckBinding, UNTRUSTED, workspaceLabel } from "./actions.ts"
 import { extraFields, invalidRequest, oneOf, prose, titleText } from "./notes-shared.ts"
 import type { HandlerRuntime } from "./index.ts"
 
@@ -34,7 +36,7 @@ const INPUT = {
   properties: {
     title: { title: "Folder name", type: "string", minLength: 1, maxLength: TITLE_MAX, description: "The new top-level folder's name, 1 to 100 characters." },
     description: { title: "Description", type: "string", maxLength: DESCRIPTION_MAX, description: "What the folder is for, at most 500 characters." },
-    visibility: { title: "Visibility", type: "string", enum: VISIBILITY, default: "private", description: "private: only the user; workspace: everyone in the workspace sees the folder and the notes added to it." },
+    visibility: { title: "Visibility", type: "string", enum: VISIBILITY, default: "private", description: "private: only you can see the folder. workspace: everyone in the workspace can see the folder and notes added to it." },
   },
 } as const
 
@@ -47,6 +49,7 @@ const OUTPUT = {
     folder_id: { title: "Folder", type: "string" },
     title: { title: "Folder name", type: "string" },
     visibility: { title: "Visibility", type: "string", enum: VISIBILITY },
+    workspace: { title: "Workspace", type: "string" },
     outcome: { title: "Outcome", type: "string" },
     trust: { type: "string", enum: [UNTRUSTED] },
   },
@@ -55,7 +58,7 @@ const OUTPUT = {
 const PLAN_ANSWER = {
   type: "object",
   additionalProperties: false,
-  required: ["method", "account", "output", "changes", "trust", "request"],
+  required: ["method", "account", "output", "changes", "trust", "request", "binding"],
   properties: {
     method: { type: "string", const: "commit_folder_create" },
     account: { type: "string" },
@@ -63,6 +66,7 @@ const PLAN_ANSWER = {
     changes: { type: "array", maxItems: 5, items: { type: "string", minLength: 1, maxLength: 500 } },
     trust: { type: "string", const: UNTRUSTED },
     request: INPUT,
+    binding: BINDING_SCHEMA,
   },
 } as const
 
@@ -88,28 +92,36 @@ function parseRequest(raw: Readonly<Record<string, unknown>>): FolderCreateReque
   return { title, ...(description === undefined || description === "" ? {} : { description }), visibility }
 }
 
-/** The plan the register kept, checked again so a direct call cannot forge one. */
-function requestOf(call: MethodCall): FolderCreateRequest {
-  return parseRequest(plannedRequest(call, "commit_folder_create"))
-}
-
 /** `plan_folder_create`: preview a new top-level folder, without creating it. */
-export function planFolderCreateHandler(_runtime: HandlerRuntime): MethodHandler {
+export function planFolderCreateHandler(runtime: HandlerRuntime): MethodHandler {
   return {
     description:
-      "Preview a new top-level Granola folder, private or visible to the workspace, only when the user asks for one. It writes nothing and answers the planId commit_folder_create commits. Show the name and the visibility to the user first.",
+      "Preview creating a top-level Granola folder. Inputs: title (1 to 100 chars), optional description (max 500) and visibility (private or workspace). A workspace folder is visible to everyone in the workspace. Reads account info and writes nothing. Commit with commit_folder_create and its planId.",
     input: INPUT as JsonSchema,
     output: PLAN_ANSWER as JsonSchema,
     async run(input, call) {
       const request = parseRequest(input)
       checkBudget(request as unknown as Record<string, unknown>)
+      const binding = await bindingFor(runtime, call)
+      const workspace = workspaceLabel(binding)
       const changes = [`Create the ${request.visibility} folder ${oneLine(request.title, 100)}.`]
       if (request.description !== undefined) changes.push(`Its description reads: ${oneLine(request.description, 300)}.`)
-      if (request.visibility === "workspace") changes.push("Everyone in the workspace sees the folder, and notes added to it are shared with them.")
+      changes.push(
+        request.visibility === "workspace"
+          ? "Everyone in the workspace can see this folder and any note added to it."
+          : "Only you can see the private folder.",
+      )
+      if (workspace !== undefined) changes.push(`Workspace: ${oneLine(workspace, 200)}.`)
       return planAnswer(
+        binding,
         "commit_folder_create",
-        call.account,
-        { account: call.account, title: request.title, visibility: request.visibility, trust: UNTRUSTED },
+        {
+          account: binding.account,
+          title: request.title,
+          visibility: request.visibility,
+          ...(workspace === undefined ? {} : { workspace }),
+          trust: UNTRUSTED,
+        },
         { title: request.title, ...(request.description === undefined ? {} : { description: request.description }), visibility: request.visibility },
         changes,
       )
@@ -121,11 +133,14 @@ export function planFolderCreateHandler(_runtime: HandlerRuntime): MethodHandler
 export function commitFolderCreateHandler(runtime: HandlerRuntime): MethodHandler {
   return {
     description:
-      "Commit a plan_folder_create: create the folder it previewed with the same name and visibility, as the account its plan was made for. It takes only the planId plan_folder_create answered.",
+      "Commit a plan_folder_create preview, creating the planned private or workspace folder with the same name, description and visibility as the plan's account and workspace. Input: planId only. Emits changed only on an observed change.",
     input: COMMIT_INPUT as JsonSchema,
     output: COMMIT_ANSWER as JsonSchema,
     async run(_input, call) {
-      const request = requestOf(call)
+      const planned = plannedCall(call, "commit_folder_create")
+      const request = parseRequest(planned.request)
+      await recheckBinding(runtime, call, planned.binding)
+      const workspace = workspaceLabel(planned.binding)
       const facts = writeFacts(
         await runtime.provider.call(call, call.account, "create_folder", {
           title: request.title,
@@ -133,13 +148,14 @@ export function commitFolderCreateHandler(runtime: HandlerRuntime): MethodHandle
           visibility: request.visibility,
         }),
       )
-      await announceChanged(call, "folder-create")
+      await announceChanged(call, facts, "folder-create")
       return commitAnswer(call.account, {
         account: call.account,
         ...(facts.folderID === undefined && facts.newID === undefined ? {} : { folder_id: facts.folderID ?? facts.newID }),
         title: request.title,
         visibility: request.visibility,
-        ...(facts.outcome === undefined ? {} : { outcome: oneLine(facts.outcome, 64) }),
+        ...(workspace === undefined ? {} : { workspace }),
+        outcome: oneLine(facts.outcome, 64),
         trust: UNTRUSTED,
       })
     },

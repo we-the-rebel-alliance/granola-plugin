@@ -1,0 +1,154 @@
+/**
+ * Coverage for folder membership and workspace folder commits: stock OpenCode commits ask freshly with
+ * `metadata: { required: true, input }` and no saved answer, every preview and question carries the folder visibility
+ * details, and direct raw vendor calls ask every time while the commit's fresh inner call runs under its confirmation.
+ */
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { toolAction } from "@we-the-rebel-alliance/plugin-contract/access"
+import { createMcpActionAllowance, register, type RegisterContext } from "@we-the-rebel-alliance/plugin-contract/register"
+import { handlersFor } from "../src/handlers/index.ts"
+import { manifest } from "../src/manifest.ts"
+import { testRuntime } from "./support/runtime.ts"
+
+const MEMBERSHIP_VISIBILITY = "Folder visibility: private, audience: Only you, your role: owner."
+const WORKSPACE_VISIBILITY = "Everyone in the workspace can see this folder and any note added to it."
+
+interface PermissionRequest {
+  readonly action?: unknown
+  readonly metadata?: { readonly required?: unknown; readonly input?: Record<string, unknown> } | undefined
+  readonly save?: unknown
+}
+
+interface RegisteredTool {
+  execute(input: unknown, context: Record<string, unknown>): Promise<{ readonly output: unknown }>
+}
+
+async function host() {
+  const agents = [{ id: "build", permissions: [{ action: "*", resource: "*", effect: "allow" as const }] }]
+  const tools = new Map<string, RegisteredTool>()
+  const requests: PermissionRequest[] = []
+  const { runtime } = testRuntime()
+  const context = {
+    options: { access: "all", accounts: { work: {}, personal: {} } },
+    agent: {
+      async list() {
+        return { data: agents }
+      },
+      async get() {
+        return { data: { permissions: agents[0]?.permissions ?? [] } }
+      },
+      async transform(callback: (editor: { list(): readonly typeof agents[number][]; update(id: string, change: (agent: { permissions: unknown[] }) => void): void }) => void) {
+        callback({
+          list: () => agents,
+          update: (id, change) => {
+            const agent = agents.find((candidate) => candidate.id === id)
+            if (agent !== undefined) change(agent)
+          },
+        })
+        return { dispose: async () => {} }
+      },
+    },
+    tool: {
+      async transform(callback: (editor: { list(): readonly unknown[]; update(id: string, change: (tool: unknown) => void): void; namespace(values: unknown): void; add(tool: RegisteredTool & { name: string }): void }) => void) {
+        callback({
+          list: () => [],
+          update: () => {},
+          namespace: () => {},
+          add: (tool) => void tools.set(tool.name, tool),
+        })
+        return { dispose: async () => {} }
+      },
+    },
+    session: {
+      async get() {
+        return { agent: "build", permissions: [] }
+      },
+    },
+    permission: {
+      async hook() {
+        return { dispose: async () => {} }
+      },
+      async assert(request: PermissionRequest) {
+        requests.push(request)
+      },
+      async list() {
+        return []
+      },
+      async reply() {},
+    },
+    rpc: {
+      async register() {
+        return { events: { emit: async () => {} }, dispose: async () => {} }
+      },
+    },
+  } as unknown as RegisterContext
+  const registration = await register(context, manifest, handlersFor(runtime))
+  let callNumber = 0
+  const call = async (method: string, input: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    const tool = tools.get(method)
+    assert.ok(tool, `${method} is registered`)
+    const answer = await tool.execute(input, {
+      sessionID: "ses_unblocked",
+      agent: "build",
+      messageID: `msg_${++callNumber}`,
+      id: `call_${callNumber}`,
+      signal: new AbortController().signal,
+      progress: async () => {},
+    })
+    return answer.output as Record<string, unknown>
+  }
+  return { registration, call, requests }
+}
+
+test("folder commits ask every time with required metadata and folder visibility details, and no saved answer", async () => {
+  const { registration, call, requests } = await host()
+  try {
+    for (const [preview, commit, input, expected] of [
+      ["plan_folder_add", "commit_folder_add", { meeting_id: "m-01", folder_id: "fol-synthetic-01" }, MEMBERSHIP_VISIBILITY],
+      ["plan_folder_remove", "commit_folder_remove", { meeting_id: "m-01", folder_id: "fol-synthetic-01" }, MEMBERSHIP_VISIBILITY],
+      ["plan_folder_create", "commit_folder_create", { title: "Pilot", visibility: "workspace" }, WORKSPACE_VISIBILITY],
+    ] as const) {
+      const planned = await call(preview, { ...input, account: "work" })
+      const changes = planned["changes"] as string[]
+      assert.ok(changes.includes(expected), `${preview} preview carries folder visibility details`)
+      const before = requests.length
+      const committed = await call(commit, { planId: planned["planId"] })
+      assert.equal(committed["trust"], "untrusted", commit)
+      assert.equal(requests.length, before + 1, `${commit} asks once`)
+      const asked = requests.at(-1)
+      assert.ok(asked, `${commit} asked`)
+      assert.equal(asked.action, `granola.${commit}`)
+      assert.equal(asked.metadata?.required, true, `${commit} forces a fresh question`)
+      assert.equal(Object.hasOwn(asked, "save"), false, `${commit} saves no answer`)
+      const inputSummary = asked.metadata?.input
+      assert.ok(inputSummary !== undefined, `${commit} question carries input`)
+      const shown = inputSummary["changes"]
+      assert.ok(typeof shown === "string" && shown.includes(expected), `${commit} question changes carry folder visibility details`)
+    }
+  } finally {
+    await registration.dispose()
+  }
+})
+
+test("the shared action allowance covers folder membership and allows only each commit's fresh inner call", () => {
+  const allowance = createMcpActionAllowance({
+    plugin: manifest.plugin.name,
+    aliases: ["work"],
+    manifest,
+    routes: {
+      add_note_to_folder: "granola.folder-add",
+      remove_note_from_folder: "granola.folder-remove",
+    },
+  })
+  for (const tool of ["add_note_to_folder", "remove_note_from_folder"]) {
+    const action = toolAction("granola-work", tool)
+    const route = allowance.routeFor(action)
+    assert.ok(route?.plan !== undefined && route.commit !== undefined, `${tool} names its preview and commit`)
+    assert.equal(allowance.allows("call_outer", action), false, `${tool} direct raw call is not allowed`)
+    const release = allowance.dispatch("call_inner", action)
+    assert.equal(allowance.allows("call_inner", action), true, `${tool} fresh inner call runs`)
+    release()
+    assert.equal(allowance.allows("call_inner", action), false, `${tool} allowance is released`)
+  }
+})

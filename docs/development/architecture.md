@@ -12,7 +12,8 @@
 | Provider | `src/provider/` | the MCP tool executor per alias, Granola's text and JSON shapes, the meeting page and the transcript reader |
 | Export | `src/export/` | Markdown rendering, path and link checks, and the atomic local write |
 
-The entry is deliberately thin. `assertHost` refuses an untested OpenCode release. `readSkills` reads the package's
+The entry is deliberately thin. `assertHost` lets another OpenCode release start as untested and refuses only when a
+required host API is missing. `readSkills` reads the package's
 `skills/*/SKILL.md` before any transform runs; `registerSkills` adds them through `ctx.skill.transform`, because the
 contract's `register` does not register skills. `register` from the contract wires doors 1 to 3: one agent tool per
 method in the `granola` namespace, the same tools in Code Mode, one RPC registration under `granola`, the permission
@@ -22,7 +23,8 @@ assertions on `<alias>:<operation>`, and the access rules inserted into every ag
 ## The call path
 
 1. OpenCode loads `dist/index.js` through the package's `./server` export and calls `setup(ctx)`.
-2. `assertHost` refuses an OpenCode release outside `>=2.5.1 <2.7.0`, unless `allowUntestedHost` is set.
+2. `assertHost` checks the required host APIs; OpenCode `2.6.7` is the supported target, and another release starts and
+   reports untested status in `status`. `allowUntestedHost` is accepted and has no effect.
 3. `accountsOf` reads the aliases from the options; `registerAccounts` adds one remote MCP server per alias through
    `ctx.mcp.transform`, named `granola` or `granola-<alias>`. A server it could not add becomes a `status` problem.
 4. `readSkills` reads and validates every `skills/*/SKILL.md`; `registerSkills` adds each one through
@@ -43,18 +45,28 @@ that knows Granola's text and JSON shapes; `src/provider/meetings.ts` builds the
 `src/provider/transcript.ts` pages through a transcript for the export.
 
 The plugin keeps no content cache and no credential. The consumer owns the cursor and stores it; the plugin binds the
-cursor to the plugin, source, account and scope and refuses one another account presents. `status` reads the host and
-the accounts on demand and never calls Granola for content.
+cursor to the plugin, source, account, provider-reported current owner and host grant revision and refuses one that
+another account, owner or grant revision presents. `status` reads the host and the accounts on demand and never calls
+Granola for content.
 
-`plan_export_markdown` is the plugin's read-only export preview: it checks the request and the path and answers the
-file the commit will write, without reading a meeting. `export_markdown` is its commit: it reads the meetings from the
-plan's request and time, then writes one file under `exportDirectory` with a private staging file and an atomic hard
-link (or rename when overwriting). It checks every folder for links, and writes nothing when a provider read fails.
+`plan_export_markdown` is the plugin's read-only export preview: it reads the documented account answer, checks the
+request and the path, binds the observed owner in the plan and answers the file the commit will write, without reading
+a meeting. `export_markdown` is its commit: it re-reads that owner, reads the meetings from the plan's request and
+time, then writes one file under `exportDirectory` with a private staging file and an atomic hard link (or rename when
+overwriting). It checks every folder for links, and writes nothing when a provider read fails.
 
-The seven Granola writes have the same shape, in `src/handlers/actions.ts` and one file per pair. A `plan_*` handler
-checks the request, calls the provider not at all, and answers the plan the register keeps. A `commit_*` handler reads
-that plan from `call.plan`, runs one Granola tool through the provider shim, reads only the outcome word and IDs its
-answer names (`src/provider/changes.ts`), and emits `changed` for `granola.meetings`.
+The offered Granola writes have the same shape, in `src/handlers/actions.ts` and one file per pair. A `plan_*` handler
+checks the request, reads `get_account_info` (and `list_meeting_folders` for folder membership changes) and answers the
+plan the register keeps with the host account alias, server, provider-reported owner and, when reported, active
+workspace (plus the folder snapshot for membership changes). A `commit_*` handler reads that plan from `call.plan`,
+re-reads the owner, workspace and folder facts, runs one Granola tool
+through the provider shim, reads the mandatory outcome word and IDs its answer names (`src/provider/changes.ts`),
+distinguishes explicit proof, explicit failure and uncertainty (including any thrown write call), returns
+non-retryable `PLAN_USED` without retry advice for failure or uncertainty after dispatch, never retries, and emits
+`changed` for `granola.meetings` only when the observed outcome proves something changed. Folder membership previews
+show title, visibility, audience and role from `list_meeting_folders`; workspace folder creation states that everyone
+in the workspace can see the folder. Both ask freshly every time on stock OpenCode, and the action-backed raw vendor
+folder writes ask every time on direct calls (off at `read-only`).
 
 ## OpenCode APIs
 

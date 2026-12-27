@@ -1,8 +1,8 @@
 # Errors
 
-Every failure is one line, `CODE: What happened. Next step: What to do.`, at most 160 characters after redaction. The
-plugin adds no codes of its own; they come from the contract. The generated table in the repository README is the
-complete list. This page says what to do about each one.
+Every failure reads `CODE: What happened. Next step: What to do.` Status reasons are redacted and cut to 160
+characters. The plugin adds no codes of its own; they come from the contract. The generated table in the repository
+README is the complete list. This page says what to do about each one.
 
 ## Sign-in and accounts
 
@@ -12,13 +12,13 @@ complete list. This page says what to do about each one.
 | `SCOPE_MISSING` | Confirm the scope OpenCode asks for. The plugin requests no scope of its own. |
 | `ACCOUNT_REQUIRED` | Pass `account`, one of the aliases `status` lists. |
 | `ACCOUNT_UNKNOWN` | The alias is not configured. Add it under `accounts` and sign in to its server. |
-| `ACCOUNT_MISMATCH` | The item or cursor belongs to another account. Read again under the account that issued it. |
+| `ACCOUNT_MISMATCH` | The item belongs to another account than the alias signed in. Sign the alias in with the right account, then retry. |
 
 ## Reads
 
 | Code | What to do |
 |---|---|
-| `CURSOR_INVALID` | Read again without the cursor, or pass the cursor with the account and source that issued it. |
+| `CURSOR_INVALID` | Read again without the cursor, or pass it with the account, provider-reported current owner and grant revision that issued it. |
 | `CURSOR_EXPIRED` | Granola no longer keeps the history the cursor names. Read again without it. |
 | `RATE_LIMITED` | Wait a minute, then retry with fewer, narrower calls. |
 | `BUDGET_EXCEEDED` | Raise the person's budget for the source, or read a smaller window. |
@@ -42,9 +42,9 @@ complete list. This page says what to do about each one.
 | `SCHEMA_VIOLATION` | An answer did not keep the contract's shape, or a bundled skill file is malformed. The error names the file. |
 | `PERMISSION_DENIED` | The person's own rule refused the call. Change the rule or the `access` level. See [Access](access.md). |
 | `PLAN_INVALID` | The plan is missing or belongs to another method. Plan again. |
-| `PLAN_USED` | The plan is already in flight or failed after it started. Plan again before the next commit. |
+| `PLAN_USED` | The plan is already in flight or failed after it started, including an explicit failure, an unreadable answer or a thrown write call. Check Granola, then plan a new change; do not reuse the spent plan. |
 | `GRANT_INVALID` | The action grant did not verify or was already spent. Ask the person again. |
-| `HOST_UNTESTED` | Install OpenCode 2.6.4. Leave `allowUntestedHost` at `false` outside one migration. |
+| `HOST_UNTESTED` | Unused on startup: OpenCode `2.6.7` is the supported target, other releases start and `status` reports them as untested, and `allowUntestedHost` has no effect. Only a missing required host API refuses startup with `UNAVAILABLE`. |
 | `OPTIONS_INVALID` | The options do not match their schema. See [Configuration](../configuration.md). |
 
 ## A malformed skill file
