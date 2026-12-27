@@ -9,7 +9,7 @@
 ## Install
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.0-beta.1
+opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.0-beta.2
 ```
 
 Install from a release tag. There is no `master` install: the tag carries the committed `dist/index.js` and the
@@ -23,7 +23,8 @@ One account is the MCP server `granola`:
 opencode mcp auth granola
 ```
 
-`/connect` lists the same server. The plugin never asks for a password or an API key; OpenCode holds the OAuth
+Open `/mcps`, choose `granola`, and sign in. In an app that has no `/mcps`, open its list of MCP servers in the settings
+and sign in there. The plugin never asks for a password or an API key; OpenCode holds the OAuth
 credential and Granola's server holds the session.
 
 ## Check it

@@ -48,6 +48,14 @@ test("a status that changes an account writes its one event, and an unchanged st
   await status.run({}, methodCall("default"))
   assert.equal(events().length, 2, "an unchanged status writes nothing")
 
+  fake.setState("personal", "pending")
+  await status.run({}, methodCall("default"))
+  fake.setState("personal", "connected")
+  await status.run({}, methodCall("default"))
+  assert.equal(events().length, 2, "a reconnect writes nothing")
+
+  fake.setState("personal", "pending")
+  await status.run({}, methodCall("default"))
   fake.setState("personal", "needs_auth")
   await status.run({}, methodCall("default"))
   assert.deepEqual(written(), [

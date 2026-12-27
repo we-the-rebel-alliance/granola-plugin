@@ -179,10 +179,22 @@ test("status lists every alias, with its owner and its live server state", async
 test("status says needs_sign_in when an alias needs a sign-in", async () => {
   const { runtime, fake } = testRuntime()
   fake.setState("personal", "needs_auth")
-  const status = (await runHandler(runtime, "status", {}, "default")) as { state: string; accounts: { alias: string; state: string }[]; nextStep: string | null }
+  const status = (await runHandler(runtime, "status", {}, "default")) as { state: string; accounts: { alias: string; state: string; reason?: string }[]; nextStep: string | null }
   assert.equal(status.state, "needs_sign_in")
   assert.equal(status.accounts.find((account) => account.alias === "personal")?.state, "needs_sign_in")
+  assert.equal(status.accounts.find((account) => account.alias === "personal")?.reason, "granola-personal needs a sign-in.")
   assert.match(status.nextStep ?? "", /Sign in/)
+})
+
+test("status reports a pending server as error with still connecting and asks again in a few seconds", async () => {
+  const { runtime, fake } = testRuntime()
+  fake.setState("work", "pending")
+  fake.setState("personal", "pending")
+  const status = (await runHandler(runtime, "status", {}, "default")) as { state: string; accounts: { alias: string; state: string; reason?: string }[]; nextStep: string | null }
+  assert.equal(status.state, "error")
+  assert.equal(status.nextStep, "Ask again in a few seconds.")
+  assert.equal(status.accounts.find((account) => account.alias === "work")?.state, "error")
+  assert.equal(status.accounts.find((account) => account.alias === "work")?.reason, "the server is still connecting")
 })
 
 test("an unreadable agent list is an error, never a false zero", async () => {

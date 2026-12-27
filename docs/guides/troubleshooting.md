@@ -6,7 +6,7 @@ it reports every alias as `ready`, `needs_sign_in` or `error` and never reads a 
 
 ## No Granola tools, or `NEEDS_SIGN_IN`
 
-Sign in to that account's server: `/connect` and choose it, or run `opencode mcp auth granola` for the default account
+Sign in to that account's server: open `/mcps` and choose it, or run `opencode mcp auth granola` for the default account
 and `opencode mcp auth granola-<alias>` for another.
 
 ## `ACCOUNT_REQUIRED`
