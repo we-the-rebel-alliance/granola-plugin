@@ -13,7 +13,7 @@ const root = fileURLToPath(new URL("../", import.meta.url))
 const read = (path: string): string => readFileSync(join(root, path), "utf8")
 
 /** The commit of we-the-rebel-alliance/.github that the release workflow pins. CI workflows are called at `master`. */
-const PIN = "df619fa03ec7fcd69cf0c415170edc204c6418b9"
+const PIN = "676c58ee37ae4d3661ffca68150f37bfe84adabc"
 const WORKFLOWS = join(root, ".github/workflows")
 
 interface Job {

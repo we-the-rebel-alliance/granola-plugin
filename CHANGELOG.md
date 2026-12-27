@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.0-beta.3 (2026-12-27)
+
+- **Contract:** moves to `plugin-contract` v0.0.0-beta.3, commit `adf52f959f68bab604d8a28c457f7d60a1517986`.
+- **Release workflow:** pins `reusable-plugin-release.yml` at `676c58ee37ae4d3661ffca68150f37bfe84adabc`.
+- **Tests:** adds host-question tests for declined `give_feedback` and folder commits, and multi-meeting transcript quote attribution.
+
 ## 0.0.0-beta.2 (2026-12-27)
 
 - **Sign-in instructions:** server sign-ins name `/mcps` and `opencode mcp auth <server>`.

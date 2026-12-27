@@ -84,6 +84,63 @@ test("a transcript export includes quoted speech and its line breaks verbatim", 
   assert.equal(calls.calls.some((call) => call.tool === "get_meetings"), false, "a transcript-only export reads no notes")
 })
 
+test("a quoted sentence keeps its meeting, its speaker and its time across multiple meetings", async () => {
+  const exportDirectory = join(tempRoot(), "Granola")
+  const transcripts = new Map<string, { readonly title: string; readonly transcript: string }>([
+    [
+      "m-01",
+      {
+        title: "example-meeting-one",
+        transcript: 'example-speaker-one [00:01:12]: "Hold the release until tests pass."',
+      },
+    ],
+    [
+      "m-02",
+      {
+        title: "example-meeting-two",
+        transcript: 'example-speaker-two [00:14:05]: "Ship the note after review."',
+      },
+    ],
+  ])
+  const base = createFakeMCP(ACCOUNTS, { now: NOW })
+  const fake = {
+    ...base,
+    context: {
+      ...base.context,
+      tool: {
+        ...base.context.tool,
+        list: async () =>
+          (await base.context.tool.list()).map((tool) =>
+            tool.id !== "granola-work_get_meeting_transcript"
+              ? tool
+              : {
+                  ...tool,
+                  execute: async (input: unknown) => {
+                    const id = String((input as Record<string, unknown>)["meeting_id"])
+                    const entry = transcripts.get(id)
+                    assert.ok(entry, `unexpected meeting_id ${id}`)
+                    return { output: JSON.stringify({ meeting_id: id, title: entry.title, transcript: entry.transcript, total_chars: entry.transcript.length, truncated: false }) }
+                  },
+                },
+          ),
+      },
+    },
+  }
+  const { runtime } = testRuntime({ exportDirectory, fake })
+  const result = await exportViaPlan(runtime, { meeting_ids: ["m-01", "m-02"], content: "transcript" }, "work")
+  const text = readFileSync(result.path, "utf8")
+  const sections = text.split(/^## /m).slice(1)
+  assert.equal(sections.length, 2, "exports both meetings as separate sections")
+  const first = sections[0]!
+  const second = sections[1]!
+  assert.match(first, /^example-meeting-one\b/)
+  assert.ok(first.includes('example-speaker-one [00:01:12]: "Hold the release until tests pass."'))
+  assert.equal(first.includes("example-speaker-two"), false)
+  assert.match(second, /^example-meeting-two\b/)
+  assert.ok(second.includes('example-speaker-two [00:14:05]: "Ship the note after review."'))
+  assert.equal(second.includes("example-speaker-one"), false)
+})
+
 test("a transcript the plan does not include falls back to the notes and says why", async () => {
   const exportDirectory = join(tempRoot(), "Granola")
   const { runtime } = testRuntime({ exportDirectory })

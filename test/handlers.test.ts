@@ -183,7 +183,7 @@ test("status says needs_sign_in when an alias needs a sign-in", async () => {
   assert.equal(status.state, "needs_sign_in")
   assert.equal(status.accounts.find((account) => account.alias === "personal")?.state, "needs_sign_in")
   assert.equal(status.accounts.find((account) => account.alias === "personal")?.reason, "granola-personal needs a sign-in.")
-  assert.match(status.nextStep ?? "", /Sign in/)
+  assert.equal(status.nextStep, "Open /mcps, choose granola-personal and sign in, or run: opencode mcp auth granola-personal")
 })
 
 test("status reports a pending server as error with still connecting and asks again in a few seconds", async () => {
