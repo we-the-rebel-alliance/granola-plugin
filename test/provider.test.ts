@@ -116,7 +116,8 @@ test("an unknown host status in serverState() returns an error state and leaves 
     state: string
     accounts: { alias: string; state: string; reason?: string }[]
   }
-  assert.equal(status.state, "ready")
+  // `statusAnswer` aggregates an errored account to plugin state `error` while sibling accounts stay `ready`.
+  assert.equal(status.state, "error")
   assert.deepEqual(status.accounts.find((account) => account.alias === "work"), {
     alias: "work",
     state: "error",

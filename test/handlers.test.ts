@@ -202,7 +202,7 @@ test("status reports a pending server as error with still connecting and asks ag
   fake.setState("personal", "pending")
   const status = (await runHandler(runtime, "status", {}, "default")) as { state: string; accounts: { alias: string; state: string; reason?: string }[]; nextStep: string | null }
   assert.equal(status.state, "error")
-  assert.equal(status.nextStep, "Ask again in a few seconds.")
+  assert.equal(status.nextStep, "the server is still connecting")
   assert.equal(status.accounts.find((account) => account.alias === "work")?.state, "error")
   assert.equal(status.accounts.find((account) => account.alias === "work")?.reason, "the server is still connecting")
 })
