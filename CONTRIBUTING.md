@@ -21,7 +21,7 @@ npm run check
 |---|---|
 | `npm run lint` | the Biome recommended preset finds no error |
 | `npm run typecheck` | the sources and tests typecheck under strict settings |
-| `npm run bundle` | `dist/index.js` is bundled from `src/index.ts` with esbuild |
+| `npm run bundle` | `dist/plugin.js` is bundled from `src/index.ts` with esbuild and `dist/index.js` is generated as a zero-import lazy startup stub |
 | `npm test` | the manifest, accounts, provider, handlers, export, fixture, dead-code and host-gate tests pass |
 | `npm run test:pack` | the packed tarball installs, `opencode plugin add` accepts it, and it starts in OpenCode 2.6.7 |
 | `plugin-kit check` | conformance T0 and T1, the doc file set, forbidden patterns and no bundled kit |
@@ -39,11 +39,11 @@ python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
 
 ## The contract pin
 
-`package.json` pins `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.5`. Move the pin only to a
+`package.json` pins `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.7`. Move the pin only to a
 released contract tag, which may carry a prerelease suffix such as `-beta`, and move it in its own pull request. Never copy a contract module into this repository.
 
 The committed `package-lock.json` records the contract over `git+https://` at commit
-`3081bcae078bbaa07cdee097e6dc96427004bce5`, so a fresh `npm ci` needs no SSH key on a runner.
+`3a916c63e9f3696ad9be5793f2ce54d6eda71444`, so a fresh `npm ci` needs no SSH key on a runner.
 
 ## Pull requests
 

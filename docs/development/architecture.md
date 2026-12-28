@@ -22,7 +22,7 @@ assertions on `<alias>:<operation>`, and the access rules inserted into every ag
 
 ## The call path
 
-1. OpenCode loads `dist/index.js` through the package's `./server` export and calls `setup(ctx)`.
+1. OpenCode loads `dist/index.js` (the zero-import lazy startup stub) through the package's `./server` export and calls `setup(ctx)`. Until an account connects, sign-in starts, or an account RPC runs, it registers disabled per-alias MCP servers and answers `status` without loading `dist/plugin.js`; on wake it loads `dist/plugin.js` and runs the full `setup(ctx)`.
 2. `assertHost` checks the required host APIs; OpenCode `2.6.7` is the supported target, and another release starts and
    reports untested status in `status`. `allowUntestedHost` is accepted and has no effect.
 3. `accountsOf` reads the aliases from the options; `registerAccounts` adds one remote MCP server per alias through
@@ -84,6 +84,6 @@ folder writes ask every time on direct calls (off at `read-only`).
 
 ## Build
 
-`scripts/build.mjs` bundles `src/index.ts` into `dist/index.js` with esbuild, through `npm run bundle`.
+`scripts/build.mjs` bundles `src/index.ts` into `dist/plugin.js` with esbuild and emits `dist/index.js` with `buildLazyStubSource`, through `npm run bundle`.
 `@opencode/*` stays external, because OpenCode provides it; the contract modules are bundled, so an install needs no
 build and no runtime dependency. `dist/` is committed so a git install works without a lifecycle script.

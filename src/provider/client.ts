@@ -140,7 +140,13 @@ function toolID(server: string, tool: string): string {
 }
 
 /** A provider over OpenCode's MCP tool executors and connection list. */
-export function createProvider(context: ProviderContext, plugin: string, clock: () => number = Date.now, mcpAllowance?: McpActionAllowance): Provider {
+export function createProvider(
+  context: ProviderContext,
+  plugin: string,
+  clock: () => number = Date.now,
+  mcpAllowance?: McpActionAllowance,
+  onOwner?: (alias: string, owner: Owner) => void,
+): Provider {
   const owners = new Map<string, Owner>()
   const plans = new Map<string, { readonly plan: string | undefined; readonly at: number }>()
 
@@ -228,6 +234,7 @@ export function createProvider(context: ProviderContext, plugin: string, clock: 
       })
     }
     owners.set(alias, owner)
+    onOwner?.(alias, owner)
     if (plan !== undefined) plans.set(alias, { plan, at: clock() })
     return owner
   }

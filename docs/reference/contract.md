@@ -49,19 +49,19 @@ A release is an annotated tag `v<version>` on a `master` commit whose CI passed.
 
 | Artefact | Holds | Schema or API version |
 |---|---|---|
-| `@we-the-rebel-alliance/granola-plugin` tarball | `dist/index.js`, the two skills, the icons, `presentation.v1.json`, `README.md`, `LICENSE` and `NOTICE` | the plugin manifest at `capabilities` version 2, for OpenCode `2.6.7` |
-| `conformance.json` | the report of `npx plugin-kit check --json` | the `plugin-kit` report at `v0.0.0-beta.5` |
+| `@we-the-rebel-alliance/granola-plugin` tarball | `dist/index.js`, `dist/plugin.js`, the two skills, the icons, `presentation.v1.json`, `README.md`, `LICENSE` and `NOTICE` | the plugin manifest at `capabilities` version 2, for OpenCode `2.6.7` |
+| `conformance.json` | the report of `npx plugin-kit check --json` | the `plugin-kit` report at `v0.0.0-beta.7` |
 | `SHA256SUMS` | the SHA-256 sum of the tarball and `conformance.json` | `sha256sum` output |
 
 Nothing is published to npm. A consumer installs the tag with
-`opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.0-beta.6`. The committed `dist/index.js` is what the
+`opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.0-beta.7`. The committed `dist/index.js` and `dist/plugin.js` are what the
 tag carries, so an install needs no build step. See [Release](../development/release.md).
 
 ## Consumes
 
 | Taken | From | Pinned by |
 |---|---|---|
-| `@we-the-rebel-alliance/plugin-contract` | `we-the-rebel-alliance/plugin-contract` | tag `v0.0.0-beta.5` in `package.json`, which `package-lock.json` resolves to commit `3081bcae078bbaa07cdee097e6dc96427004bce5`; bundled into `dist/index.js` |
+| `@we-the-rebel-alliance/plugin-contract` | `we-the-rebel-alliance/plugin-contract` | tag `v0.0.0-beta.7` in `package.json`, which `package-lock.json` resolves to commit `3a916c63e9f3696ad9be5793f2ce54d6eda71444`; bundled into `dist/plugin.js` |
 | `@opencode/plugin` 2.6.7 | OpenCode | the version in `package.json` and the integrity in `package-lock.json`; the host supplies it at run time |
 | `@opencode/sdk` 2.6.7 | OpenCode | the version in `package.json` and the integrity in `package-lock.json`; the host test only |
 | `@opencode/client` 2.6.7 | OpenCode, through `@opencode/sdk` 2.6.7 | its integrity in `package-lock.json`; the host test's type only |

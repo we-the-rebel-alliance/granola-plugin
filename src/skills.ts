@@ -23,7 +23,7 @@ interface SkillFile {
   readonly content: string
 }
 
-/** The installed package's `skills/` directory, from `src/skills.ts` and from the bundled `dist/index.js`. */
+/** The installed package's `skills/` directory, from `src/skills.ts` and from the bundled `dist/plugin.js`. */
 const SKILLS = fileURLToPath(new URL("../skills/", import.meta.url))
 
 /** A failure the contract can read: the code, what happened and the next step. */

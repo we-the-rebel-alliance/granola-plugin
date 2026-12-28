@@ -89,6 +89,7 @@ test("options.oauth forwards client_id and redirect_uri when both are passed, re
       client_id: "https://app.example.test/oauth/client.json",
       redirect_uri: "https://app.example.test/connected",
     },
+    timeout: { execution: 120_000 },
   })
   await bothReg.dispose()
 
@@ -101,6 +102,7 @@ test("options.oauth forwards client_id and redirect_uri when both are passed, re
     type: "remote",
     url: MCP_URL,
     oauth: { redirect_uri: "https://app.example.test/connected" },
+    timeout: { execution: 120_000 },
   })
   await dcrReg.dispose()
 
@@ -112,6 +114,7 @@ test("options.oauth forwards client_id and redirect_uri when both are passed, re
     type: "remote",
     url: MCP_URL,
     oauth: {},
+    timeout: { execution: 120_000 },
   })
   await absentReg.dispose()
 

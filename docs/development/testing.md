@@ -20,7 +20,7 @@ python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
 
 1. `biome check .` for lint;
 2. `tsc -p tsconfig.json` for the type check;
-3. `npm test`, which bundles `dist/index.js` and runs the unit, fixture and real host tests;
+3. `npm test`, which bundles `dist/index.js` and `dist/plugin.js` and runs the unit, fixture and real host tests;
 4. `npm run test:pack`, which packs the tarball, installs it and starts it in OpenCode 2.6.7;
 5. `plugin-kit check`, the conformance, doc file set and forbidden pattern checks;
 6. `plugin-kit docs --check`, which fails when a generated section drifts.

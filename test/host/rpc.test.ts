@@ -106,7 +106,7 @@ function vendorProxy(context: Plugin.Context): Plugin.Context {
 test("events_list answers a populated page over the RPC door without rpc.invalid_output", { timeout: ACTIVATION_TIMEOUT_MS + 30_000 }, async () => {
   const project = await mkdtemp(join(tmpdir(), PROJECT_PREFIX))
   const { OpenCode } = await import("@opencode/sdk")
-  const loaded = (await import(new URL("../../dist/index.js", import.meta.url).href)) as { readonly default: Plugin.Plugin }
+  const loaded = (await import(new URL("../../dist/plugin.js", import.meta.url).href)) as { readonly default: Plugin.Plugin }
   const plugin: Plugin.Plugin = {
     id: loaded.default.id,
     setup: (context) => loaded.default.setup(vendorProxy(context)),

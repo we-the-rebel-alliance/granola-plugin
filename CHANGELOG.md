@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.0-beta.7 (2026-12-28)
+
+- **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.0.0-beta.7` (commit `3a916c63e9f3696ad9be5793f2ce54d6eda71444`) and rebuilds `dist/index.js` and `dist/plugin.js`.
+- **Lazy startup:** splits the built server entry into a small, zero-import `dist/index.js` startup stub (generated with `buildLazyStubSource` and `mcpOAuth: "client"`) and the full `dist/plugin.js` bundle. Until an account connects, sign-in starts, or an account RPC runs, `dist/index.js` registers disabled per-alias MCP servers with full `options.oauth` forwarding and answers `status` without loading `dist/plugin.js`.
+- **Execution timeout:** sets a 120-second `timeout.execution` limit (`EXECUTION_TIMEOUT_MS = 120_000`) on every registered Granola MCP server.
+- **Status owner after restart:** caches each account's verified owner in plugin storage alongside the host's active credential identifier, returning it in `status` immediately after restart only when the live credential matches and clearing it on sign-out or account change.
+
 ## 0.0.0-beta.6 (2026-12-27)
 
 - **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.0.0-beta.5`, commit `3081bcae078bbaa07cdee097e6dc96427004bce5`, and rebuilds `dist/index.js`.

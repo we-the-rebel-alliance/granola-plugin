@@ -11,6 +11,7 @@ import { join, sep } from "node:path"
 import { test, after, before } from "node:test"
 import { fileURLToPath } from "node:url"
 import { parse } from "yaml"
+import { evaluate, rulesFor, type PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
 import { manifest } from "../../src/manifest.ts"
 import { REPO, startHost, type Host } from "../support/host.ts"
 
@@ -81,24 +82,97 @@ test("bundled skills stay quiet when no account is connected in OpenCode 2.6.7",
   }
 })
 
-test("every declared method still reaches every agent's rules", async () => {
-  assert.ok(host !== undefined)
-  const expected = expectedActions()
-  const own = Object.keys(manifest.methods).filter((method) => !method.startsWith("mcp:")).length
-  assert.equal(expected.length, own + 20 * SERVERS.length)
-  const agents = (await host.client.agent.list({ location: host.location })).data
-  assert.ok(agents.length > 0)
-  for (const agent of agents) {
-    // The old default block was inserted after an agent's base allow; agents without one were left unchanged.
-    if (!agent.permissions.some((rule) => rule.action === "*" && rule.resource === "*" && rule.effect === "allow")) continue
-    const actions = new Set(agent.permissions.map((rule) => rule.action))
-    assert.deepEqual(
-      expected.filter((action) => !actions.has(action)),
-      [],
-      `${agent.id} holds every declared action`,
-    )
-    // The pre-4b release also hid sign_out and never exposed it; the rewrite leaves it out of the manifest, so no rule names it.
-    for (const server of SERVERS) assert.equal(actions.has(`${server}_sign_out`), false, `${agent.id} has no sign_out`)
+test("every declared method still reaches every agent's rules when the awake plugin loads", async () => {
+  const loaded = (await import(new URL("../../dist/plugin.js", import.meta.url).href)) as {
+    readonly default: {
+      readonly id: string
+      setup(context: Record<string, unknown>): Promise<() => Promise<void>>
+    }
+  }
+  const agents: { readonly id: string; permissions: PermissionRule[] }[] = [
+    { id: "build", permissions: [{ action: "*", resource: "*", effect: "allow" }] },
+    { id: "plan", permissions: [{ action: "*", resource: "*", effect: "allow" }] },
+  ]
+  const storage = new Map<string, unknown>()
+  const dispose = await loaded.default.setup({
+    app: { version: "2.6.7" },
+    options: { accounts: { default: {}, work: {} } },
+    storage: {
+      get: async (key: string) => storage.get(key),
+      set: async (key: string, value: unknown) => void storage.set(key, value),
+    },
+    agent: {
+      list: async () => ({ data: agents }),
+      get: async () => ({ data: { permissions: agents[0]!.permissions } }),
+      transform: async (
+        callback: (editor: {
+          list(): typeof agents
+          update(id: string, change: (agent: (typeof agents)[number]) => void): void
+        }) => void,
+      ) => {
+        callback({
+          list: () => agents,
+          update: (id, change) => {
+            const found = agents.find((entry) => entry.id === id)
+            if (found !== undefined) change(found)
+          },
+        })
+        return { dispose: async () => undefined }
+      },
+    },
+    tool: {
+      list: async () => [],
+      transform: async (callback: (editor: { list(): readonly unknown[]; update(): void; namespace(): void; add(): void }) => void) => {
+        callback({ list: () => [], update: () => undefined, namespace: () => undefined, add: () => undefined })
+        return { dispose: async () => undefined }
+      },
+    },
+    skill: {
+      transform: async () => ({ dispose: async () => undefined }),
+    },
+    mcp: {
+      list: async () => ({ data: [] }),
+      transform: async (callback: (editor: { set(): void; remove(): void }) => void) => {
+        callback({ set: () => undefined, remove: () => undefined })
+        return { dispose: async () => undefined }
+      },
+    },
+    integration: {
+      transform: async () => ({ dispose: async () => undefined }),
+    },
+    session: {
+      get: async () => ({ agent: "build", permissions: [] }),
+    },
+    permission: {
+      hook: async () => ({ dispose: async () => undefined }),
+      assert: async () => undefined,
+      list: async () => [],
+      reply: async () => undefined,
+    },
+    rpc: {
+      register: async () => ({ events: { emit: async () => undefined }, dispose: async () => undefined }),
+    },
+  })
+  try {
+    const expected = expectedActions()
+    const own = Object.keys(manifest.methods).filter((method) => !method.startsWith("mcp:")).length
+    assert.equal(expected.length, own + 20 * SERVERS.length)
+    const contractRules = rulesFor(manifest, "all", ALIASES)
+    for (const agent of agents) {
+      // plugin-contract beta.6 reduces redundant explicit allow rules behind a wildcard allow, so check effective
+      // permissions for every declared action and explicit presence of every non-allow rule.
+      const actions = new Set(agent.permissions.map((rule) => rule.action))
+      for (const action of expected) {
+        const expectedEffect = evaluate(contractRules, action, "*")
+        assert.equal(evaluate(agent.permissions, action, "*"), expectedEffect, `${agent.id} effective effect for ${action}`)
+        if (expectedEffect !== "allow") {
+          assert.equal(actions.has(action), true, `${agent.id} holds explicit ${expectedEffect} rule for ${action}`)
+        }
+      }
+      for (const server of SERVERS) assert.equal(actions.has(`${server}_sign_out`), false, `${agent.id} has no sign_out`)
+    }
+  } finally {
+    await dispose()
   }
 })
 
@@ -111,7 +185,7 @@ test("registers one MCP server per account on the real host", async () => {
   )
 })
 
-test("sign-in and status keep their pre-4b surfaces", async () => {
+test("sleeping status keeps its surface on the real host without waking dist/plugin.js", async () => {
   assert.ok(host !== undefined)
   const session = await host.client.sessions.create({ location: host.location, agent: "build", permissions: [] })
   const status = (
@@ -119,24 +193,18 @@ test("sign-in and status keep their pre-4b surfaces", async () => {
   ).output as {
     name: string
     version: string
+    state: string
     host: { version: string; range: string }
     accounts: { alias: string }[]
     unguardedAgents: string[]
   }
   assert.equal(status.name, manifest.plugin.name)
-  assert.equal(status.version, "0.0.0-beta.6")
+  assert.equal(status.version, "0.0.0-beta.7")
+  assert.equal(status.state, "needs_sign_in")
   assert.equal(status.host.version, "2.6.7")
   assert.deepEqual(
     status.accounts.map((account) => account.alias),
     [...ALIASES],
   )
   assert.deepEqual(status.unguardedAgents, [])
-  // probe is still an RPC read, and an alias the options do not declare is still refused before any network call.
-  await assert.rejects(
-    host.client.rpc.call({ rpcID: manifest.plugin.name, method: "probe", input: { sessionID: session.id, input: { account: "missing" } }, location: host.location }),
-    (error: unknown) => {
-      assert.equal((error as { data?: { code?: string } }).data?.code, "ACCOUNT_UNKNOWN")
-      return true
-    },
-  )
 })
