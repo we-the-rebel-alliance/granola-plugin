@@ -55,14 +55,14 @@ alias, meetings as events for automations, and preview-then-commit changes to no
 - **For:** people whose meeting notes live in Granola, and the agents they run in OpenCode: read meetings as events, search notes and transcripts, export Markdown, and preview then commit a note's text, title, summary, folders and folder membership.
 - **Not for:** another vendor's meeting notes, which that vendor's own connector plugin connects; the plugin runtime and kit, which `we-the-rebel-alliance/plugin-contract` holds; the deployment and its pins, which `we-the-rebel-alliance/deploy` holds.
 - **Publishes:** the GitHub Release at tag `v<version>`: the `@we-the-rebel-alliance/granola-plugin` tarball, at the plugin manifest's capabilities version 2, targeting OpenCode `2.6.7` with `tested` empty pending stock binary qualification, with its `conformance.json` report and `SHA256SUMS`; nothing is published to npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.0.0-beta.5`, pinned in `package.json` to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.5` and by `package-lock.json` to commit `3081bcae078bbaa07cdee097e6dc96427004bce5`; the OpenCode plugin API targeting `2.6.7`, which the host supplies and other releases start under untested status; and Granola's official MCP server at `https://mcp.granola.ai/mcp`.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.0.0-beta.7`, pinned in `package.json` to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.0.0-beta.7` and by `package-lock.json` to commit `3a916c63e9f3696ad9be5793f2ce54d6eda71444`; the OpenCode plugin API targeting `2.6.7`, which the host supplies and other releases start under untested status; and Granola's official MCP server at `https://mcp.granola.ai/mcp`.
 - **Run by:** the OpenCode hosts that install it, the managed host and a person's own OpenCode. Not `deploy`. On stock OpenCode, every read, preview, export and write commit works through the contract's permission rules and plugin-local execution; folder previews and commits ask freshly with `metadata: { required: true, input }` and no saved answer.
 
 ### Connection display
 
 Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
 Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
-[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.0.0-beta.5/docs/reference/presentation.md).
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.0.0-beta.7/docs/reference/presentation.md).
 The host chooses an available account method and verifies the selected account after approval.
 
 ## Highlights
@@ -99,7 +99,7 @@ The host chooses an available account method and verifies the selected account a
 ## 30-second start
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.0-beta.6
+opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.0-beta.7
 opencode mcp auth granola
 ```
 

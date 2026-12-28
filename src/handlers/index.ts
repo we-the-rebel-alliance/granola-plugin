@@ -10,7 +10,7 @@ import {
   type AccountStatus,
   type DynamicAccountsManager,
 } from "@we-the-rebel-alliance/plugin-contract/accounts"
-import type { Manifest } from "@we-the-rebel-alliance/plugin-contract/manifest"
+import type { Manifest, Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { HandlerTable } from "@we-the-rebel-alliance/plugin-contract/register"
 import { accountsAddHandler, accountsHandler, accountsRemoveHandler } from "./accounts.ts"
 import { eventsListHandler } from "./events-list.ts"
@@ -49,6 +49,8 @@ export interface HandlerRuntime {
   /** The export folder, absolute and expanded. */
   readonly exportDirectory: string
   readonly provider: Provider
+  /** Credential-bound persisted owner fallback for `status` right after restart. */
+  readonly readPersistedOwner?: ((alias: string) => Promise<Owner | undefined>) | undefined
   /** The clock a page's `asOf` is stamped with; tests pass a fixed one. */
   readonly clock: () => number
 }
