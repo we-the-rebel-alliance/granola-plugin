@@ -11,6 +11,7 @@ import { join, sep } from "node:path"
 import { test, after, before } from "node:test"
 import { fileURLToPath } from "node:url"
 import { parse } from "yaml"
+import { evaluate, rulesFor } from "@we-the-rebel-alliance/plugin-contract/access"
 import { manifest } from "../../src/manifest.ts"
 import { REPO, startHost, type Host } from "../support/host.ts"
 
@@ -88,15 +89,29 @@ test("every declared method still reaches every agent's rules", async () => {
   assert.equal(expected.length, own + 20 * SERVERS.length)
   const agents = (await host.client.agent.list({ location: host.location })).data
   assert.ok(agents.length > 0)
+  const contractRules = rulesFor(manifest, "all", ALIASES)
   for (const agent of agents) {
     // The old default block was inserted after an agent's base allow; agents without one were left unchanged.
-    if (!agent.permissions.some((rule) => rule.action === "*" && rule.resource === "*" && rule.effect === "allow")) continue
+    const baseIndex = agent.permissions.findIndex((rule) => rule.action === "*" && rule.resource === "*" && rule.effect === "allow")
+    if (baseIndex === -1) continue
+    const prefix = agent.permissions.slice(0, baseIndex + 1)
     const actions = new Set(agent.permissions.map((rule) => rule.action))
-    assert.deepEqual(
-      expected.filter((action) => !actions.has(action)),
-      [],
-      `${agent.id} holds every declared action`,
-    )
+    for (const action of expected) {
+      const expectedEffect = evaluate(contractRules, action, "*")
+      if (expectedEffect === "allow") {
+        const hasAllow = agent.permissions.some((rule) => rule.action === action && rule.resource === "*" && rule.effect === "allow")
+        assert.ok(hasAllow || evaluate(prefix, action, "*") === "allow", `${agent.id} allows ${action}`)
+      } else {
+        const hasRule = agent.permissions.some((rule) => rule.action === action && rule.resource === "*" && rule.effect === expectedEffect)
+        assert.equal(hasRule, true, `${agent.id} holds explicit ${expectedEffect} rule for ${action}`)
+        const effective = evaluate(agent.permissions, action, "*")
+        if (expectedEffect === "deny") {
+          assert.equal(effective, "deny", `${agent.id} effective effect for ${action}`)
+        } else {
+          assert.ok(effective === "ask" || effective === "deny", `${agent.id} effective effect for ${action} is ${effective}`)
+        }
+      }
+    }
     // The pre-4b release also hid sign_out and never exposed it; the rewrite leaves it out of the manifest, so no rule names it.
     for (const server of SERVERS) assert.equal(actions.has(`${server}_sign_out`), false, `${agent.id} has no sign_out`)
   }
@@ -124,7 +139,7 @@ test("sign-in and status keep their pre-4b surfaces", async () => {
     unguardedAgents: string[]
   }
   assert.equal(status.name, manifest.plugin.name)
-  assert.equal(status.version, "0.0.0-beta.6")
+  assert.equal(status.version, "0.0.0-beta.7")
   assert.equal(status.host.version, "2.6.7")
   assert.deepEqual(
     status.accounts.map((account) => account.alias),

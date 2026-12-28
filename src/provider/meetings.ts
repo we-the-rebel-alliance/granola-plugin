@@ -80,12 +80,15 @@ const compare = (a: Key, b: Key) => a.t - b.t || (a.i < b.i ? -1 : a.i > b.i ? 1
 
 type Dated = MeetingFacts & { readonly time: number }
 
-/** What a cursor is bound to: this plugin, its one source, the account alias, the provider-reported owner and grant revision. */
+/** Cursor generation, bumped when window semantics change so prior saved positions restart once with CURSOR_INVALID. */
+const CURSOR_GENERATION = "2"
+
+/** What a cursor is bound to: this plugin, its one source, the account alias, the provider-reported owner, grant revision and generation. */
 const bindingOf = (alias: string, owner: Owner, grant: string) => ({
   plugin: "granola",
   source: SOURCE,
   account: alias,
-  scope: { user: owner.id, grant },
+  scope: { user: owner.id, grant, gen: CURSOR_GENERATION },
 })
 
 /** A position, and the gap line of the read it continues, when that read answered a free-plan gap. */

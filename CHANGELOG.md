@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.0-beta.7 (2026-12-28)
+
+- **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.0.0-beta.7` (commit `3a916c63e9f3696ad9be5793f2ce54d6eda71444`) and rebuilds `dist/index.js`.
+- **Execution timeout:** sets a 120-second `timeout.execution` limit (`EXECUTION_TIMEOUT_MS = 120_000`) on every registered Granola MCP server.
+- **Status owner after restart:** caches each account's verified owner in plugin storage alongside the host's active credential identifier, returning it in `status` immediately after restart only when the live credential matches and clearing it on sign-out or account change.
+- **Paid-plan window:** reads `runtime.clock()` after probing the account so paid plans (`plus`, `business`, `enterprise`) apply immediately under a running clock.
+- **Cursor generation:** advances the cursor binding to generation `2` so saved positions from earlier versions return `CURSOR_INVALID` once and callers restart their window cleanly.
+
 ## 0.0.0-beta.6 (2026-12-27)
 
 - **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.0.0-beta.5`, commit `3081bcae078bbaa07cdee097e6dc96427004bce5`, and rebuilds `dist/index.js`.

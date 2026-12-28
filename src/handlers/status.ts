@@ -31,7 +31,9 @@ export function statusHandler(runtime: HandlerRuntime, accountEvents: AccountTel
       const signals: Record<string, AccountSignal> = {}
       for (const account of accounts) {
         const state = await runtime.provider.serverState(account.alias)
-        const owner = runtime.provider.owner(account.alias)
+        const owner =
+          runtime.provider.owner(account.alias) ??
+          (state.state === "ready" ? await runtime.readPersistedOwner?.(account.alias) : undefined)
         signals[account.alias] = {
           state: state.state,
           ...(owner === undefined ? {} : { owner }),

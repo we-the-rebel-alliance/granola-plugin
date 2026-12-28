@@ -69,9 +69,9 @@ export function eventsListHandler(runtime: HandlerRuntime): MethodHandler {
       const parsed = parseEventsListInput(rest)
       if (!parsed.ok) refuseInput(parsed.problems)
       if (parsed.value.source !== undefined && parsed.value.source !== SOURCE) throw sourceUnknown(parsed.value.source)
-      const now = runtime.clock()
       // Probe on every read so the cursor binds to the provider-reported current owner, not a remembered alias identity.
       const owner = (await runtime.provider.probe(call, call.account)).owner
+      const now = runtime.clock()
       return listEvents(runtime.provider.reader(call, call.account), rest, {
         alias: call.account,
         owner,

@@ -11,6 +11,7 @@ import type { ToolContext } from "@opencode/plugin/promise/tool"
 import { accountName, redactReason, type AccountState } from "@we-the-rebel-alliance/plugin-contract/accounts"
 import { SourceError } from "@we-the-rebel-alliance/plugin-contract/events"
 import type { Owner } from "@we-the-rebel-alliance/plugin-contract/manifest"
+import type { OwnerCapture } from "../owner-cache.ts"
 import { toolAction } from "@we-the-rebel-alliance/plugin-contract/access"
 import type { McpActionAllowance } from "@we-the-rebel-alliance/plugin-contract/register"
 import { isWriteTool } from "./changes.ts"
@@ -140,9 +141,18 @@ function toolID(server: string, tool: string): string {
 }
 
 /** A provider over OpenCode's MCP tool executors and connection list. */
-export function createProvider(context: ProviderContext, plugin: string, clock: () => number = Date.now, mcpAllowance?: McpActionAllowance): Provider {
+export function createProvider(
+  context: ProviderContext,
+  plugin: string,
+  clock: () => number = Date.now,
+  mcpAllowance?: McpActionAllowance,
+  onOwner?: (alias: string, owner: Owner, captured?: OwnerCapture) => void,
+  captureOwner?: (alias: string) => Promise<OwnerCapture | undefined>,
+): Provider {
   const owners = new Map<string, Owner>()
   const plans = new Map<string, { readonly plan: string | undefined; readonly at: number }>()
+  const epochs = new Map<string, number>()
+  const epochOf = (alias: string): number => epochs.get(alias) ?? 0
 
   const toolContext = (call: CallContext, id: string): ToolContext =>
     ({
@@ -217,7 +227,12 @@ export function createProvider(context: ProviderContext, plugin: string, clock: 
     return (await context.tool.list()).some((entry) => entry.id === id)
   }
 
-  function recordEmail(alias: string, email: string, plan?: string): Owner {
+  function recordEmail(
+    alias: string,
+    email: string,
+    plan?: string,
+    captured?: OwnerCapture,
+  ): Owner {
     const owner: Owner = { id: `mailto:${email}`, label: email }
     const known = owners.get(alias)
     if (known !== undefined && known.id !== owner.id) {
@@ -228,12 +243,22 @@ export function createProvider(context: ProviderContext, plugin: string, clock: 
       })
     }
     owners.set(alias, owner)
+    onOwner?.(alias, owner, captured)
     if (plan !== undefined) plans.set(alias, { plan, at: clock() })
     return owner
   }
 
   async function probe(callContext: CallContext, alias: string): Promise<AccountRead> {
+    const startEpoch = epochOf(alias)
+    const captured = await captureOwner?.(alias)
     const result = await call(callContext, alias, "get_account_info", {})
+    if (epochOf(alias) !== startEpoch) {
+      throw new SourceError({
+        code: "UNAVAILABLE",
+        what: `Granola account ${alias} changed while its sign-in was being verified`,
+        next: "Retry once the sign-in is stable.",
+      })
+    }
     const email = accountEmail(result)
     if (email === undefined) {
       throw new SourceError({
@@ -243,7 +268,7 @@ export function createProvider(context: ProviderContext, plugin: string, clock: 
       })
     }
     const plan = accountPlan(result)
-    const owner = recordEmail(alias, email, plan)
+    const owner = recordEmail(alias, email, plan, captured)
     const workspace = accountWorkspace(result)
     const scopes = accountScopes(result)
     return {
@@ -296,6 +321,7 @@ export function createProvider(context: ProviderContext, plugin: string, clock: 
   }
 
   function revoke(alias: string): void {
+    epochs.set(alias, epochOf(alias) + 1)
     owners.delete(alias)
     plans.delete(alias)
   }

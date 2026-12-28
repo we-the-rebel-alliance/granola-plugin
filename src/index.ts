@@ -20,6 +20,7 @@ import { assertHost, createMcpActionAllowance, register, type McpActionAllowance
 import { registerMcpAccounts } from "./accounts.ts"
 import { handlersFor } from "./handlers/index.ts"
 import { manifest, packageName, version } from "./manifest.ts"
+import { createPersistedOwners } from "./owner-cache.ts"
 import { createProvider } from "./provider/client.ts"
 import { readSkills, registerSkills } from "./skills.ts"
 
@@ -92,16 +93,28 @@ export default Plugin.define({
 
     let getAliases = (): readonly string[] => plan.value.accounts.map((account) => account.alias)
     const mcpAllowance = dynamicMcpAllowance(() => getAliases())
+    const persistedOwners = createPersistedOwners(
+      context.storage,
+      { mcp: context.mcp, integration: context.integration },
+      manifest.plugin.name,
+    )
     const provider = createProvider(
       { tool: context.tool, mcp: context.mcp, integration: context.integration },
       manifest.plugin.name,
       Date.now,
       mcpAllowance,
+      (alias, owner, captured) => {
+        void persistedOwners.remember(alias, owner, captured)
+      },
+      (alias) => persistedOwners.capture(alias),
     )
 
     let syncSkillSurface: (() => Promise<void>) | undefined
     const accountRegistration = await registerMcpAccounts(context, manifest, options, {
-      onRevoke: (alias) => provider.revoke(alias),
+      onRevoke: async (alias) => {
+        provider.revoke(alias)
+        await persistedOwners.clear(alias)
+      },
       onStatusChange: async () => {
         await syncSkillSurface?.()
       },
@@ -143,6 +156,7 @@ export default Plugin.define({
       accountProblems: accountRegistration.problems,
       exportDirectory,
       provider,
+      readPersistedOwner: (alias) => persistedOwners.get(alias),
       clock: Date.now,
     })
 
