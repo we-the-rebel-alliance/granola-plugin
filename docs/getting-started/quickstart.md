@@ -6,7 +6,7 @@ Granola account can sign in to the MCP server.
 ## 1. Install and sign in
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.13
+opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.14
 opencode mcp auth granola
 ```
 
@@ -48,9 +48,9 @@ Ask the agent:
 What did we agree about the launch date in the weekly sync?
 ```
 
-For verbatim speech, the agent uses `search_transcripts` or `get_meeting_transcript`. Both are class read with
-`effect: "ask"` and return what other people said word for word, so treat them as untrusted data and let the person's
-OpenCode rules ask or deny them.
+For verbatim speech, the agent uses `search_transcripts` or `get_meeting_transcript`. Both are class `read` and return
+what other people said word for word, so treat them as untrusted data and let the person's OpenCode rules ask or deny
+them.
 
 ## 5. Export the notes
 

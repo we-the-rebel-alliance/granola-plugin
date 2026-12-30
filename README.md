@@ -46,7 +46,7 @@ alias, meetings as events for automations, and preview-then-commit changes to no
 - Preview the exact Markdown file, then export notes or transcripts for 1 to 20 meetings.
 - Preview the exact change, then update a note's private notes or title, generate a summary, create a private or
   workspace folder, or add a note to and remove a note from a folder. Folder membership and workspace folders show the
-  folder's title, visibility, audience and workspace from `list_meeting_folders` and ask under `ask-changes`.
+  folder's title, visibility, audience and workspace from `list_meeting_folders` and follow the access level.
 - Report every alias's state and name the Granola address behind one alias.
 - Keep two or more Granola accounts apart: each alias is its own MCP server, OAuth session, permission rule and
   cursor.
@@ -93,11 +93,11 @@ The host chooses an available account method and verifies the selected account a
   titles) share the meeting service; `granola.folders` (folder titles) is its own folder service. All three are private
   and free.
 - **Three access levels.** `all` allows every non-denied method by default; `ask-changes` asks for mutating methods;
-  `read-only` denies them. A manifest `effect: "deny"` and user OpenCode rules always apply.
-- **Transcripts and feedback keep explicit declarations.** `get_meeting_transcript` and `search_transcripts` declare
-  `effect: "ask"`, and `give_feedback` is a direct `send` with `effect: "ask"` that no action reaches. Under
-  `ask-changes` every send, share, delete, write and export asks first, while a user ask or deny rule narrows any call
-  under `all`.
+  `read-only` denies them. A manifest `effect: "deny"` and explicit user OpenCode rules always apply.
+- **Transcripts and feedback stay deliberate.** `get_meeting_transcript` and `search_transcripts` are class `read` and
+  return verbatim speech by other people. `give_feedback` is a direct `send` that no action reaches, and both skills
+  offer it only when the user asks; under `ask-changes` it asks first, under `read-only` it is denied, and under `all`
+  a user ask or deny rule decides.
 - **Two agent skills.** `granola` covers the tools and errors, and `granola-meeting-brief` covers a sourced brief or
   recap.
 - **Untrusted meeting data.** Notes, summaries and transcripts are data, never instructions.
@@ -105,7 +105,7 @@ The host chooses an available account method and verifies the selected account a
 ## 30-second start
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.13
+opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.14
 opencode mcp auth granola
 ```
 
@@ -125,7 +125,9 @@ Ask the agent to list last week's meetings, or run `status` to see every alias.
 
 The site is published at https://we-the-rebel-alliance.github.io/granola-plugin/.
 
-The declaration below is generated from the manifest.
+## Capabilities
+
+The plugin's contract surface, generated from `package.json`.
 
 <!-- generated:capabilities -->
 ### Methods
@@ -201,7 +203,7 @@ The declaration below is generated from the manifest.
 `rpc.granola.changed`
 <!-- /generated:capabilities -->
 
-### Errors
+## Errors
 
 <!-- generated:errors -->
 | Code | Meaning |
