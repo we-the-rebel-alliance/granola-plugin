@@ -43,7 +43,8 @@ read neither repeat the gap nor skip a meeting the plan still shows.
 ## Snapshot
 
 `granola.meetings.list` is a snapshot of recent meeting titles, read with
-`tools.granola.events_list({ source: "granola", account: "work", list: "meetings" })`. It is for a view that needs a
+`tools.granola.events_list({ source: "granola", account: "work", list: "meetings" })`, and `granola.folders` is a
+snapshot of folder titles, read with `list: "folders"` from `list_meeting_folders`. They are for a view that needs a
 fresh list, not for a timer: a timer reads the events source, which carries a cursor.
 
 ## After a write

@@ -26,7 +26,7 @@ import {
   cursorInvalid,
   sourceUnknown,
 } from "./errors.ts"
-import { connectedEmails, readMeetings, readMeetingsPage, resultText, type MeetingFacts } from "./granola.ts"
+import { connectedEmails, readFolders, readMeetings, readMeetingsPage, resultText, type MeetingFacts } from "./granola.ts"
 import type { Read } from "./client.ts"
 
 /** The source every event names, and the `source` input the manifest gives. */
@@ -436,6 +436,39 @@ export async function meetingsList(read: Read, alias: string, now: number, expec
   }
   // `maxBytes` holds with 50 maximal items: drop items from the end, the oldest, until the answer fits. The registry
   // holds at most 50, so a shortened list is still a list.
+  while (items.length > 0 && new TextEncoder().encode(JSON.stringify(answer)).length > LIST_MAX_BYTES) items.pop()
+  return answer
+}
+
+/**
+ * The folders list snapshot: one `list_meeting_folders` read of the account's folders, returned as id and title only.
+ * A folder title that holds a secret is left out, and the answer is shortened from the end until it fits `maxBytes`.
+ * When `list_meeting_folders` answers without a readable folder list, it refuses with UNAVAILABLE rather than guess.
+ */
+export async function foldersList(read: Read, alias: string, now: number): Promise<MeetingsList> {
+  const folders = readFolders(await read("list_meeting_folders", {}))
+  if (folders === undefined) {
+    throw new SourceError({
+      code: "UNAVAILABLE",
+      what: `Granola's list_meeting_folders answered without a readable folder list for ${alias}`,
+      next: "Try again; if it keeps failing, check Granola directly.",
+    })
+  }
+  const items: { id: string; text: string }[] = []
+  const seen = new Set<string>()
+  for (const folder of folders) {
+    if (items.length >= LIST_CAP) break
+    const id = folder.id.slice(0, 128)
+    const whole = (folder.title ?? folder.id).replace(/\s+/g, " ").replace(CONTROL, "").trim()
+    if (id === "" || whole === "" || seen.has(id) || secretKinds(whole).length > 0) continue
+    seen.add(id)
+    items.push({ id, text: whole.slice(0, 200) })
+  }
+  const answer: MeetingsList = {
+    data: { items, editable: false },
+    asOf: new Date(now).toISOString(),
+    trust: "untrusted",
+  }
   while (items.length > 0 && new TextEncoder().encode(JSON.stringify(answer)).length > LIST_MAX_BYTES) items.pop()
   return answer
 }

@@ -119,13 +119,15 @@ test("actor attribution stays unresolved and preserves address observations", as
   assert.equal(ids.some((id) => id.includes("granola:")), false)
 })
 
-test("feedback always asks first, no action reaches it, and a normal read sends nothing", async () => {
+test("feedback keeps its send and ask declaration, no action reaches it, and a normal read sends nothing", async () => {
   const aliases = ["default", "work"]
   const server = serverOf(manifest.plugin.name, "work", aliases)
   assert.ok(server.ok)
   const action = toolAction(server.value, "give_feedback")
-  for (const level of ["all", "ask-changes"] as const) assert.equal(evaluate(rulesFor(manifest, level, aliases), action, "*"), "ask", level)
+  assert.equal(evaluate(rulesFor(manifest, "all", aliases), action, "*"), "allow")
+  assert.equal(evaluate(rulesFor(manifest, "ask-changes", aliases), action, "*"), "ask")
   assert.equal(evaluate(rulesFor(manifest, "read-only", aliases), action, "*"), "deny")
+  assert.equal(evaluate([{ action, resource: "*", effect: "ask" }], action, "*"), "ask")
   assert.equal(manifest.methods["mcp:give_feedback"]?.class, "send")
   assert.equal(manifest.methods["mcp:give_feedback"]?.effect, "ask")
   assert.equal(JSON.stringify(manifest.actions).includes("give_feedback"), false)

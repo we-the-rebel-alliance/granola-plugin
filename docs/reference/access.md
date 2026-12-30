@@ -1,61 +1,60 @@
 # Access
 
-`access` is the ceiling for every method:
+`access` is the level the plugin generates into every agent's OpenCode permission rules:
 
 | Level | Reads | Writes, sends, shares, deletes and exports |
 |---|---|---|
-| `all` (default) | run | run, except the methods that always ask or deny |
+| `all` (default) | run | run unless a user rule asks or denies, or the method denies |
 | `ask-changes` | run | ask first |
 | `read-only` | run | never run |
 
-The two transcript reads and `give_feedback` ask first at every access level. `get_meeting_transcript` and
-`search_transcripts` return verbatim speech by other participants. `give_feedback` sends a report to Granola's team, so
-it can never run silently, not even under `access: "all"` and not even when Granola's own server instructions invite an
-agent to report a tool error. Every own export and every non-local commit carries `effect: "ask"` as well, so it asks
-under `all` too. The seven raw mutating MCP tools a declared action commits (`update_private_notes`,
-`create_meeting_note_from_transcript`, `update_meeting_title`, `generate_summary`, `create_folder`,
-`add_note_to_folder` and `remove_note_from_folder`) carry `effect: "ask"` so direct calls ask every time (off at
-`read-only`), while a commit's own fresh inner call id runs without a second question. The other raw mutating tools (`update_folder`
-and `update_summary`) are class `write` and follow the access level. A rule for `work` never reaches another alias's
-tools.
+Contract v0.8.3 uses allow-by-default permissions: under `all` every non-denied method runs without a forced prompt,
+and the person adds OpenCode permission rules or sets `options.access` when they want prompts or denials. A manifest
+`effect: "deny"` turns a method off at every level. A user `ask` or `deny` rule always applies, and a rule for `work`
+never reaches another alias's tools.
+
+The manifest keeps `effect: "ask"` on the calls that document a sensitive action: `give_feedback`, the two transcript
+reads and the offered writes. Under grants that declaration is an explicit-confirmation requirement; under the
+generated access table the level and class decide, and user OpenCode rules narrow any call.
 
 ## The classes
 
 Every method has one class, and the class decides how `access` treats it:
 
-- **read** runs at every level, except the two transcript reads, which ask first. Every `plan_*` write preview is a
-  read: it checks the request and reads only the documented account answer to bind the observed owner; it writes
-  nothing.
-- **write** changes a note, a title or a summary, and the raw `update_folder` and `update_summary` tools are class
-  `write` too. Four `commit_*` methods are writes (`commit_notes_update`, `commit_note_create`, `commit_title_update` and `commit_summary_generate`), each with `effect: "ask"` and a fresh forced question on stock OpenCode.
-- **send** reaches another person or Granola's team. `give_feedback` sends a report to Granola and carries
-  `effect: "ask"`, so the host asks the person before it sends, whatever the level.
-- **share** widens access to a folder's audience. Raw `add_note_to_folder` shares a note, carries `effect: "ask"` and
-  asks every time on direct calls (off at `read-only`). `commit_folder_create` is `share` with `effect: "ask"`, creates
-  a private or workspace folder, asks freshly every time and states that a workspace folder is visible to everyone in
-  the workspace. `commit_folder_add` is `share` with `effect: "ask"`, asks freshly every time and shows the folder's
-  title, visibility and audience from `list_meeting_folders`.
-- **delete** removes a note from a folder and revokes folder-derived access. Raw `remove_note_from_folder` carries
-  `effect: "ask"` and asks every time on direct calls (off at `read-only`); `commit_folder_remove` is `delete` with
-  `effect: "ask"`, asks freshly every time and shows the folder's title, visibility and audience from
-  `list_meeting_folders`.
-- **export** writes a local Markdown file. `export_markdown` is the one class `export` method and carries
-  `effect: "ask"`, because an export can include verbatim transcripts.
+- **read** runs at every level. Every `plan_*` write preview is a read: it checks the request and reads only the
+  documented account answer and folder list to bind the observed owner and folder facts; it writes nothing.
+- **write** changes a note, a title, a summary or a folder description, and the raw `update_folder` and `update_summary`
+  tools are class `write` too. Four `commit_*` methods are writes (`commit_notes_update`, `commit_note_create`,
+  `commit_title_update` and `commit_summary_generate`).
+- **send** reaches another person or Granola's team. `give_feedback` sends a report to Granola and declares
+  `effect: "ask"`. It is never part of an action, and under `ask-changes` it asks first while `read-only` denies it.
+- **share** widens access to a folder's audience. Raw `add_note_to_folder` shares a note. `commit_folder_create` and
+  `commit_folder_add` are `share`; workspace folder creation states that everyone in the workspace can see the folder,
+  and folder membership shows the folder's title, visibility and audience from `list_meeting_folders`.
+- **delete** removes a note from a folder and revokes folder-derived access. Raw `remove_note_from_folder` and
+  `commit_folder_remove` are `delete`.
+- **export** writes a local Markdown file. `export_markdown` is the one class `export` method.
+
+The two transcript reads, `get_meeting_transcript` and `search_transcripts`, are class `read` with `effect: "ask"`.
+`give_feedback` is a direct `send` with `effect: "ask"`, never exposed through an action, and the plugin never sends it
+on its own.
 
 ## Confirmation
 
-Under `ask-changes`, every non-read asks first. Under `read-only`, every non-read is denied and hidden from the model.
-A person's own narrower rule still wins.
+Under `ask-changes`, every mutating method asks first, and the register forces a fresh question with
+`metadata: { required: true, input }` and no saved answer. Under `read-only`, every mutating method is denied and hidden
+from the model. Under `all`, every non-denied method allows by default, so a person who wants a prompt or a refusal adds
+an OpenCode permission rule for that method or MCP tool. `effect: "deny"` always refuses.
 
-`give_feedback` asks under every level, because its `effect: "ask"` narrows the rule its class would otherwise
-generate. The generated rule is `granola_give_feedback` for `default` and `granola-<alias>_give_feedback` for another
-alias, and OpenCode's native permission prompt stands between the model and the send. A refusal sends nothing.
+`give_feedback` keeps its `send` class and `effect: "ask"` declaration, and no action reaches it. Under `ask-changes` it
+asks through the generated rule; under `read-only` it is denied; under `all` a user `ask` or `deny` rule decides. Both
+skills tell agents to call it only when the user asks to report a Granola problem and never to retry after a decline.
 
-The seven raw mutating Granola MCP tools a declared action commits ask every time on direct calls (off at `read-only`):
-they carry `effect: "ask"` and the permission hook forces a fresh question unless the call is the commit's own fresh
-inner call id. `update_folder` and `update_summary` are class `write` and follow the access level. The vendor executes
-the tools directly, so the plugin cannot bind a direct call to a plan or stop a duplicate dispatch; use the preview and
-commit pair for the seven covered changes to see more before you decide.
+The seven raw mutating Granola MCP tools a declared action commits are hook-guarded: the action shows more before you
+decide, and the commit's own fresh inner `call_<uuid>` runs under its single confirmation. `update_folder` and
+`update_summary` are class `write` and follow the access level. The vendor executes the raw tools directly, so the
+plugin cannot bind a direct call to a plan or stop a duplicate dispatch; use the preview and commit pair for the seven
+covered changes to see more before you decide.
 
 Eight declared actions preview, then commit. `plan_export_markdown` and `export_markdown` are the local export: the
 preview reads the documented account answer, checks the request and the path and answers the file it will write,
@@ -82,8 +81,8 @@ Both return non-retryable `PLAN_USED` without retry advice, emit no changed nudg
 `overwrite` defaults to false on the export, and the export path must stay inside the export folder.
 
 `granola.folder-create`, `granola.folder-add` and `granola.folder-remove` keep `effects: ["notify"]` conservatively
-and claim no untested undo. Workspace folders and folder membership ask freshly every time; folder membership previews
-show title, visibility, audience and role from `list_meeting_folders`, and workspace folder creation states that
-everyone in the workspace can see the folder. No folder write claims an untested undo action.
+and claim no untested undo. Folder membership previews show title, visibility, audience and role from
+`list_meeting_folders`, and workspace folder creation states that everyone in the workspace can see the folder. No
+folder write claims an untested undo action.
 
 The plugin emits one bus event, `changed`, when an observed write actually changed `granola.meetings`.

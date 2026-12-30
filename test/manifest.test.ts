@@ -106,25 +106,35 @@ test("the handler table and the manifest describe the same non-MCP methods", () 
   assert.deepEqual(handlers, declared)
 })
 
-test("two private meeting sources share one service and advertise only the verified changed signal", () => {
-  assert.equal(manifest.sources.length, 2)
+test("three private meeting sources share the meeting service and only the meetings sources advertise the changed signal", () => {
+  assert.equal(manifest.sources.length, 3)
   const events = manifest.sources[0]
   const snapshot = manifest.sources[1]
+  const folders = manifest.sources[2]
   assert.equal(events?.id, "granola.meetings")
   assert.equal(events?.kind, "events")
   assert.equal(events?.category, "meeting")
   assert.equal(snapshot?.id, "granola.meetings.list")
   assert.equal(snapshot?.kind, "snapshot")
   assert.equal(snapshot?.category, "meeting")
+  assert.equal(folders?.id, "granola.folders")
+  assert.equal(folders?.kind, "snapshot")
+  assert.equal(folders?.output, "list")
+  assert.equal(folders?.category, "meeting")
   assert.equal(typeof events?.service === "object" ? events.service.id : events?.service, typeof snapshot?.service === "object" ? snapshot.service.id : snapshot?.service)
+  assert.deepEqual(folders?.service, { id: "granola.folders", label: "Folders" })
   assert.equal(events?.method, "events_list")
+  assert.equal(folders?.method, "events_list")
   assert.deepEqual(events?.input, { source: "granola" })
   assert.deepEqual(snapshot?.input, { source: "granola", list: "meetings" })
+  assert.deepEqual(folders?.input, { source: "granola", list: "folders" })
   assert.deepEqual(events?.operations, ["get_account_info", "search_meetings", "get_meetings"])
+  assert.deepEqual(folders?.operations, ["list_meeting_folders"])
   assert.deepEqual(events?.urlHosts, ["notes.granola.ai"])
   assert.deepEqual(events?.signals, ["bus"])
   assert.deepEqual(snapshot?.signals, ["bus"])
-  for (const source of [events, snapshot]) {
+  assert.deepEqual(folders?.signals, ["bus"])
+  for (const source of [events, snapshot, folders]) {
     assert.equal(source?.private, true)
     assert.equal(source?.cost?.class, "free")
     assert.equal(source?.scope, undefined, "an absent scope descriptor means whole-source consent")
@@ -133,6 +143,8 @@ test("two private meeting sources share one service and advertise only the verif
   }
   assert.equal(events?.maxBytes, 262144)
   assert.equal(snapshot?.maxBytes, 65536)
+  assert.equal(folders?.maxBytes, 65536)
+  assert.deepEqual(manifest.methods["events_list"]?.operations, ["get_account_info", "search_meetings", "get_meetings", "list_meeting_folders"])
 })
 
 // The plugin's own writes are the local export and the Granola writes it previews and commits itself. A pass-through

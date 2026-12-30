@@ -135,22 +135,22 @@ test("the repository names the release it carries: the package, the contract and
     readonly devDependencies?: Readonly<Record<string, string>>
     readonly capabilities: { readonly plugin: { readonly host: { readonly opencode: string; readonly tested: string[] } } }
   }
-  assert.equal(pkg.version, "0.0.12")
+  assert.equal(pkg.version, "0.0.13")
   assert.equal(pkg.devDependencies?.["@opencode/plugin"], "2.6.7")
   assert.equal(pkg.devDependencies?.["@opencode/sdk"], "2.6.7")
   assert.equal(
     pkg.devDependencies?.["@we-the-rebel-alliance/plugin-contract"],
-    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.1",
-    "package.json does not pin plugin-contract tag v0.8.1",
+    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.3",
+    "package.json does not pin plugin-contract tag v0.8.3",
   )
   const lock = JSON.parse(read("package-lock.json")) as {
     readonly packages?: Readonly<Record<string, { readonly resolved?: string }>>
   }
   assert.ok(
     lock.packages?.["node_modules/@we-the-rebel-alliance/plugin-contract"]?.resolved?.includes(
-      "ac7885054679c116c4df5633dfd6a258063fd324",
+      "cccf84a31421717b335bde9f7d06bf86e5a863ec",
     ),
-    "package-lock.json does not resolve plugin-contract to commit ac7885054679c116c4df5633dfd6a258063fd324",
+    "package-lock.json does not resolve plugin-contract to commit cccf84a31421717b335bde9f7d06bf86e5a863ec",
   )
   assert.deepEqual(pkg.capabilities.plugin.host, { opencode: "2.6.7", tested: [] })
 })

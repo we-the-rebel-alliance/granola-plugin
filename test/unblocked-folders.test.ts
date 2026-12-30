@@ -1,7 +1,8 @@
 /**
- * Coverage for folder membership and workspace folder commits: stock OpenCode commits ask freshly with
- * `metadata: { required: true, input }` and no saved answer, every preview and question carries the folder visibility
- * details, and direct raw vendor calls ask every time while the commit's fresh inner call runs under its confirmation.
+ * Coverage for folder membership and workspace folder commits under `ask-changes`: stock OpenCode commits ask freshly
+ * with `metadata: { required: true, input }` and no saved answer, every preview and question carries the folder
+ * visibility details, and a commit's fresh inner call runs under its single confirmation. Under `all` permissions
+ * allow by default unless a user OpenCode rule asks or denies.
  */
 import assert from "node:assert/strict"
 import { test } from "node:test"
@@ -143,11 +144,14 @@ async function host(options: { readonly access?: string } = {}) {
     assert.ok(vendor, `${action} is available on the fake server`)
     return vendor.execute(input, { sessionID: "ses_unblocked", agent: "build", messageID: `msg_${callNumber}`, id: `call_${callNumber}`, signal: new AbortController().signal, progress: async () => {} } as unknown as Parameters<typeof vendor.execute>[1])
   }
-  return { registration, call, requests, events, fake, setDecline, invokeVendorTool }
+  const addRule = (rule: PermissionRule) => {
+    agents[0]?.permissions.push(rule)
+  }
+  return { registration, call, requests, events, fake, setDecline, invokeVendorTool, addRule }
 }
 
 test("folder commits ask every time with required metadata and folder visibility details, and no saved answer", async () => {
-  const { registration, call, requests } = await host()
+  const { registration, call, requests } = await host({ access: "ask-changes" })
   try {
     for (const [preview, commit, input, expected] of [
       ["plan_folder_add", "commit_folder_add", { meeting_id: "m-01", folder_id: "fol-synthetic-01" }, MEMBERSHIP_VISIBILITY],
@@ -199,7 +203,7 @@ test("the shared action allowance covers folder membership and allows only each 
 })
 
 test("folder commits declined by the person make no change, and approved commits write once", async () => {
-  const { registration, call, requests, events, fake, setDecline } = await host()
+  const { registration, call, requests, events, fake, setDecline } = await host({ access: "ask-changes" })
   try {
     for (const [preview, commit, vendorTool, input] of [
       ["plan_folder_create", "commit_folder_create", "create_folder", { title: "example-pilot", visibility: "workspace" }],
@@ -233,10 +237,11 @@ test("folder commits declined by the person make no change, and approved commits
   }
 })
 
-test("give_feedback asks through the registered agent rules and sends nothing when declined", async () => {
+test("give_feedback asks under ask-changes, under a user ask rule in access all, and sends nothing when declined", async () => {
   for (const access of ["all", "ask-changes"] as const) {
-    const { registration, requests, fake, setDecline, invokeVendorTool } = await host({ access })
+    const { registration, requests, fake, setDecline, invokeVendorTool, addRule } = await host({ access })
     try {
+      if (access === "all") addRule({ action: toolAction("granola-work", "give_feedback"), resource: "*", effect: "ask" })
       setDecline(true)
       await assert.rejects(
         () => invokeVendorTool("work", "give_feedback", { feedback: "example-note" }),

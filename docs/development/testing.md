@@ -62,10 +62,10 @@ Every person, meeting, id and link in it is invented. For a real-account recordi
 
 The offline tests and the synthetic fixture prove only the plugin's own logic and the documented field names encoded in
 the synthetic server. They are not operational proof of a real Granola account, a real provider answer or a real stock
-host. No real provider, account, agent or host proof was collected for this beta release. Folder membership previews
+host. No real provider, account, agent or host proof was collected for this release. Folder membership previews
 read title, visibility, audience and role from `list_meeting_folders` (and re-check them at commit), and `get_account_info`
-binds the active workspace when reported; workspace folder creation and folder membership commits ask freshly every
-time.
+binds the active workspace when reported; workspace folder creation and folder membership commits ask freshly under
+`ask-changes`.
 
 ## More
 

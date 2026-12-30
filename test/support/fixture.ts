@@ -85,6 +85,7 @@ export async function buildFixture(): Promise<Record<string, unknown>> {
   const personalPage = await runHandler(runtime, "events_list", { source: "granola", account: "personal", since: SINCE }, "personal")
   const emptyPage = await runHandler(runtime, "events_list", { source: "granola", account: "work", since: new Date(NOW - 3_600_000).toISOString() }, "work")
   const snapshot = await runHandler(runtime, "events_list", { source: "granola", account: "work", list: "meetings" }, "work")
+  const foldersSnapshot = await runHandler(runtime, "events_list", { source: "granola", account: "work", list: "folders" }, "work")
   const status = await runHandler(runtime, "status", {}, "default")
 
   const cursorRefusal = await refusal(() => runHandler(runtime, "events_list", { source: "granola", account: "personal", cursor: workPage.cursor }, "personal"))
@@ -156,6 +157,10 @@ export async function buildFixture(): Promise<Record<string, unknown>> {
       },
       "granola.meetings.list": {
         snapshot: { input: { source: "granola", account: "work", list: "meetings" }, answer: snapshot },
+        probe: { input: { source: "granola", account: "work" }, answer: workProbe },
+      },
+      "granola.folders": {
+        snapshot: { input: { source: "granola", account: "work", list: "folders" }, answer: foldersSnapshot },
         probe: { input: { source: "granola", account: "work" }, answer: workProbe },
       },
     },

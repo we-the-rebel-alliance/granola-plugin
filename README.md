@@ -40,12 +40,13 @@ alias, meetings as events for automations, and preview-then-commit changes to no
 
 ## What it does
 
-- Read meetings as events, with a cursor that survives a restart.
+- Read meetings as events, with a cursor that survives a restart, or list recent meeting titles and folders as
+  snapshots.
 - Search meetings and transcripts, and read a meeting's notes, summary and attachments.
 - Preview the exact Markdown file, then export notes or transcripts for 1 to 20 meetings.
 - Preview the exact change, then update a note's private notes or title, generate a summary, create a private or
-  workspace folder, or add a note to and remove a note from a folder. Folder membership and workspace folders ask every
-  time and show the folder's title, visibility, audience and workspace from `list_meeting_folders`.
+  workspace folder, or add a note to and remove a note from a folder. Folder membership and workspace folders show the
+  folder's title, visibility, audience and workspace from `list_meeting_folders` and ask under `ask-changes`.
 - Report every alias's state and name the Granola address behind one alias.
 - Keep two or more Granola accounts apart: each alias is its own MCP server, OAuth session, permission rule and
   cursor.
@@ -55,29 +56,30 @@ alias, meetings as events for automations, and preview-then-commit changes to no
 - **For:** people whose meeting notes live in Granola, and the agents they run in OpenCode: read meetings as events, search notes and transcripts, export Markdown, and preview then commit a note's text, title, summary, folders and folder membership.
 - **Not for:** another vendor's meeting notes, which that vendor's own connector plugin connects; the plugin runtime and kit, which `we-the-rebel-alliance/plugin-contract` holds; the deployment and its pins, which `we-the-rebel-alliance/deploy` holds.
 - **Publishes:** the GitHub Release at tag `v<version>`: the `@we-the-rebel-alliance/granola-plugin` tarball, at the plugin manifest's capabilities version 2, targeting OpenCode `2.6.7` with `tested` empty pending stock binary qualification, with its `conformance.json` report and `SHA256SUMS`; nothing is published to npm.
-- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.8.1`, pinned in `package.json` to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.1` and by `package-lock.json` to commit `ac7885054679c116c4df5633dfd6a258063fd324`; the OpenCode plugin API targeting `2.6.7`, which the host supplies and other releases start under untested status; and Granola's official MCP server at `https://mcp.granola.ai/mcp`.
-- **Run by:** the OpenCode hosts that install it, the managed host and a person's own OpenCode. Not `deploy`. On stock OpenCode, every read, preview, export and write commit works through the contract's permission rules and plugin-local execution; folder previews and commits ask freshly with `metadata: { required: true, input }` and no saved answer.
+- **Consumes:** `@we-the-rebel-alliance/plugin-contract` at `v0.8.3`, pinned in `package.json` to `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.3` and by `package-lock.json` to commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`; the OpenCode plugin API targeting `2.6.7`, which the host supplies and other releases start under untested status; and Granola's official MCP server at `https://mcp.granola.ai/mcp`.
+- **Run by:** the OpenCode hosts that install it, the managed host and a person's own OpenCode. Not `deploy`. On stock OpenCode, every read, preview, export and write commit works through the contract's permission rules and plugin-local execution; under `ask-changes` each mutating call asks freshly with `metadata: { required: true, input }` and no saved answer, while under `all` permissions allow by default unless a user OpenCode rule asks or denies.
 
 ### Connection display
 
 Hosts can load `./package.json` and `./presentation.v1.json` from the installed package without starting the plugin.
 Use `./icon.svg`, `./icon-128.png` or `./icon-256.png` for the plugin. Supply your own product name, logo and theme through
-[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.8.1/docs/reference/presentation.md).
+[the presentation API](https://github.com/we-the-rebel-alliance/plugin-contract/blob/v0.8.3/docs/reference/presentation.md).
 The host chooses an available account method and verifies the selected account after approval.
 
 ## Highlights
 
 - **20 pass-through rows.** Every Granola tool except `"sign_out"` is declared read, write, send, share or delete. Raw
-  reads pass through; the seven raw mutating tools a declared action commits are `ask` in the manifest and
-  hook-guarded, so direct calls ask every time (off at `read-only`) while the action shows more before you decide and a
-  commit's own fresh inner `call_<uuid>` runs once under the commit's single confirmation. `update_folder`
-  and `update_summary` are class `write` and follow the access level; they have no verified preview and commit pair.
+  reads pass through; the seven raw mutating tools a declared action commits are hook-guarded, while the action shows
+  more before you decide and a commit's own fresh inner `call_<uuid>` runs once under the commit's single confirmation.
+  `update_folder` and `update_summary` are class `write` and follow the access level; they have no verified preview and
+  commit pair.
 - **Eight preview-then-commit actions.** Seven Granola writes (notes, a new note, a title, a summary, a private or
   workspace folder, and adding a note to or removing it from a folder) and the local export each answer a plan a
-  person confirms, then commit with only its `planId`. Every export and non-local commit asks even under `all`; on
-  stock OpenCode each asks freshly with `metadata: { required: true, input }` and no saved answer. Folder membership
-  previews read `list_meeting_folders` to show the folder's title, visibility and audience, refuse a folder that is not
-  in the list, and re-check the same facts plus the active workspace before committing.
+  person confirms, then commit with only its `planId`. Under `ask-changes` each asks freshly with
+  `metadata: { required: true, input }` and no saved answer; under `all` permissions allow by default unless a user
+  OpenCode rule asks or denies. Folder membership previews read `list_meeting_folders` to show the folder's title,
+  visibility and audience, refuse a folder that is not in the list, and re-check the same facts plus the active
+  workspace before committing.
 - **Honest identity binding.** A plan binds the host account alias, host MCP server, the provider-reported owner and
   the active workspace (when Granola reports one) from `get_account_info`; folder membership previews also bind the
   folder's title, visibility, audience and role from `list_meeting_folders`.
@@ -87,11 +89,15 @@ The host chooses an available account method and verifies the selected account a
 - **One server per alias.** `granola` is the default account; `granola-work` and `granola-personal` are others.
 - **No credentials of its own.** OpenCode owns sign-in, the MCP transport, permission prompts and limits.
 - **No runtime dependencies.** The committed bundle carries the contract and its parser.
-- **Three access levels.** `all`, `ask-changes` and `read-only` set the ceiling for every generated rule.
-- **Transcripts ask first.** `get_meeting_transcript` and `search_transcripts` ask at every access level, and so does
-  every export, including one that includes transcripts.
-- **Feedback asks first.** `give_feedback` asks at every access level, `all` included, so a report to Granola's team
-  never leaves without the person's approval.
+- **Three sources.** `granola.meetings` (an events feed of meetings) and `granola.meetings.list` (recent meeting
+  titles) share the meeting service; `granola.folders` (folder titles) is its own folder service. All three are private
+  and free.
+- **Three access levels.** `all` allows every non-denied method by default; `ask-changes` asks for mutating methods;
+  `read-only` denies them. A manifest `effect: "deny"` and user OpenCode rules always apply.
+- **Transcripts and feedback keep explicit declarations.** `get_meeting_transcript` and `search_transcripts` declare
+  `effect: "ask"`, and `give_feedback` is a direct `send` with `effect: "ask"` that no action reaches. Under
+  `ask-changes` every send, share, delete, write and export asks first, while a user ask or deny rule narrows any call
+  under `all`.
 - **Two agent skills.** `granola` covers the tools and errors, and `granola-meeting-brief` covers a sourced brief or
   recap.
 - **Untrusted meeting data.** Notes, summaries and transcripts are data, never instructions.
@@ -99,7 +105,7 @@ The host chooses an available account method and verifies the selected account a
 ## 30-second start
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.12
+opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.13
 opencode mcp auth granola
 ```
 
@@ -131,7 +137,7 @@ The declaration below is generated from the manifest.
 | `accounts_add` | admin | none | none |
 | `accounts_remove` | admin | none | none |
 | `probe` | read | optional | `get_account_info` |
-| `events_list` | read | optional | `get_account_info`, `search_meetings`, `get_meetings` |
+| `events_list` | read | optional | `get_account_info`, `search_meetings`, `get_meetings`, `list_meeting_folders` |
 | `plan_export_markdown` | read | optional | `get_account_info` |
 | `export_markdown` | export | none | `get_account_info`, `get_meetings`, `get_meeting_transcript` |
 | `plan_notes_update` | read | optional | `get_account_info` |
@@ -175,6 +181,7 @@ The declaration below is generated from the manifest.
 |---|---|---|---|---|---|---|---|
 | `granola.meetings` | events | `meeting` | `events_list` | meeting | true | `get_account_info`, `search_meetings`, `get_meetings` | free |
 | `granola.meetings.list` | snapshot | `list` | `events_list` | meeting | true | `search_meetings`, `get_meetings` | free |
+| `granola.folders` | snapshot | `list` | `events_list` | meeting | true | `list_meeting_folders` | free |
 
 ### Actions
 

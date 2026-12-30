@@ -8,7 +8,7 @@ import { EVENTS_LIST_INPUT_SCHEMA, PAGE_SCHEMA, parseEventsListInput } from "@we
 import type { JsonSchema } from "@we-the-rebel-alliance/plugin-contract/manifest"
 import type { MethodCall, MethodHandler } from "@we-the-rebel-alliance/plugin-contract/register"
 import { LIST_SNAPSHOT_SCHEMA, refuseInput } from "./shared.ts"
-import { PLAN_TTL_MS, SOURCE, listEvents, meetingsList, ownerEmail } from "../provider/meetings.ts"
+import { PLAN_TTL_MS, SOURCE, foldersList, listEvents, meetingsList, ownerEmail } from "../provider/meetings.ts"
 import { sourceUnknown } from "../provider/errors.ts"
 import type { HandlerRuntime } from "./index.ts"
 
@@ -22,7 +22,7 @@ const INPUT: JsonSchema = {
   ...base,
   properties: {
     ...base.properties,
-    list: { type: "string", enum: ["meetings"], description: "Answer recent meeting titles as a list snapshot instead of events." },
+    list: { type: "string", enum: ["meetings", "folders"], description: "Answer recent meeting titles or folder titles as a list snapshot instead of events." },
   },
 }
 
@@ -51,17 +51,18 @@ function grantBinding(principal: MethodCall["principal"]): string {
 export function eventsListHandler(runtime: HandlerRuntime): MethodHandler {
   return {
     description:
-      "Read Granola meetings as normalised events, oldest first, with a cursor bound to the account, provider-reported current owner and grant revision. Inputs: optional account, source (only granola), since, cursor, limit and scope; list: meetings returns a recent-title snapshot.",
+      "Read Granola meetings as normalised events, oldest first, with a cursor bound to the account, provider-reported current owner and grant revision. Inputs: optional account, source (only granola), since, cursor, limit and scope; list: meetings returns a recent-title snapshot and list: folders returns the folder-title snapshot.",
     input: INPUT,
     output: OUTPUT,
     async run(input, call) {
       const { list, ...rest } = input
       if (list !== undefined) {
-        if (list !== "meetings") refuseInput(["list must be meetings"])
+        if (list !== "meetings" && list !== "folders") refuseInput(["list must be meetings or folders"])
         const extra = Object.keys(rest).filter((key) => !(SNAPSHOT_ONLY as readonly string[]).includes(key))
         if (extra.length > 0) refuseInput([`a list read takes only source and list; it does not take ${extra.join(", ")}`])
         const source = rest["source"]
         if (typeof source === "string" && source !== SOURCE) throw sourceUnknown(source)
+        if (list === "folders") return foldersList(runtime.provider.reader(call, call.account), call.account, runtime.clock())
         const known = runtime.provider.owner(call.account)
         return meetingsList(runtime.provider.reader(call, call.account), call.account, runtime.clock(), known === undefined ? undefined : ownerEmail(known))
       }

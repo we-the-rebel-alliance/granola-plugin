@@ -86,10 +86,12 @@ test("the recorded probe and list snapshot are what the handlers answer now", as
   const probeInput = source.probe.input ?? {}
   assert.deepEqual(redactValue(await runHandler(runtime, "probe", probeInput, accountOf(probeInput))), source.probe.answer)
 
-  const list = fixture.sources["granola.meetings.list"]
-  assert.ok(list?.snapshot)
-  const snapshotInput = list.snapshot.input ?? {}
-  assert.deepEqual(redactValue(await runHandler(runtime, "events_list", snapshotInput, accountOf(snapshotInput))), list.snapshot.answer)
+  for (const id of ["granola.meetings.list", "granola.folders"]) {
+    const list = fixture.sources[id]
+    assert.ok(list?.snapshot, `${id} records a snapshot`)
+    const snapshotInput = list.snapshot.input ?? {}
+    assert.deepEqual(redactValue(await runHandler(runtime, "events_list", snapshotInput, accountOf(snapshotInput))), list.snapshot.answer, id)
+  }
 })
 
 test("the recorded status is what the handler answers now", async () => {
