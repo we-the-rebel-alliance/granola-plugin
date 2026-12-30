@@ -96,14 +96,15 @@ Every method, source, action and bus event the manifest declares.
   owner in the plan, and answers the file's path, meetings, content and `overwrite`. It is the preview of the action
   `granola.meetings.export`.
 - **`export_markdown`** commits that preview: it takes only the `planId`, re-reads the owner, reads the meetings, writes
-  the file the preview named, and answers its path, size and SHA-256 checksum. It declares `effect: "ask"`; under
-  `ask-changes` it asks first, under `read-only` it is off, and under `all` it allows unless a user rule asks or
-  denies. `overwrite` defaults to false.
+  the file the preview named, and answers its path, size and SHA-256 checksum. Under `ask-changes` it asks first, under
+  `read-only` it is refused, and under `all` it allows unless a user OpenCode rule asks or denies. `overwrite` defaults
+  to false.
 - **The offered Granola writes plan, then commit.** Each `plan_*` method is a read: it checks the request, reads the
   documented account answer and binds the host account alias, host server and provider-reported owner in the plan.
   The plugin has no trusted issuer or workspace contract, so it claims neither and does not silently omit or invent
   them. Each `commit_*` method takes only the `planId`, re-reads the same documented answer, runs the one tool the
-  manifest names for the account the plan was made for, declares `effect: "ask"`, and emits `changed` for
+  manifest names for the account the plan was made for, follows the access level (asking under `ask-changes`,
+  refusing under `read-only`, and allowing under `all` unless a user rule asks or denies), and emits `changed` for
   `granola.meetings` only when the provider observed an actual change. A plan for another account, server or
   provider-reported owner is refused before any write. The offered pairs are `plan_notes_update` and
   `commit_notes_update` (`update_private_notes`), `plan_note_create` and `commit_note_create`
@@ -128,10 +129,10 @@ Every method, source, action and bus event the manifest declares.
   `give_feedback` sends to Granola's team, and the rest read or write. Their account is the server an agent calls
   (`granola`, `granola-work`), so the methods take no `account`. The seven raw tools a declared action commits are
   hook-guarded; `update_folder` and `update_summary` are class `write` and follow the access level, with no verified
-  preview and commit pair. `get_meeting_transcript` and `search_transcripts` declare `effect: "ask"` because both return
-  verbatim speech by other people, and `give_feedback` declares `effect: "ask"` because a report leaves the account for
-  Granola's team. Under contract v0.8.3 permissions allow by default under `all`, user OpenCode rules always apply, and
-  a refusal sends nothing.
+  preview and commit pair. `get_meeting_transcript` and `search_transcripts` are class `read` and return verbatim speech
+  by other people; `give_feedback` is class `send`, no action reaches it, and both skills offer it only when the user
+  asks. Under contract v0.8.3 permissions allow by default under `all` unless a user OpenCode rule asks or denies,
+  `ask-changes` asks for mutating methods, `read-only` denies them, and a refusal sends nothing.
 - **Granola sign-out (`"sign_out"`)** is served by Granola but is not declared: the plugin does not expose it, and sign-out stays
   `opencode mcp logout granola` (or `granola-<alias>`). Declaring it would promise a method the plugin does not
   register.

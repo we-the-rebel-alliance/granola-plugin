@@ -63,6 +63,7 @@ with `tools.granola.export_markdown` unless the user says yes. When more than on
 to every `plan_*` call, the export preview included; each commit runs as the account its plan was made for. Do not
 change Granola notes or private folders unless the user asks, and preview every change with its `plan_*` method before
 its `commit_*`; folder membership previews check title, visibility and audience in `list_meeting_folders`, and folder
-membership and workspace folders ask under `ask-changes` and under user OpenCode rules. Report a Granola problem with
-`tools.granola.give_feedback` only when the user asks; it stays a direct `send` with `effect: "ask"` and no action
-reaches it.
+membership and workspace folders follow the access level, asking under `ask-changes` and under explicit user OpenCode
+rules. Report a Granola problem with `tools.granola.give_feedback` only when the user asks; it is a direct `send` that
+no action reaches, so under `ask-changes` OpenCode asks first, under `read-only` it is denied, and under `all` a user
+ask or deny rule decides.

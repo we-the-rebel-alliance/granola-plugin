@@ -41,6 +41,26 @@ test("both skills send account on every plan_* call and describe folder visibili
   assert.match(brief.content, /title, visibility and audience in `list_meeting_folders`/)
 })
 
+test("the granola skill covers all three sources and all eight actions", () => {
+  const granola = readSkills().find((skill) => skill.id === "granola")
+  assert.ok(granola)
+  for (const source of ["granola.meetings", "granola.meetings.list", "granola.folders"]) {
+    assert.ok(granola.content.includes(source), `the granola skill covers the source ${source}`)
+  }
+  for (const action of [
+    "granola.meetings.export",
+    "granola.notes-update",
+    "granola.note-create",
+    "granola.title-update",
+    "granola.summary-generate",
+    "granola.folder-create",
+    "granola.folder-add",
+    "granola.folder-remove",
+  ]) {
+    assert.ok(granola.content.includes(action), `the granola skill covers the action ${action}`)
+  }
+})
+
 test("the granola skill names the write-class raw tools and never tells an agent to retry an uncertain write", () => {
   const granola = readSkills().find((skill) => skill.id === "granola")
   assert.ok(granola)

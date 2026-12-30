@@ -4,7 +4,7 @@
 
 Granola for OpenCode is for people whose meeting notes live in Granola. It reads the signed-in person's meetings as
 events for automations, reports who is signed in, and declares Granola's 20 MCP tools: raw reads pass through, the seven action-backed raw
-mutating tools are hook-guarded, `update_folder` and `update_summary` follow their `write` class, and preview-then-commit pairs handle changes to notes, titles, summaries and folders. Under contract v0.8.3 permissions allow by default under `all`, `ask-changes` asks for mutating methods, and `read-only` denies them. Each
+mutating tools are hook-guarded, `update_folder` and `update_summary` follow their `write` class, and preview-then-commit pairs handle changes to notes, titles, summaries and folders. Under contract v0.8.3 permissions allow by default under `all` unless a user OpenCode rule asks or denies, `ask-changes` asks for mutating methods, and `read-only` denies them. Each
 account alias is its own Granola MCP server, so two accounts never share an OAuth session, permission rule or cursor.
 
 ## Start here

@@ -28,7 +28,7 @@ release files, checks them against `SHA256SUMS` and creates the GitHub Release w
 There is no npm publish. A consumer installs the tag:
 
 ```sh
-opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.13
+opencode plugin add github:we-the-rebel-alliance/granola-plugin#v0.0.14
 ```
 
 ## Before a release

@@ -66,16 +66,18 @@ first, and the register forces a fresh question with `metadata: { required: true
 `read-only` every mutating method is denied. A manifest `effect: "deny"` always refuses.
 
 `granola.meetings.export` previews with `plan_export_markdown`, a read that writes nothing, and commits with
-`export_markdown`, which declares `effect: "ask"`. The commit takes only the `planId` its preview answered, reads the
-meetings that preview named, and writes the file. `overwrite` defaults to false, the path must stay inside
+`export_markdown`. The commit follows the access level: it asks under `ask-changes`, is denied under `read-only`, and
+allows under `all` unless a user OpenCode rule asks or denies. It takes only the `planId` its preview answered, reads
+the meetings that preview named, and writes the file. `overwrite` defaults to false, the path must stay inside
 `exportDirectory`, and a target that is a link or a folder is refused.
 
 The offered Granola writes have the same shape: `granola.notes-update` (`plan_notes_update`,
 `commit_notes_update`), `granola.note-create`, `granola.title-update`, `granola.summary-generate`,
 `granola.folder-create`, `granola.folder-add` and `granola.folder-remove`. Each `plan_*` is a read that writes nothing
-and binds the host account alias, server and provider-reported owner; each `commit_*` declares `effect: "ask"`,
-re-reads the documented owner, runs the one tool the manifest names for the plan's account and emits `changed` only
-when the provider observed an actual change. `granola.folder-create`, `granola.folder-add` and
+and binds the host account alias, server and provider-reported owner; each `commit_*` re-reads the documented owner,
+follows the access level (asking under `ask-changes`, denying under `read-only`, and allowing under `all` unless a user
+rule asks or denies), runs the one tool the manifest names for the plan's account and emits `changed` only when the
+provider observed an actual change. `granola.folder-create`, `granola.folder-add` and
 `granola.folder-remove` keep `effects: ["notify"]` conservatively and claim no untested undo; folder membership
 previews read `list_meeting_folders` to show title, visibility, audience and workspace.
 
@@ -83,10 +85,10 @@ The raw Granola mutating MCP tools are executed directly by Granola's MCP server
 call to a plan or guard a duplicate dispatch. The seven tools a declared action commits are hook-guarded: the action
 shows more before you decide, and a commit's own fresh inner call id runs under the commit's single confirmation.
 `update_folder` and `update_summary` are class `write` and follow the access level; they have no verified preview and
-commit pair. `give_feedback` sends a report to Granola's team, so the manifest keeps it class `send` with
-`effect: "ask"` and no action reaches it. Under `ask-changes` it asks, under `read-only` it is denied, and under `all` a
-user `ask` or `deny` rule decides; a refusal sends nothing. The two transcript reads also keep class `read` with
-`effect: "ask"`, and a user rule narrows them under `all`. See [Access](access.md) for the classes.
+commit pair. `give_feedback` sends a report to Granola's team, so it stays class `send`, no action reaches it, and
+both skills offer it only when the user asks. Under `ask-changes` it asks, under `read-only` it is denied, and under
+`all` a user `ask` or `deny` rule decides; a refusal sends nothing. The two transcript reads stay class `read` and
+return verbatim speech, so a user rule asks or denies them under `all`. See [Access](access.md) for the classes.
 
 ## Reporting
 

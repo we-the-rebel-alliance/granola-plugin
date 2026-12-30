@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.0.14] - 2026-12-30
+
+- **Docs and skills:** align the README to the canonical ten-section layout with generated `## Capabilities` and `## Errors` sections, and remove stale pre-v0.8.3 permission prose across the README, docs and both skills so they state allow-by-default permissions under `options.access: "all"`, `ask-changes` prompting mutating calls, `read-only` denying them, and explicit user OpenCode rules always applying. `give_feedback` stays a direct `send` that no action reaches and is offered only when the user asks.
+- **Skills coverage:** cover all three sources (`granola.meetings`, `granola.meetings.list`, `granola.folders`) and all eight actions in the `granola` skill, including the local export action.
+- **Release:** bump the package and lockfile to `0.0.14`, update install pins to `#v0.0.14`, and rebuild the bundle and conformance fixture.
+
 ## [0.0.13] - 2026-12-30
 
 - **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.8.3` (commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`) and rebuilds `dist/index.js`.

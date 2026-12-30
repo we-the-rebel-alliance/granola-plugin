@@ -24,9 +24,10 @@ The options and their defaults, generated from `capabilities.options`.
 ```
 
 - `access` is the permission level. `all` allows every non-denied method by default, `ask-changes` asks before a
-  mutating method and `read-only` denies one. A manifest `effect: "deny"` and user OpenCode rules always apply. The
-  manifest keeps `effect: "ask"` on `give_feedback`, the two transcript reads and the offered writes; `update_folder`
-  and `update_summary` follow their `write` class.
+  mutating method and `read-only` denies one. A manifest `effect: "deny"` and explicit user OpenCode rules always
+  apply. The two transcript reads stay class `read` and return verbatim speech; `give_feedback` is a direct `send` that
+  no action reaches and is offered only when the user asks; `update_folder` and `update_summary` follow their `write`
+  class.
 - `accounts` is one profile per alias, in the order status lists them. A profile has no fields: the MCP server holds
   the sign-in.
 - `exportDirectory` is where `export_markdown` writes the file `plan_export_markdown` previewed. It may be absolute or
