@@ -1,6 +1,6 @@
 # Contributing
 
-This repository is an OpenCode plugin on [plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract) v0.
+This repository is an OpenCode plugin on [plugin-contract](https://github.com/we-the-rebel-alliance/plugin-contract) v0.8.3.
 The contract is [docs/reference/contract.md](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/contract.md),
 the bar for every plugin repository is
 [docs/reference/plugin-standard.md](https://github.com/we-the-rebel-alliance/plugin-contract/blob/master/docs/reference/plugin-standard.md),
@@ -39,11 +39,11 @@ python3 -m venv .venv && .venv/bin/pip install -r docs/requirements.txt
 
 ## The contract pin
 
-`package.json` pins `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.1`. Move the pin only to a
+`package.json` pins `git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.3`. Move the pin only to a
 released contract tag, which may carry a prerelease suffix such as `-beta`, and move it in its own pull request. Never copy a contract module into this repository.
 
 The committed `package-lock.json` records the contract over `git+https://` at commit
-`ac7885054679c116c4df5633dfd6a258063fd324`, so a fresh `npm ci` needs no SSH key on a runner.
+`cccf84a31421717b335bde9f7d06bf86e5a863ec`, so a fresh `npm ci` needs no SSH key on a runner.
 
 ## Pull requests
 

@@ -33,9 +33,9 @@ test("the lockfile names the package version", () => {
 })
 
 test("the changelog's newest section names the package version", () => {
-  const newest = /^## (\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?) \(/m.exec(read("CHANGELOG.md"))
+  const newest = /^## (?:\[(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\]|(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?) \()/m.exec(read("CHANGELOG.md"))
   assert.ok(newest !== null, "CHANGELOG.md holds no released section")
-  assert.equal(newest[1], version)
+  assert.equal(newest[1] ?? newest[2], version)
 })
 
 test("every install line pins the package version", () => {

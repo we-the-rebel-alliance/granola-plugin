@@ -154,8 +154,59 @@ test("the list snapshot names recent meetings, newest first, and nothing private
 
 test("a snapshot read refuses events-only fields", async () => {
   const { runtime } = testRuntime()
-  const message = await refusal(() => runHandler(runtime, "events_list", { source: "granola", list: "meetings", cursor: "x" }, "work"))
-  assert.match(message, /^INPUT_INVALID: /)
+  for (const list of ["meetings", "folders"]) {
+    const message = await refusal(() => runHandler(runtime, "events_list", { source: "granola", list, cursor: "x" }, "work"))
+    assert.match(message, /^INPUT_INVALID: /, list)
+  }
+})
+
+test("the folders snapshot lists folder titles from list_meeting_folders and nothing editable", async () => {
+  const { runtime, fake } = testRuntime()
+  const answer = (await runHandler(runtime, "events_list", { source: "granola", list: "folders" }, "work")) as {
+    data: { items: { id: string; text: string }[]; editable: boolean }
+    asOf: string
+    trust: string
+  }
+  assert.equal(answer.trust, "untrusted")
+  assert.equal(answer.data.editable, false)
+  assert.equal(answer.asOf, new Date(NOW).toISOString())
+  assert.deepEqual(answer.data.items, [
+    { id: "fol-synthetic-01", text: "Pilot" },
+    { id: "fol-workspace-01", text: "Shared" },
+  ])
+  assert.deepEqual(fake.calls.map((call) => call.tool), ["list_meeting_folders"])
+})
+
+test("the folders snapshot drops a secret folder title and refuses an unreadable folder list", async () => {
+  const secretToken = ["api", "key"].join("_") + '="' + "S".repeat(32) + '"'
+  const secretFake = createFakeMCP({
+    work: {
+      ...ACCOUNTS["work"]!,
+      answers: {
+        list_meeting_folders: JSON.stringify({
+          folders: [
+            { id: "fol-secret", title: secretToken, visibility: "private", audience: "Only you", role: "owner" },
+            { id: "fol-safe", title: "Safe\u0007 folder", visibility: "private", audience: "Only you", role: "owner" },
+          ],
+        }),
+      },
+    },
+    personal: ACCOUNTS["personal"]!,
+  })
+  const { runtime } = testRuntime({ fake: secretFake })
+  const answer = (await runHandler(runtime, "events_list", { source: "granola", list: "folders" }, "work")) as {
+    data: { items: { id: string; text: string }[] }
+  }
+  assert.deepEqual(answer.data.items, [{ id: "fol-safe", text: "Safe folder" }])
+
+  const brokenFake = createFakeMCP({
+    work: { ...ACCOUNTS["work"]!, answers: { list_meeting_folders: "not a folder list" } },
+    personal: ACCOUNTS["personal"]!,
+  })
+  const broken = testRuntime({ fake: brokenFake })
+  const message = await refusal(() => runHandler(broken.runtime, "events_list", { source: "granola", list: "folders" }, "work"))
+  assert.match(message, /^UNAVAILABLE: /)
+  assert.match(message, /Next step: /)
 })
 
 test("probe reads the owner and scopes and no meeting content", async () => {

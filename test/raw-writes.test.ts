@@ -38,12 +38,12 @@ interface EvaluateEvent {
   message?: string | undefined
 }
 
-async function hookHost(): Promise<{ evaluate: (event: EvaluateEvent) => void | Promise<void>; dispose: () => Promise<void> }> {
+async function hookHost(options: { readonly access?: string } = {}): Promise<{ evaluate: (event: EvaluateEvent) => void | Promise<void>; dispose: () => Promise<void> }> {
   const agents = [{ id: "build", permissions: [{ action: "*", resource: "*", effect: "allow" }] }]
   const evaluators: ((event: EvaluateEvent) => void | Promise<void>)[] = []
   const { runtime } = testRuntime()
   const context = {
-    options: { access: "all", accounts: { work: {}, personal: {} } },
+    options: { access: options.access ?? "all", accounts: { work: {}, personal: {} } },
     agent: {
       async list() {
         return { data: agents }
@@ -119,7 +119,7 @@ const expectAsked = (event: EvaluateEvent, route: McpActionRoute | undefined): v
   assert.ok(route?.plan !== undefined && route.commit !== undefined)
 }
 
-test("a direct raw Granola action write asks every time, even when a rule allows it", async () => {
+test("a direct raw Granola action write asks every time under ask-changes, even when a rule allows it", async () => {
   assert.deepEqual([...GUARDED_RAW_WRITES].sort(), [
     "add_note_to_folder",
     "create_folder",
@@ -137,7 +137,7 @@ test("a direct raw Granola action write asks every time, even when a rule allows
       assert.ok(allowance.actions.includes(actionFor(alias, tool)))
     }
   }
-  const { evaluate, dispose } = await hookHost()
+  const { evaluate, dispose } = await hookHost({ access: "ask-changes" })
   try {
     for (const alias of ["work", "personal"]) {
       for (const tool of GUARDED_RAW_WRITES) {
@@ -146,6 +146,19 @@ test("a direct raw Granola action write asks every time, even when a rule allows
         await evaluate(event)
         expectAsked(event, route)
       }
+    }
+  } finally {
+    await dispose()
+  }
+})
+
+test("under access all the guard leaves direct raw writes to the person's OpenCode rules", async () => {
+  const { evaluate, dispose } = await hookHost({ access: "all" })
+  try {
+    for (const effect of ["allow", "ask"] as const) {
+      const event = eventFor("work", "create_folder", "call_direct", effect)
+      await evaluate(event)
+      assert.equal(event.effect, effect)
     }
   } finally {
     await dispose()
@@ -183,7 +196,7 @@ test("a matched inner call is allowed only for the dispatched tool id, and the a
   release()
   assert.equal(allowance.allows("call_inner", expected), false)
 
-  const { evaluate, dispose } = await hookHost()
+  const { evaluate, dispose } = await hookHost({ access: "ask-changes" })
   try {
     const allowed = eventFor("work", "create_folder", "call_inner")
     const wrongTool = eventFor("work", "generate_summary", "call_inner")

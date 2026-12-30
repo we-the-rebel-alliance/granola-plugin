@@ -25,7 +25,7 @@ the history the cursor names; read again without it.
 `RATE_LIMITED` means Granola asked the plugin to slow down: wait a minute, then retry with fewer, narrower calls.
 `UNAVAILABLE` means Granola could not be reached or the plugin could not read the answer as a whole. Retry a read
 once, then call `status`. Folder membership previews read title, visibility, audience and role from
-`list_meeting_folders`, and both folder membership and workspace folder commits ask freshly every time.
+`list_meeting_folders`, and both folder membership and workspace folder commits ask freshly under `ask-changes`.
 
 ## `PLAN_USED`
 

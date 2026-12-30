@@ -41,7 +41,7 @@ assertions on `<alias>:<operation>`, and the access rules inserted into every ag
 
 `src/provider/client.ts` is the only file that names the vendor endpoint. It holds the owner and plan each probe
 recorded, per alias, and reads the live MCP connection state for `status`. `src/provider/granola.ts` is the only file
-that knows Granola's text and JSON shapes; `src/provider/meetings.ts` builds the events page and the list snapshot;
+that knows Granola's text and JSON shapes; `src/provider/meetings.ts` builds the events page and the meeting and folder list snapshots;
 `src/provider/transcript.ts` pages through a transcript for the export.
 
 The plugin keeps no content cache and no credential. The consumer owns the cursor and stores it; the plugin binds the
@@ -65,8 +65,8 @@ distinguishes explicit proof, explicit failure and uncertainty (including any th
 non-retryable `PLAN_USED` without retry advice for failure or uncertainty after dispatch, never retries, and emits
 `changed` for `granola.meetings` only when the observed outcome proves something changed. Folder membership previews
 show title, visibility, audience and role from `list_meeting_folders`; workspace folder creation states that everyone
-in the workspace can see the folder. Both ask freshly every time on stock OpenCode, and the action-backed raw vendor
-folder writes ask every time on direct calls (off at `read-only`).
+in the workspace can see the folder. Both ask freshly under `ask-changes` on stock OpenCode; under `all` permissions
+allow by default unless a user rule asks or denies, and the action-backed raw vendor folder writes stay hook-guarded.
 
 ## OpenCode APIs
 

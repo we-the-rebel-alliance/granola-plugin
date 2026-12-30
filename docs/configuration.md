@@ -5,7 +5,7 @@ The options and their defaults, generated from `capabilities.options`.
 <!-- generated:configuration -->
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | How much the plugin's methods may do. |
+| `access` | `all` \| `ask-changes` \| `read-only` | `"all"` | all allows every non-denied method; ask-changes asks before a change; read-only allows reads only. |
 | `accounts` | object | none | One profile per account alias. The MCP server holds each alias's sign-in, so a profile has no fields of its own. |
 | `exportDirectory` | string | `"~/Granola"` | Folder for Markdown exports. Absolute, or starting with ~/. |
 | `allowUntestedHost` | boolean | `false` | Accepted and has no effect. The plugin starts on other OpenCode versions, and status reports them as untested. |
@@ -23,10 +23,10 @@ The options and their defaults, generated from `capabilities.options`.
 }
 ```
 
-- `access` is the ceiling. `all` runs every method except the ones with an ask or deny, `ask-changes` asks before a
-  non-read and `read-only` refuses one. Every export and non-local commit, `give_feedback` and the two transcript reads
-  ask at every level, `all` included; the seven action-backed raw mutating MCP tools ask every time on direct calls (off
-  at `read-only`), while `update_folder` and `update_summary` follow their `write` class.
+- `access` is the permission level. `all` allows every non-denied method by default, `ask-changes` asks before a
+  mutating method and `read-only` denies one. A manifest `effect: "deny"` and user OpenCode rules always apply. The
+  manifest keeps `effect: "ask"` on `give_feedback`, the two transcript reads and the offered writes; `update_folder`
+  and `update_summary` follow their `write` class.
 - `accounts` is one profile per alias, in the order status lists them. A profile has no fields: the MCP server holds
   the sign-in.
 - `exportDirectory` is where `export_markdown` writes the file `plan_export_markdown` previewed. It may be absolute or

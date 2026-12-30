@@ -36,18 +36,18 @@ test("the committed lock fetches the contract over HTTPS, not ssh", () => {
   assert.doesNotMatch(JSON.stringify(lock), /git\+ssh:/, "the lock still carries an ssh URL")
 })
 
-test("the committed lock pins the contract at the v0.8.1 tag over HTTPS", () => {
+test("the committed lock pins the contract at the v0.8.3 tag over HTTPS", () => {
   const lock = JSON.parse(readFileSync(LOCK, "utf8")) as Lock
   const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
     readonly devDependencies: Readonly<Record<string, string>>
   }
   const spec = manifest.devDependencies["@we-the-rebel-alliance/plugin-contract"] ?? ""
-  assert.equal(spec, "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.1")
+  assert.equal(spec, "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#v0.8.3")
   const entry = lock.packages["node_modules/@we-the-rebel-alliance/plugin-contract"]
-  assert.equal(entry?.version, "0.8.1")
+  assert.equal(entry?.version, "0.8.3")
   assert.equal(
     entry?.resolved,
-    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#ac7885054679c116c4df5633dfd6a258063fd324",
+    "git+https://github.com/we-the-rebel-alliance/plugin-contract.git#cccf84a31421717b335bde9f7d06bf86e5a863ec",
   )
 })
 

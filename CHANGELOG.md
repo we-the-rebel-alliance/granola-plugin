@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.13] - 2026-12-30
+
+- **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.8.3` (commit `cccf84a31421717b335bde9f7d06bf86e5a863ec`) and rebuilds `dist/index.js`.
+- **Permissions:** adopts allow-by-default permissions under `options.access: "all"`. `ask-changes` asks for mutating methods, `read-only` denies them, and manifest `effect: "deny"` and user OpenCode rules still apply. The `effect: "ask"` declarations stay on `give_feedback`, the transcript reads and the offered writes; `methodRequiresAsk` is no longer used.
+- **Sources audit:** adds `granola.folders` (snapshot `list` via `events_list` with `list: "folders"`), backed by the declared `list_meeting_folders` tool and `readFolders`, beside `granola.meetings` and `granola.meetings.list`. The snapshot drops secret folder titles and stays within 64 KB.
+- **Actions audit:** keeps the eight preview-then-commit actions (`granola.meetings.export` and the seven Granola write pairs). No new action is invented: Granola's declared MCP surface has no meeting-share tool, `create_meeting_note_from_transcript` already backs `granola.note-create`, and `update_folder` and `update_summary` carry no verified input schema in the plugin, so they stay raw `write` tools. `give_feedback` stays a direct `send` with `effect: "ask"` and no action.
+- **Release:** plain `0.0.13` version and `v0.0.13` tag; documentation, skills, conformance fixture, bundle and licence notices updated for the release.
+
 ## 0.0.12 (2026-12-28)
 
 - **Contract:** updates `@we-the-rebel-alliance/plugin-contract` to `v0.8.1` (commit `ac7885054679c116c4df5633dfd6a258063fd324`) and rebuilds `dist/index.js`.

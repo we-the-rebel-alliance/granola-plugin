@@ -4,7 +4,7 @@
 
 Granola for OpenCode is for people whose meeting notes live in Granola. It reads the signed-in person's meetings as
 events for automations, reports who is signed in, and declares Granola's 20 MCP tools: raw reads pass through, the seven action-backed raw
-mutating tools ask every time on direct calls (off at `read-only`), `update_folder` and `update_summary` follow their `write` class, and preview-then-commit pairs handle changes to notes, titles, summaries and folders. Each
+mutating tools are hook-guarded, `update_folder` and `update_summary` follow their `write` class, and preview-then-commit pairs handle changes to notes, titles, summaries and folders. Under contract v0.8.3 permissions allow by default under `all`, `ask-changes` asks for mutating methods, and `read-only` denies them. Each
 account alias is its own Granola MCP server, so two accounts never share an OAuth session, permission rule or cursor.
 
 ## Start here
@@ -22,8 +22,8 @@ account alias is its own Granola MCP server, so two accounts never share an OAut
 
 The plugin has twenty methods of its own (`status`, `accounts_list`, `probe`, `events_list`, `plan_export_markdown`,
 `export_markdown`, and the fourteen `plan_*` and `commit_*` methods of the seven Granola writes, including folder
-membership previews showing title, visibility, audience and role from `list_meeting_folders`), 20 pass-through `mcp:<tool>` rows, two sources,
-`granola.meetings` and `granola.meetings.list`, and eight actions. It emits one bus event, `changed`. The complete declaration is in
+membership previews showing title, visibility, audience and role from `list_meeting_folders`), 20 pass-through `mcp:<tool>` rows, three sources,
+`granola.meetings`, `granola.meetings.list` and `granola.folders`, and eight actions. It emits one bus event, `changed`. The complete declaration is in
 [Capabilities](capabilities.md); the error codes are in [Errors](reference/errors.md).
 
 ## How a read works
