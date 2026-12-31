@@ -105,8 +105,8 @@ function removeVerifiedOverlap(
     const previousLength = unitLength(previous.text, units)
     const currentLength = unitLength(current, units)
     const overlap = previous.start + previousLength - requestOffset
-    if (overlap <= 0) return current
-    if (overlap > previousLength || overlap > currentLength) return current
+    if (overlap === 0) return current
+    if (overlap < 0 || overlap > previousLength || overlap > currentLength) continue
     const suffix = unitSlice(previous.text, previousLength - overlap, previousLength, units)
     const prefix = unitSlice(current, 0, overlap, units)
     if (suffix !== prefix) continue

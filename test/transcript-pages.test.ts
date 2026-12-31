@@ -22,6 +22,16 @@ function page(meetingID: string, transcript: string, extra: Record<string, unkno
   return { meeting_id: meetingID, transcript, ...extra }
 }
 
+type OffsetUnit = "utf16" | "codepoint"
+
+function unitLength(value: string, unit: OffsetUnit): number {
+  return unit === "utf16" ? value.length : [...value].length
+}
+
+function unitSlice(value: string, start: number, end: number, unit: OffsetUnit): string {
+  return unit === "utf16" ? value.slice(start, end) : [...value].slice(start, end).join("")
+}
+
 test("provider split characters and repeated units are not heuristically deduplicated", async () => {
   const contiguous = await readTranscript(
     "m-text",
@@ -197,6 +207,51 @@ test("overlap preserves whitespace plus newline between speakers", async () => {
   )
   assert.deepEqual(tabbed.lines, ["C: yes", "D: no"], "tabs and spaces before a newline still separate speakers")
   assert.equal(tabbed.end, "complete")
+})
+
+test("impossible UTF-16 overlap does not block a valid code-point overlap with multiple emoji", async () => {
+  const full = "A [00:01]: 😀😀 hello!"
+  const exact = await readTranscript(
+    "m-emoji-overlap",
+    new Map([
+      [0, page("m-emoji-overlap", "A [00:01]: 😀😀 hello", { offset: 0, truncated: true, next_offset: 17, ends_mid_utterance: true })],
+      [17, page("m-emoji-overlap", "lo!", { offset: 17 })],
+    ]),
+  )
+  assert.deepEqual(exact.lines, [full], "the impossible UTF-16 interpretation is skipped for the valid code-point overlap")
+  assert.equal(exact.end, "complete")
+  assert.deepEqual(exact.calls, [0, 17])
+})
+
+test("leading and multiple emoji at short continuation lengths rebuild under both offset units", async () => {
+  const cases = [
+    { full: "😀hello!", overlap: 2, continuation: 1 },
+    { full: "😀hello!", overlap: 3, continuation: 2 },
+    { full: "😀😀hello!", overlap: 1, continuation: 1 },
+    { full: "😀😀hello!", overlap: 1, continuation: 2 },
+    { full: "😀😀hello!", overlap: 3, continuation: 1 },
+    { full: "😀😀 ok!", overlap: 1, continuation: 2 },
+    { full: "😀 A: hello!", overlap: 2, continuation: 1 },
+  ]
+  for (const item of cases) {
+    for (const unit of ["utf16", "codepoint"] as const) {
+      const total = unitLength(item.full, unit)
+      const pageOneEnd = total - item.continuation
+      const first = unitSlice(item.full, 0, pageOneEnd, unit)
+      const offset = pageOneEnd - item.overlap
+      const second = unitSlice(item.full, offset, total, unit)
+      const actual = await readTranscript(
+        "m-emoji-units",
+        new Map([
+          [0, page("m-emoji-units", first, { offset: 0, truncated: true, next_offset: offset, ends_mid_utterance: true })],
+          [offset, page("m-emoji-units", second, { offset })],
+        ]),
+      )
+      assert.deepEqual(actual.lines, [item.full], `${unit} rebuilds ${JSON.stringify(item.full)} with overlap ${item.overlap} and continuation ${item.continuation}`)
+      assert.equal(actual.end, "complete")
+      assert.deepEqual(actual.calls, [0, offset])
+    }
+  }
 })
 
 test("contradictory response offsets stop incomplete instead of claiming a complete gap", async () => {
