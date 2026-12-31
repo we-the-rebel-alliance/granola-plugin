@@ -32196,21 +32196,49 @@ function structured(result) {
 }
 function readPage(result) {
   const value = structured(result);
-  if (!value || !("transcript" in value)) return { text: text3(result), endsMidUtterance: false };
+  if (!value || !("transcript" in value)) return { text: text3(result), endsMidUtterance: false, nextInvalid: false, offsetInvalid: false };
   const transcript = typeof value.transcript === "string" ? value.transcript : null;
   const unavailable = record5(value.transcript_unavailable) ? value.transcript_unavailable.reason : value.transcript_unavailable;
-  const next = value.truncated === true && Number.isSafeInteger(value.next_offset) ? value.next_offset : void 0;
-  const pageOffset = Number.isSafeInteger(value.offset) ? value.offset : void 0;
+  const truncated = value.truncated === true;
+  const nextValue = value.next_offset;
+  const nextNumber = typeof nextValue === "number" && Number.isSafeInteger(nextValue) && nextValue >= 0 ? nextValue : void 0;
+  const next = truncated ? nextNumber : void 0;
+  const offsetValue = value.offset;
+  const offsetNumber = typeof offsetValue === "number" && Number.isSafeInteger(offsetValue) && offsetValue >= 0 ? offsetValue : void 0;
   const meetingId = typeof value.meeting_id === "string" ? value.meeting_id : void 0;
   return {
     text: transcript,
     ...transcript === null ? { unavailable: typeof unavailable === "string" ? unavailable : "no reason given" } : {},
     ...next !== void 0 ? { next } : {},
-    ...pageOffset === void 0 ? {} : { offset: pageOffset },
+    nextInvalid: truncated && nextNumber === void 0,
+    ...offsetNumber === void 0 ? {} : { offset: offsetNumber },
+    offsetInvalid: offsetValue !== void 0 && offsetNumber === void 0,
     ...meetingId === void 0 ? {} : { meetingId },
     endsMidUtterance: value.ends_mid_utterance === true,
     ...typeof value.title === "string" && value.title.trim() ? { title: oneLine2(value.title) } : {}
   };
+}
+function unitLength(value, unit) {
+  return unit === "utf16" ? value.length : [...value].length;
+}
+function unitSlice(value, start, end, unit) {
+  if (unit === "utf16") return value.slice(start, end);
+  return [...value].slice(start, end).join("");
+}
+function removeVerifiedOverlap(previous, current, requestOffset) {
+  const candidates = [];
+  for (const units of ["utf16", "codepoint"]) {
+    const previousLength = unitLength(previous.text, units);
+    const currentLength = unitLength(current, units);
+    const overlap = previous.start + previousLength - requestOffset;
+    if (overlap <= 0 || overlap > previousLength || overlap > currentLength) continue;
+    const suffix = unitSlice(previous.text, previousLength - overlap, previousLength, units);
+    const prefix = unitSlice(current, 0, overlap, units);
+    if (suffix !== prefix) continue;
+    candidates.push(unitSlice(current, overlap, currentLength, units));
+  }
+  const distinct = new Set(candidates);
+  return distinct.size === 1 ? candidates[0] : current;
 }
 var paragraphBytes = (line) => Buffer.byteLength(line) + 2;
 async function connect(read, has, names, signal, limits) {
@@ -32241,18 +32269,17 @@ async function connect(read, has, names, signal, limits) {
     for (let page = 0; page < limits.maxPages; page++) {
       const requestOffset = offset;
       const result = readPage(await call(TRANSCRIPT_TOOL, { meeting_id: meetingID, offset: requestOffset, max_chars: limits.pageChars }));
+      if (result.meetingId !== void 0 && result.meetingId !== meetingID) return finish({ kind: "incomplete" });
       title ??= result.title;
       if (result.text === null) return finish(lines.length ? { kind: "incomplete" } : { kind: "unavailable", reason: result.unavailable });
-      const verified = result.meetingId === meetingID && (result.offset === void 0 || result.offset === requestOffset);
+      const verified = result.meetingId === meetingID && !result.offsetInvalid && result.offset === requestOffset;
       let pageText = result.text;
       if (previous !== void 0 && previous.verified && verified) {
-        const overlap = previous.start + previous.text.length - requestOffset;
-        if (overlap > 0 && overlap <= previous.text.length && overlap <= pageText.length && previous.text.slice(-overlap) === pageText.slice(0, overlap)) {
-          pageText = pageText.slice(overlap);
-        }
+        pageText = removeVerifiedOverlap(previous, pageText, requestOffset);
       }
+      const startsWithBoundary = /^\r?\n/.test(pageText);
       const incoming = pageText.split(/\r?\n/).filter((line) => line.trim() !== "");
-      if (joinNext && incoming.length > 0 && lines.length > 0) {
+      if (joinNext && !startsWithBoundary && incoming.length > 0 && lines.length > 0) {
         const last = lines.pop();
         bytes -= paragraphBytes(last);
         incoming[0] = last + incoming[0];
@@ -32263,8 +32290,9 @@ async function connect(read, has, names, signal, limits) {
         bytes += paragraphBytes(line);
       }
       previous = { start: requestOffset, text: result.text, verified };
+      if (result.nextInvalid || result.offsetInvalid) return finish({ kind: "incomplete" });
       if (result.next === void 0) return finish({ kind: "complete" });
-      if (result.next <= offset) return finish({ kind: "incomplete" });
+      if (result.next <= requestOffset) return finish({ kind: "incomplete" });
       offset = result.next;
       joinNext = result.endsMidUtterance;
     }

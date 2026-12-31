@@ -49,7 +49,9 @@ interface Page {
   readonly text: string | null
   readonly unavailable?: string
   readonly next?: number
+  readonly nextInvalid: boolean
   readonly offset?: number
+  readonly offsetInvalid: boolean
   readonly meetingId?: string
   readonly endsMidUtterance: boolean
   readonly title?: string
@@ -58,21 +60,59 @@ interface Page {
 /** One get_meeting_transcript response. Text that is not a JSON object is taken as the whole transcript. */
 function readPage(result: { readonly output?: unknown; readonly content?: unknown }): Page {
   const value = structured(result)
-  if (!value || !("transcript" in value)) return { text: text(result), endsMidUtterance: false }
+  if (!value || !("transcript" in value)) return { text: text(result), endsMidUtterance: false, nextInvalid: false, offsetInvalid: false }
   const transcript = typeof value.transcript === "string" ? value.transcript : null
   const unavailable = record(value.transcript_unavailable) ? value.transcript_unavailable.reason : value.transcript_unavailable
-  const next = value.truncated === true && Number.isSafeInteger(value.next_offset) ? (value.next_offset as number) : undefined
-  const pageOffset = Number.isSafeInteger(value.offset) ? (value.offset as number) : undefined
+  const truncated = value.truncated === true
+  const nextValue = value.next_offset
+  const nextNumber = typeof nextValue === "number" && Number.isSafeInteger(nextValue) && nextValue >= 0 ? nextValue : undefined
+  const next = truncated ? nextNumber : undefined
+  const offsetValue = value.offset
+  const offsetNumber = typeof offsetValue === "number" && Number.isSafeInteger(offsetValue) && offsetValue >= 0 ? offsetValue : undefined
   const meetingId = typeof value.meeting_id === "string" ? value.meeting_id : undefined
   return {
     text: transcript,
     ...(transcript === null ? { unavailable: typeof unavailable === "string" ? unavailable : "no reason given" } : {}),
     ...(next !== undefined ? { next } : {}),
-    ...(pageOffset === undefined ? {} : { offset: pageOffset }),
+    nextInvalid: truncated && nextNumber === undefined,
+    ...(offsetNumber === undefined ? {} : { offset: offsetNumber }),
+    offsetInvalid: offsetValue !== undefined && offsetNumber === undefined,
     ...(meetingId === undefined ? {} : { meetingId }),
     endsMidUtterance: value.ends_mid_utterance === true,
     ...(typeof value.title === "string" && value.title.trim() ? { title: oneLine(value.title) } : {}),
   }
+}
+
+type OffsetUnit = "utf16" | "codepoint"
+
+function unitLength(value: string, unit: OffsetUnit): number {
+  return unit === "utf16" ? value.length : [...value].length
+}
+
+function unitSlice(value: string, start: number, end: number, unit: OffsetUnit): string {
+  if (unit === "utf16") return value.slice(start, end)
+  return [...value].slice(start, end).join("")
+}
+
+/** Remove a repeated prefix only when provider offsets and identity agree under one established offset unit. */
+function removeVerifiedOverlap(
+  previous: { readonly start: number; readonly text: string },
+  current: string,
+  requestOffset: number,
+): string {
+  const candidates: string[] = []
+  for (const units of ["utf16", "codepoint"] as const) {
+    const previousLength = unitLength(previous.text, units)
+    const currentLength = unitLength(current, units)
+    const overlap = previous.start + previousLength - requestOffset
+    if (overlap <= 0 || overlap > previousLength || overlap > currentLength) continue
+    const suffix = unitSlice(previous.text, previousLength - overlap, previousLength, units)
+    const prefix = unitSlice(current, 0, overlap, units)
+    if (suffix !== prefix) continue
+    candidates.push(unitSlice(current, overlap, currentLength, units))
+  }
+  const distinct = new Set(candidates)
+  return distinct.size === 1 ? candidates[0]! : current
 }
 
 interface Reader {
@@ -125,23 +165,17 @@ export async function connect(read: Read, has: (tool: string) => Promise<boolean
     for (let page = 0; page < limits.maxPages; page++) {
       const requestOffset = offset
       const result = readPage(await call(TRANSCRIPT_TOOL, { meeting_id: meetingID, offset: requestOffset, max_chars: limits.pageChars }))
+      if (result.meetingId !== undefined && result.meetingId !== meetingID) return finish({ kind: "incomplete" })
       title ??= result.title
       if (result.text === null) return finish(lines.length ? { kind: "incomplete" } : { kind: "unavailable", reason: result.unavailable! })
-      const verified = result.meetingId === meetingID && (result.offset === undefined || result.offset === requestOffset)
+      const verified = result.meetingId === meetingID && !result.offsetInvalid && result.offset === requestOffset
       let pageText = result.text
       if (previous !== undefined && previous.verified && verified) {
-        const overlap = previous.start + previous.text.length - requestOffset
-        if (
-          overlap > 0 &&
-          overlap <= previous.text.length &&
-          overlap <= pageText.length &&
-          previous.text.slice(-overlap) === pageText.slice(0, overlap)
-        ) {
-          pageText = pageText.slice(overlap)
-        }
+        pageText = removeVerifiedOverlap(previous, pageText, requestOffset)
       }
+      const startsWithBoundary = /^\r?\n/.test(pageText)
       const incoming = pageText.split(/\r?\n/).filter((line) => line.trim() !== "")
-      if (joinNext && incoming.length > 0 && lines.length > 0) {
+      if (joinNext && !startsWithBoundary && incoming.length > 0 && lines.length > 0) {
         const last = lines.pop()!
         bytes -= paragraphBytes(last)
         incoming[0] = last + incoming[0]
@@ -152,8 +186,9 @@ export async function connect(read: Read, has: (tool: string) => Promise<boolean
         bytes += paragraphBytes(line)
       }
       previous = { start: requestOffset, text: result.text, verified }
+      if (result.nextInvalid || result.offsetInvalid) return finish({ kind: "incomplete" })
       if (result.next === undefined) return finish({ kind: "complete" })
-      if (result.next <= offset) return finish({ kind: "incomplete" })
+      if (result.next <= requestOffset) return finish({ kind: "incomplete" })
       offset = result.next
       joinNext = result.endsMidUtterance
     }

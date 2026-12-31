@@ -26,30 +26,33 @@ test("provider split characters and repeated units are not heuristically dedupli
   const contiguous = await readTranscript(
     "m-text",
     new Map([
-      [0, page("m-text", "wil", { truncated: true, next_offset: 3, ends_mid_utterance: true })],
-      [3, page("m-text", "l go.")],
+      [0, page("m-text", "wil", { offset: 0, truncated: true, next_offset: 3, ends_mid_utterance: true })],
+      [3, page("m-text", "l go.", { offset: 3 })],
     ]),
   )
   assert.deepEqual(contiguous.lines, ["will go."], "contiguous characters keep both letters across the page boundary")
+  assert.equal(contiguous.end, "complete")
   assert.deepEqual(contiguous.calls, [0, 3])
 
   const repeatedWord = await readTranscript(
     "m-text",
     new Map([
-      [0, page("m-text", "Go", { truncated: true, next_offset: 2 })],
-      [2, page("m-text", "Go")],
+      [0, page("m-text", "Go", { offset: 0, truncated: true, next_offset: 2 })],
+      [2, page("m-text", "Go", { offset: 2 })],
     ]),
   )
   assert.deepEqual(repeatedWord.lines, ["Go", "Go"], "two provider units with the same text stay two units")
+  assert.equal(repeatedWord.end, "complete")
 
   const repeatedYes = await readTranscript(
     "m-text",
     new Map([
-      [0, page("m-text", "Yes", { truncated: true, next_offset: 3 })],
-      [3, page("m-text", "Yes")],
+      [0, page("m-text", "Yes", { offset: 0, truncated: true, next_offset: 3 })],
+      [3, page("m-text", "Yes", { offset: 3 })],
     ]),
   )
   assert.deepEqual(repeatedYes.lines, ["Yes", "Yes"], "two valid Yes lines stay two lines")
+  assert.equal(repeatedYes.end, "complete")
 })
 
 test("overlapping transcript pages deduplicate only with verified provider offsets and identity", async () => {
@@ -60,28 +63,93 @@ test("overlapping transcript pages deduplicate only with verified provider offse
   const verified = await readTranscript(
     "m-quote",
     new Map([
-      [0, page("m-quote", firstPage, { truncated: true, next_offset: overlapStart, ends_mid_utterance: true })],
-      [overlapStart, page("m-quote", secondPage)],
+      [0, page("m-quote", firstPage, { offset: 0, truncated: true, next_offset: overlapStart, ends_mid_utterance: true })],
+      [overlapStart, page("m-quote", secondPage, { offset: overlapStart })],
     ]),
   )
   assert.deepEqual(verified.lines, [quote], "verified offset overlap removes only the repeated suffix")
+  assert.equal(verified.end, "complete")
   assert.deepEqual(verified.calls, [0, overlapStart])
-
-  const wrongIdentity = await readTranscript(
-    "m-quote",
-    new Map([
-      [0, page("m-other", "abcde", { truncated: true, next_offset: 3 })],
-      [3, page("m-quote", "def")],
-    ]),
-  )
-  assert.deepEqual(wrongIdentity.lines, ["abcde", "def"], "a page for another meeting identity is not deduplicated")
 
   const wrongText = await readTranscript(
     "m-quote",
     new Map([
-      [0, page("m-quote", "abcde", { truncated: true, next_offset: 3 })],
-      [3, page("m-quote", "xyz")],
+      [0, page("m-quote", "abcde", { offset: 0, truncated: true, next_offset: 3 })],
+      [3, page("m-quote", "xyz", { offset: 3 })],
     ]),
   )
   assert.deepEqual(wrongText.lines, ["abcde", "xyz"], "an unverified textual suffix is not deduplicated")
+  assert.equal(wrongText.end, "complete")
+
+  const wrongNextOffset = await readTranscript(
+    "m-quote",
+    new Map([
+      [0, page("m-quote", "abc", { offset: 0, truncated: true, next_offset: 1.5 })],
+    ]),
+  )
+  assert.deepEqual(wrongNextOffset.lines, ["abc"], "a fractional next offset keeps the page text")
+  assert.equal(wrongNextOffset.end, "incomplete", "a fractional next offset is not treated as complete")
+  assert.deepEqual(wrongNextOffset.calls, [0])
+})
+
+test("mismatched meeting identities stop incomplete without adding another meeting's words", async () => {
+  const mismatched = await readTranscript(
+    "m-quote",
+    new Map([
+      [0, page("m-quote", "first meeting words", { offset: 0, truncated: true, next_offset: 19 })],
+      [19, page("m-other", "other meeting words", { offset: 19 })],
+    ]),
+  )
+  assert.deepEqual(mismatched.lines, ["first meeting words"], "another meeting's words are never appended")
+  assert.equal(mismatched.end, "incomplete")
+  assert.deepEqual(mismatched.calls, [0, 19])
+
+  const firstMismatch = await readTranscript(
+    "m-quote",
+    new Map([[0, page("m-other", "other meeting words", { offset: 0 })]]),
+  )
+  assert.deepEqual(firstMismatch.lines, [], "a first page for another meeting contributes no words")
+  assert.equal(firstMismatch.end, "incomplete")
+})
+
+test("fractional response offsets never verify overlap and prevent a complete claim", async () => {
+  const fractional = await readTranscript(
+    "m-offset",
+    new Map([
+      [0, page("m-offset", "abcde", { offset: 0, truncated: true, next_offset: 3 })],
+      [3, page("m-offset", "def", { offset: 3.5 })],
+    ]),
+  )
+  assert.deepEqual(fractional.lines, ["abcde", "def"], "a fractional offset does not remove overlapping letters")
+  assert.equal(fractional.end, "incomplete")
+  assert.deepEqual(fractional.calls, [0, 3])
+})
+
+test("verified overlap preserves a newline boundary between speakers", async () => {
+  const boundary = await readTranscript(
+    "m-dialogue",
+    new Map([
+      [0, page("m-dialogue", "A: hello", { offset: 0, truncated: true, next_offset: 6, ends_mid_utterance: true })],
+      [6, page("m-dialogue", "lo\nB: bye", { offset: 6 })],
+    ]),
+  )
+  assert.deepEqual(boundary.lines, ["A: hello", "B: bye"], "overlap at six retains the newline between the two speakers")
+  assert.equal(boundary.end, "complete")
+})
+
+test("verified Unicode code-point offsets remove only the overlapping code points", async () => {
+  const first = "😀 A: hello"
+  const overlapStart = [...first].length - 2
+  const second = [...`${first}\nB: bye`].slice(overlapStart).join("")
+  assert.equal(second, "lo\nB: bye")
+  const unicode = await readTranscript(
+    "m-unicode",
+    new Map([
+      [0, page("m-unicode", first, { offset: 0, truncated: true, next_offset: overlapStart, ends_mid_utterance: true })],
+      [overlapStart, page("m-unicode", second, { offset: overlapStart })],
+    ]),
+  )
+  assert.deepEqual(unicode.lines, ["😀 A: hello", "B: bye"], "code-point offsets keep the emoji, speaker text and boundary")
+  assert.equal(unicode.end, "complete")
+  assert.deepEqual(unicode.calls, [0, overlapStart])
 })

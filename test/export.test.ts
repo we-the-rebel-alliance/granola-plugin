@@ -159,6 +159,7 @@ test("a transcript quote keeps its meeting, speaker and time across page overlap
         0: {
           meeting_id: "m-plan-a",
           title: "Planning sync (A)",
+          offset: 0,
           transcript: firstPage,
           truncated: true,
           next_offset: overlapStart,
@@ -167,6 +168,7 @@ test("a transcript quote keeps its meeting, speaker and time across page overlap
         [overlapStart]: {
           meeting_id: "m-plan-a",
           title: "Planning sync (A)",
+          offset: overlapStart,
           transcript: secondPage,
           truncated: false,
           ends_mid_utterance: false,

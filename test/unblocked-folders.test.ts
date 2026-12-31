@@ -315,6 +315,47 @@ async function waitAsk(host: OpenCodeHost, project: string, sessionID: string, a
   throw new Error(`no pending permission request for ${action}`)
 }
 
+interface ChangedWatch {
+  count(): number
+  waitFor(expected: number, timeoutMs?: number): Promise<void>
+  reasons(): readonly unknown[]
+  close(): Promise<void>
+}
+
+function watchChanged(host: OpenCodeHost): ChangedWatch {
+  const controller = new AbortController()
+  const seen: { readonly type: string; readonly data: Record<string, unknown> }[] = []
+  const reading = (async () => {
+    try {
+      const stream = (
+        host.events as unknown as {
+          subscribe(input: Record<string, unknown>, options?: { readonly signal?: AbortSignal }): AsyncIterable<{ readonly type?: string; readonly data?: Record<string, unknown> }>
+        }
+      ).subscribe({ types: ["rpc.granola.changed"] }, { signal: controller.signal })
+      for await (const event of stream) {
+        if (event.type !== "rpc.granola.changed") continue
+        seen.push({ type: event.type, data: event.data ?? {} })
+      }
+    } catch {
+      // The stream closes when the test ends or the host closes.
+    }
+  })()
+  return {
+    count: () => seen.length,
+    async waitFor(expected, timeoutMs = 5_000) {
+      for (const deadline = Date.now() + timeoutMs; seen.length < expected; ) {
+        if (Date.now() > deadline) throw new Error(`timed out waiting for ${expected} changed events; saw ${seen.length}`)
+        await sleep(10)
+      }
+    },
+    reasons: () => seen.map((event) => event.data["reason"]),
+    async close() {
+      controller.abort()
+      void reading
+    },
+  }
+}
+
 function assertFolderAsk(request: PermissionRequest, commit: string, visibility: string): void {
   assert.equal(request.action, `granola.${commit}`)
   assert.equal(request.metadata?.required, true, `${commit} forces a fresh question`)
@@ -345,6 +386,7 @@ test("folder commits ask through the real host question with metadata and declin
   const project = await mkdtemp(join(tmpdir(), "granola-ask-decline-"))
   const state = statefulFolders()
   const host = await openAskHost(project, state.fake)
+  const changed = watchChanged(host)
   try {
     await waitActive(host, project)
     const session = await openSession(host, project)
@@ -368,8 +410,11 @@ test("folder commits ask through the real host question with metadata and declin
       assert.deepEqual(membershipSnapshot(state), initialMemberships, `${plan.commit} changes no membership when declined`)
       assert.deepEqual(state.attempts, { create: 0, add: 0, remove: 0 }, `${plan.commit} sends no write when declined`)
       assert.equal(state.log.length, before, `${plan.commit} makes no provider call when declined`)
+      await sleep(25)
+      assert.equal(changed.count(), 0, `${plan.commit} emits zero changed events when declined: ${JSON.stringify(changed.reasons())}`)
     }
   } finally {
+    await changed.close()
     await host.close()
     await rm(project, { recursive: true, force: true })
   }
@@ -401,11 +446,13 @@ test("approved folder commits through the real host question change their exact 
   const project = await mkdtemp(join(tmpdir(), "granola-ask-approve-"))
   const state = statefulFolders()
   const host = await openAskHost(project, state.fake)
+  const changed = watchChanged(host)
   try {
     await waitActive(host, project)
     const session = await openSession(host, project)
     for (const operation of FOLDER_OPERATIONS) {
       const planId = await previewPlan(host, project, session.id, operation.preview, operation.input)
+      const beforeChanged = changed.count()
       const pending = rpcCall(host, project, session.id, operation.commit, { planId })
       const request = await waitAsk(host, project, session.id, `granola.${operation.commit}`, pending)
       assert.ok(request, `${operation.commit} asked the person`)
@@ -414,6 +461,9 @@ test("approved folder commits through the real host question change their exact 
       const outcome = await pending
       assert.equal(outcome.ok, true, outcome.ok ? "" : `${operation.commit} succeeds when approved`)
       if (!outcome.ok) continue
+      await changed.waitFor(beforeChanged + 1)
+      await sleep(25)
+      assert.equal(changed.count(), beforeChanged + 1, `${operation.commit} emits exactly one changed event when approved`)
       const answer = (outcome.value as { readonly output?: { readonly trust?: unknown; readonly output?: Record<string, unknown> } }).output
       assert.equal(answer?.trust, "untrusted", operation.commit)
       const output = answer?.output
@@ -448,7 +498,9 @@ test("approved folder commits through the real host question change their exact 
     }
     assert.equal(state.folders.size, 3, "exactly one new folder exists")
     assert.deepEqual(state.folders.get("fol-created-1")?.title, "Approved pilot")
+    assert.deepEqual(changed.reasons(), ["folder-create", "folder-add", "folder-remove"])
   } finally {
+    await changed.close()
     await host.close()
     await rm(project, { recursive: true, force: true })
   }

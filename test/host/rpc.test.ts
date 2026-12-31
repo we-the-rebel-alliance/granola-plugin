@@ -182,6 +182,7 @@ test("packed RPC cursor and quote answers match independent synthetic provider s
         0: {
           meeting_id: "rpc-tie-a",
           title: "Planning sync A",
+          offset: 0,
           transcript: firstPage,
           truncated: true,
           next_offset: overlapStart,
@@ -190,6 +191,7 @@ test("packed RPC cursor and quote answers match independent synthetic provider s
         [overlapStart]: {
           meeting_id: "rpc-tie-a",
           title: "Planning sync A",
+          offset: overlapStart,
           transcript: secondPage,
           truncated: false,
           ends_mid_utterance: false,
