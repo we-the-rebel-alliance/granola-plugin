@@ -67,6 +67,11 @@ read title, visibility, audience and role from `list_meeting_folders` (and re-ch
 binds the active workspace when reported; workspace folder creation and folder membership commits ask freshly under
 `ask-changes`.
 
+The host-question tests also decline `give_feedback` and every folder operation with zero provider calls, replay
+approved folder plans after a restart against independent folder and membership counts, keep transcript quotes with
+their meeting, speaker and time across transcript page overlap and cursor recovery, and run packed RPC cursor and export
+answers in the embedded host against a synthetic provider's own state.
+
 ## More
 
 [CONTRIBUTING.md](https://github.com/we-the-rebel-alliance/granola-plugin/blob/master/CONTRIBUTING.md) has the commit

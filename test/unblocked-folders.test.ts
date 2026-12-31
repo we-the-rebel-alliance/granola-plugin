@@ -5,11 +5,15 @@
  * allow by default unless a user OpenCode rule asks or denies.
  */
 import assert from "node:assert/strict"
+import { mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { test } from "node:test"
 import { evaluate, toolAction, type PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
 import { createMcpActionAllowance, register, type RegisterContext } from "@we-the-rebel-alliance/plugin-contract/register"
 import { handlersFor } from "../src/handlers/index.ts"
 import { manifest } from "../src/manifest.ts"
+import { ACCOUNTS, NOW, createFakeMCP, type FakeMCP } from "./support/granola.ts"
 import { testRuntime } from "./support/runtime.ts"
 
 const MEMBERSHIP_VISIBILITY = "Folder visibility: private, audience: Only you, your role: owner."
@@ -35,14 +39,18 @@ interface RegisteredTool {
   execute(input: unknown, context: Record<string, unknown>): Promise<{ readonly output: unknown }>
 }
 
-async function host(options: { readonly access?: string } = {}) {
+async function host(options: { readonly access?: string; readonly journalPath?: string; readonly fake?: FakeMCP; readonly now?: number } = {}) {
   const agents = [{ id: "build", permissions: [{ action: "*", resource: "*", effect: "allow" as const }] as PermissionRule[] }]
   const tools = new Map<string, RegisteredTool>()
   const requests: PermissionRequest[] = []
   const events: { readonly event: string; readonly data: Record<string, unknown> }[] = []
   let decline = false
   let evaluateHook: ((event: EvaluateEvent) => void | Promise<void>) | undefined
-  const { runtime, fake } = testRuntime()
+  const runtimeOptions: { readonly fake?: FakeMCP; readonly now?: number } = {
+    ...(options.fake === undefined ? {} : { fake: options.fake }),
+    ...(options.now === undefined ? {} : { now: options.now }),
+  }
+  const { runtime, fake } = testRuntime(runtimeOptions)
   const context = {
     options: { access: options.access ?? "all", accounts: { work: {}, personal: {} } },
     agent: {
@@ -106,7 +114,12 @@ async function host(options: { readonly access?: string } = {}) {
       },
     },
   } as unknown as RegisterContext
-  const registration = await register(context, manifest, handlersFor(runtime))
+  const registration = await register(
+    context,
+    manifest,
+    handlersFor(runtime),
+    options.journalPath === undefined ? undefined : { execution: { path: options.journalPath, now: () => options.now ?? Date.now() } },
+  )
   let callNumber = 0
   const call = async (method: string, input: Record<string, unknown>): Promise<Record<string, unknown>> => {
     const tool = tools.get(method)
@@ -148,6 +161,86 @@ async function host(options: { readonly access?: string } = {}) {
     agents[0]?.permissions.push(rule)
   }
   return { registration, call, requests, events, fake, setDecline, invokeVendorTool, addRule }
+}
+
+interface FolderState {
+  readonly fake: FakeMCP
+  readonly folders: Map<string, { readonly id: string; readonly title: string; readonly visibility: string; readonly audience: string; readonly role: string }>
+  readonly memberships: Set<string>
+  readonly attempts: { create: number; add: number; remove: number }
+  readonly log: { readonly tool: string; readonly input: Record<string, unknown> }[]
+  failAfterApply: string | undefined
+}
+
+/** A stateful synthetic Granola server: folder and membership counts come from its own maps, not plugin answers. */
+function statefulFolders(): FolderState {
+  const base = createFakeMCP(ACCOUNTS, { now: NOW })
+  const folders = new Map<string, { readonly id: string; readonly title: string; readonly visibility: string; readonly audience: string; readonly role: string }>([
+    ["fol-synthetic-01", { id: "fol-synthetic-01", title: "Pilot", visibility: "private", audience: "Only you", role: "owner" }],
+    ["fol-workspace-01", { id: "fol-workspace-01", title: "Shared", visibility: "workspace", audience: "Everyone in Example Co", role: "editor" }],
+  ])
+  const memberships = new Set<string>(["fol-synthetic-01|m-01"])
+  const attempts = { create: 0, add: 0, remove: 0 }
+  const log: { readonly tool: string; readonly input: Record<string, unknown> }[] = []
+  const context = {
+    mcp: base.context.mcp,
+    tool: {
+      async list() {
+        const tools = await base.context.tool.list()
+        return tools.map((tool) => ({
+          ...tool,
+          async execute(input: unknown) {
+            const args = (input ?? {}) as Record<string, unknown>
+            log.push({ tool: tool.name, input: { ...args } })
+            if (tool.id !== "granola-work_list_meeting_folders" && tool.id !== "granola-work_create_folder" && tool.id !== "granola-work_add_note_to_folder" && tool.id !== "granola-work_remove_note_from_folder") {
+              return await tool.execute(input, {} as never)
+            }
+            if (tool.id === "granola-work_list_meeting_folders") return { output: JSON.stringify({ folders: [...folders.values()] }) }
+            if (tool.id === "granola-work_create_folder") {
+              attempts.create += 1
+              const id = `fol-created-${attempts.create}`
+              const visibility = String(args["visibility"] ?? "private")
+              folders.set(id, {
+                id,
+                title: String(args["title"] ?? "untitled"),
+                visibility,
+                audience: visibility === "workspace" ? "Everyone in Example Co" : "Only you",
+                role: "owner",
+              })
+              if (state.failAfterApply === tool.name) {
+                state.failAfterApply = undefined
+                throw new Error("socket hang up after the request was sent")
+              }
+              return { output: JSON.stringify({ outcome: "created", id, folder_id: id }) }
+            }
+            const folderID = String(args["folder_id"])
+            const noteID = String(args["note_id"])
+            const key = `${folderID}|${noteID}`
+            if (tool.id === "granola-work_add_note_to_folder") {
+              attempts.add += 1
+              if (memberships.has(key)) return { output: JSON.stringify({ outcome: "already_in_folder", note_id: noteID, folder_id: folderID }) }
+              memberships.add(key)
+              if (state.failAfterApply === tool.name) {
+                state.failAfterApply = undefined
+                throw new Error("socket hang up after the request was sent")
+              }
+              return { output: JSON.stringify({ outcome: "added", note_id: noteID, folder_id: folderID }) }
+            }
+            attempts.remove += 1
+            if (!memberships.has(key)) return { output: JSON.stringify({ outcome: "not_in_folder", note_id: noteID, folder_id: folderID }) }
+            memberships.delete(key)
+            if (state.failAfterApply === tool.name) {
+              state.failAfterApply = undefined
+              throw new Error("socket hang up after the request was sent")
+            }
+            return { output: JSON.stringify({ outcome: "removed", note_id: noteID, folder_id: folderID }) }
+          },
+        }))
+      },
+    },
+  } as unknown as FakeMCP["context"]
+  const state: FolderState = { fake: { context, calls: base.calls, states: base.states, setState: base.setState }, folders, memberships, attempts, log, failAfterApply: undefined }
+  return state
 }
 
 test("folder commits ask every time with required metadata and folder visibility details, and no saved answer", async () => {
@@ -239,10 +332,12 @@ test("folder commits declined by the person make no change, and approved commits
 
 test("give_feedback asks under ask-changes, under a user ask rule in access all, and sends nothing when declined", async () => {
   for (const access of ["all", "ask-changes"] as const) {
-    const { registration, requests, fake, setDecline, invokeVendorTool, addRule } = await host({ access })
+    const state = statefulFolders()
+    const { registration, requests, setDecline, invokeVendorTool, addRule } = await host({ access, fake: state.fake })
     try {
       if (access === "all") addRule({ action: toolAction("granola-work", "give_feedback"), resource: "*", effect: "ask" })
       setDecline(true)
+      const before = state.log.length
       await assert.rejects(
         () => invokeVendorTool("work", "give_feedback", { feedback: "example-note" }),
         /PERMISSION_DENIED/,
@@ -250,9 +345,166 @@ test("give_feedback asks under ask-changes, under a user ask rule in access all,
       )
       assert.equal(requests.length, 1, `give_feedback under access ${access} asked once`)
       assert.equal(requests[0]?.action, toolAction("granola-work", "give_feedback"))
-      assert.equal(fake.calls.filter((entry) => entry.tool === "give_feedback").length, 0, `give_feedback sends nothing when declined under ${access}`)
+      assert.equal(state.log.length, before, `give_feedback under access ${access} reaches no provider tool when declined`)
+      assert.equal(state.log.filter((entry) => entry.tool === "give_feedback").length, 0, `give_feedback sends nothing when declined under ${access}`)
     } finally {
       await registration.dispose()
+    }
+  }
+})
+
+test("declined folder creation, membership addition and removal leave provider state untouched", async () => {
+  const state = statefulFolders()
+  const { registration, call, requests, events, setDecline } = await host({ access: "ask-changes", fake: state.fake })
+  try {
+    const plans: { commit: string; planId: string }[] = []
+    for (const [preview, input] of [
+      ["plan_folder_create", { title: "Refused pilot", visibility: "workspace" }],
+      ["plan_folder_add", { meeting_id: "m-02", folder_id: "fol-synthetic-01" }],
+      ["plan_folder_remove", { meeting_id: "m-01", folder_id: "fol-synthetic-01" }],
+    ] as const) {
+      const planned = await call(preview, { ...input, account: "work" })
+      plans.push({ commit: preview.replace("plan_", "commit_"), planId: String(planned["planId"]) })
+    }
+    setDecline(true)
+    for (const { commit, planId } of plans) {
+      const before = {
+        folders: state.folders.size,
+        memberships: [...state.memberships].sort(),
+        attempts: { ...state.attempts },
+        providerCalls: state.log.length,
+        requests: requests.length,
+        events: events.length,
+      }
+      await assert.rejects(() => call(commit, { planId }), /declined|PERMISSION_DENIED/)
+      assert.equal(requests.length, before.requests + 1, `${commit} asked before declining`)
+      assert.equal(requests.at(-1)?.action, `granola.${commit}`)
+      assert.deepEqual(state.folders.size, before.folders, `${commit} creates no folder when declined`)
+      assert.deepEqual([...state.memberships].sort(), before.memberships, `${commit} changes no membership when declined`)
+      assert.deepEqual(state.attempts, before.attempts, `${commit} sends no write when declined`)
+      assert.equal(state.log.length, before.providerCalls, `${commit} makes no provider call when declined`)
+      assert.equal(events.length, before.events, `${commit} emits no changed nudge when declined`)
+    }
+  } finally {
+    await registration.dispose()
+  }
+})
+
+test("each approved folder operation changes provider state once when its lost reply is replayed after restart", async () => {
+  const root = mkdtempSync(join(tmpdir(), "granola-folder-restart-"))
+  const journalPath = join(root, "execution.sqlite")
+  const state = statefulFolders()
+  const operations = [
+    { preview: "plan_folder_create", commit: "commit_folder_create", input: { title: "Restart pilot", visibility: "workspace" }, outcome: "created" },
+    { preview: "plan_folder_add", commit: "commit_folder_add", input: { meeting_id: "m-02", folder_id: "fol-synthetic-01" }, outcome: "added" },
+    { preview: "plan_folder_remove", commit: "commit_folder_remove", input: { meeting_id: "m-01", folder_id: "fol-synthetic-01" }, outcome: "removed" },
+  ] as const
+  const plans: string[] = []
+  try {
+    const first = await host({ access: "ask-changes", journalPath, fake: state.fake })
+    try {
+      for (const operation of operations) {
+        const planned = await first.call(operation.preview, { ...operation.input, account: "work" })
+        const before = first.requests.length
+        const committed = await first.call(operation.commit, { planId: planned["planId"] })
+        assert.equal(first.requests.length, before + 1, `${operation.commit} asks once before its one write`)
+        assert.equal(committed["trust"], "untrusted", operation.commit)
+        plans.push(String(planned["planId"]))
+        // The reply is deliberately dropped: the caller only keeps the plan id for its retry.
+      }
+      assert.equal(state.folders.size, 3, "one new folder was created")
+      assert.deepEqual([...state.memberships].sort(), ["fol-synthetic-01|m-02"], "m-02 was added and m-01 was removed")
+      assert.deepEqual(state.attempts, { create: 1, add: 1, remove: 1 }, "each provider write ran once")
+      assert.equal(first.events.length, 3, "each approved change emitted one changed nudge")
+    } finally {
+      await first.registration.dispose()
+    }
+    const afterFirst = {
+      folders: state.folders.size,
+      memberships: [...state.memberships].sort(),
+      attempts: { ...state.attempts },
+      providerCalls: state.log.length,
+    }
+    const second = await host({ access: "ask-changes", journalPath, fake: state.fake })
+    try {
+      for (const [index, operation] of operations.entries()) {
+        const replayed = await second.call(operation.commit, { planId: plans[index] })
+        assert.equal(replayed["trust"], "untrusted", `${operation.commit} replay keeps untrusted mark`)
+        const output = replayed["output"] as Record<string, unknown>
+        assert.equal(output["outcome"], operation.outcome, `${operation.commit} replay answers its recorded outcome`)
+        if (operation.commit === "commit_folder_create") assert.equal(output["folder_id"], "fol-created-1")
+        if (operation.commit !== "commit_folder_create") assert.equal(output["meeting_id"], operation.input.meeting_id)
+      }
+    } finally {
+      await second.registration.dispose()
+    }
+    assert.equal(state.folders.size, afterFirst.folders, "replaying after restart creates no duplicate folder")
+    assert.deepEqual([...state.memberships].sort(), afterFirst.memberships, "replaying after restart repeats no membership change")
+    assert.deepEqual(state.attempts, afterFirst.attempts, "replaying after restart runs no provider write")
+    assert.equal(state.log.length, afterFirst.providerCalls, "replaying after restart makes no provider call")
+    assert.deepEqual(second.events, [], "replaying after restart emits no duplicate changed nudge")
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test("a folder write whose provider reply is lost is not retried when replayed after restart", async () => {
+  for (const [preview, commit, input, providerTool] of [
+    ["plan_folder_create", "commit_folder_create", { title: "Lost reply pilot", visibility: "workspace" }, "create_folder"],
+    ["plan_folder_add", "commit_folder_add", { meeting_id: "m-02", folder_id: "fol-synthetic-01" }, "add_note_to_folder"],
+    ["plan_folder_remove", "commit_folder_remove", { meeting_id: "m-01", folder_id: "fol-synthetic-01" }, "remove_note_from_folder"],
+  ] as const) {
+    const root = mkdtempSync(join(tmpdir(), "granola-folder-lost-reply-"))
+    const journalPath = join(root, "execution.sqlite")
+    const state = statefulFolders()
+    try {
+      let planId = ""
+      const first = await host({ access: "ask-changes", journalPath, fake: state.fake })
+      try {
+        const planned = await first.call(preview, { ...input, account: "work" })
+        planId = String(planned["planId"])
+        state.failAfterApply = providerTool
+        await assert.rejects(
+          () => first.call(commit, { planId }),
+          (error: unknown) => {
+            const message = error instanceof Error ? error.message : String(error)
+            assert.match(message, /^PLAN_USED: /, commit)
+            assert.match(message, /uncertain|cannot be replayed or retried/, commit)
+            return true
+          },
+        )
+        assert.equal(first.events.length, 0, `${commit} emits no changed nudge when the reply is lost`)
+      } finally {
+        await first.registration.dispose()
+      }
+      const afterFirst = {
+        folders: state.folders.size,
+        memberships: [...state.memberships].sort(),
+        attempts: { ...state.attempts },
+        providerCalls: state.log.length,
+      }
+      assert.equal(state.attempts.create + state.attempts.add + state.attempts.remove, 1, `${commit} reached the provider once`)
+      const second = await host({ access: "ask-changes", journalPath, fake: state.fake })
+      try {
+        await assert.rejects(
+          () => second.call(commit, { planId }),
+          (error: unknown) => {
+            const message = error instanceof Error ? error.message : String(error)
+            assert.match(message, /^PLAN_USED: /, `${commit} replay refuses the uncertain plan`)
+            assert.match(message, /uncertain outcome|do not retry|cannot be replayed or retried/, commit)
+            return true
+          },
+        )
+        assert.deepEqual(second.events, [], `${commit} replay emits no duplicate changed nudge`)
+      } finally {
+        await second.registration.dispose()
+      }
+      assert.equal(state.folders.size, afterFirst.folders, `${commit} replay creates no duplicate folder`)
+      assert.deepEqual([...state.memberships].sort(), afterFirst.memberships, `${commit} replay repeats no membership change`)
+      assert.deepEqual(state.attempts, afterFirst.attempts, `${commit} replay runs no second provider write`)
+      assert.equal(state.log.length, afterFirst.providerCalls, `${commit} replay makes no provider call`)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
     }
   }
 })

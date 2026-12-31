@@ -10,14 +10,14 @@
  * plugin's own `setup`, `register`, the RPC door and the host's output encoding are real.
  */
 import assert from "node:assert/strict"
-import { mkdirSync } from "node:fs"
+import { mkdirSync, readFileSync } from "node:fs"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { after, before, test } from "node:test"
 import type { Plugin } from "@opencode/plugin"
-import { PAID_PLAN, createFakeMCP } from "../support/granola.ts"
+import { ACCOUNTS, PAID_PLAN, createFakeMCP, type FakeMCP } from "../support/granola.ts"
 
 const PLUGIN = "granola"
 const ALIAS = "work"
@@ -73,14 +73,14 @@ const fake = createFakeMCP(
 )
 
 /** The vendor is a fake: one connected server and its tools, and nothing else differs from the host. */
-function vendorProxy(context: Plugin.Context): Plugin.Context {
+function vendorProxy(context: Plugin.Context, provider: FakeMCP = fake): Plugin.Context {
   return new Proxy(context, {
     get(target, property) {
       if (property === "options") return { access: "all", accounts: { [ALIAS]: {} } }
       if (property === "mcp") {
         return new Proxy(target.mcp, {
           get(mcp, field) {
-            if (field === "list") return async () => fake.context.mcp.list()
+            if (field === "list") return async () => provider.context.mcp.list()
             const value = Reflect.get(mcp, field)
             return typeof value === "function" ? value.bind(mcp) : value
           },
@@ -89,7 +89,7 @@ function vendorProxy(context: Plugin.Context): Plugin.Context {
       if (property === "tool") {
         return new Proxy(target.tool, {
           get(tool, field) {
-            if (field === "list") return async () => fake.context.tool.list()
+            if (field === "list") return async () => provider.context.tool.list()
             const value = Reflect.get(tool, field)
             return typeof value === "function" ? value.bind(tool) : value
           },
@@ -103,32 +103,40 @@ function vendorProxy(context: Plugin.Context): Plugin.Context {
   })
 }
 
-test("events_list answers a populated page over the RPC door without rpc.invalid_output", { timeout: ACTIVATION_TIMEOUT_MS + 30_000 }, async () => {
-  const project = await mkdtemp(join(tmpdir(), PROJECT_PREFIX))
+async function startRpcHost(project: string, provider: FakeMCP) {
   const { OpenCode } = await import("@opencode/sdk")
   const loaded = (await import(new URL("../../dist/index.js", import.meta.url).href)) as { readonly default: Plugin.Plugin }
   const plugin: Plugin.Plugin = {
     id: loaded.default.id,
-    setup: (context) => loaded.default.setup(vendorProxy(context)),
+    setup: (context) => loaded.default.setup(vendorProxy(context, provider)),
   }
-  const host = await OpenCode.create({
+  return OpenCode.create({
     plugins: [plugin],
     config: { directory: project },
     app: { name: "opencode", version: "2.6.7" },
     log: { level: "error", emit: () => undefined },
   })
+}
+
+async function waitActive(host: Awaited<ReturnType<typeof startRpcHost>>, project: string): Promise<void> {
+  for (const deadline = Date.now() + ACTIVATION_TIMEOUT_MS; ;) {
+    const listed = (await host.plugin.list({ location: { directory: project } })) as {
+      readonly data: readonly { readonly id?: string; readonly state: { readonly status: string; readonly error?: string } }[]
+    }
+    const entry = listed.data.find((candidate) => candidate.id === PLUGIN)
+    if (entry?.state.status === "active") return
+    if (entry?.state.status === "failed") throw new Error(`${PLUGIN} failed to load: ${entry.state.error ?? "no error"}`)
+    if (Date.now() > deadline) throw new Error(`${PLUGIN} did not become active within ${ACTIVATION_TIMEOUT_MS} ms`)
+    await sleep(250)
+  }
+}
+
+test("events_list answers a populated page over the RPC door without rpc.invalid_output", { timeout: ACTIVATION_TIMEOUT_MS + 30_000 }, async () => {
+  const project = await mkdtemp(join(tmpdir(), PROJECT_PREFIX))
+  const host = await startRpcHost(project, fake)
   try {
     const session = await host.sessions.create({ location: { directory: project }, agent: "build", permissions: [] })
-    for (const deadline = Date.now() + ACTIVATION_TIMEOUT_MS; ;) {
-      const listed = (await host.plugin.list({ location: { directory: project } })) as {
-        readonly data: readonly { readonly id?: string; readonly state: { readonly status: string; readonly error?: string } }[]
-      }
-      const entry = listed.data.find((candidate) => candidate.id === PLUGIN)
-      if (entry?.state.status === "active") break
-      if (entry?.state.status === "failed") throw new Error(`${PLUGIN} failed to load: ${entry.state.error ?? "no error"}`)
-      if (Date.now() > deadline) throw new Error(`${PLUGIN} did not become active within ${ACTIVATION_TIMEOUT_MS} ms`)
-      await sleep(250)
-    }
+    await waitActive(host, project)
 
     const answer = (await host.rpc.call({
       rpcID: PLUGIN,
@@ -149,6 +157,149 @@ test("events_list answers a populated page over the RPC door without rpc.invalid
     assert.ok((page.events?.length ?? 0) > 0, "the page carries at least one event")
     assert.equal(typeof page.cursor, "string")
     assert.equal(page.trust, "untrusted")
+  } finally {
+    await host.close()
+    await rm(project, { recursive: true, force: true })
+  }
+})
+
+test("packed RPC cursor and quote answers match independent synthetic provider state", { timeout: ACTIVATION_TIMEOUT_MS + 30_000 }, async () => {
+  const project = await mkdtemp(join(tmpdir(), PROJECT_PREFIX))
+  const meetings = [
+    { id: "rpc-tie-c", title: "Planning sync C", at: new Date(NOW - 2 * 86_400_000).toISOString(), attended: true, participants: [], summary: "Summary gamma." },
+    { id: "rpc-tie-a", title: "Planning sync A", at: new Date(NOW - 86_400_000).toISOString(), attended: true, participants: [], summary: "Summary: Mira Sample proposed waiting for tests before release." },
+    { id: "rpc-tie-b", title: "Planning sync B", at: new Date(NOW - 86_400_000).toISOString(), attended: true, participants: [], summary: "Summary: the release note waits for review." },
+  ]
+  const transcriptCalls: { readonly meeting_id: string; readonly offset: number }[] = []
+  const pages = new Map<string, Record<number, Record<string, unknown>>>([
+    [
+      "rpc-tie-a",
+      {
+        0: {
+          meeting_id: "rpc-tie-a",
+          title: "Planning sync A",
+          transcript: 'example-speaker-one [00:01:12]: "Hold the release',
+          truncated: true,
+          next_offset: 24,
+          ends_mid_utterance: true,
+        },
+        24: {
+          meeting_id: "rpc-tie-a",
+          title: "Planning sync A",
+          transcript: ' until tests pass."',
+          truncated: false,
+          ends_mid_utterance: false,
+        },
+      },
+    ],
+    [
+      "rpc-tie-b",
+      {
+        0: {
+          meeting_id: "rpc-tie-b",
+          title: "Planning sync B",
+          transcript: 'example-speaker-two [00:14:05]: "Ship the note after review."',
+          truncated: false,
+          ends_mid_utterance: false,
+        },
+      },
+    ],
+  ])
+  const base = createFakeMCP({ work: { ...ACCOUNTS.work!, meetings }, personal: ACCOUNTS.personal! }, { now: NOW })
+  const provider: FakeMCP = {
+    ...base,
+    context: {
+      ...base.context,
+      tool: {
+        ...base.context.tool,
+        list: async () =>
+          (await base.context.tool.list()).map((tool) =>
+            tool.id !== "granola-work_get_meeting_transcript"
+              ? tool
+              : {
+                  ...tool,
+                  execute: async (input: unknown) => {
+                    const args = input as Record<string, unknown>
+                    const meetingID = String(args["meeting_id"])
+                    const offset = Number(args["offset"] ?? 0)
+                    transcriptCalls.push({ meeting_id: meetingID, offset })
+                    const page = pages.get(meetingID)?.[offset]
+                    if (page === undefined) throw new Error(`unexpected transcript page ${meetingID} at ${offset}`)
+                    return { output: JSON.stringify(page) }
+                  },
+                },
+          ),
+      },
+    },
+  }
+  const host = await startRpcHost(project, provider)
+  try {
+    const session = await host.sessions.create({
+      location: { directory: project },
+      agent: "build",
+      permissions: [{ action: "*", resource: "*", effect: "allow" }],
+    })
+    await waitActive(host, project)
+
+    const since = new Date(NOW - 5 * 86_400_000).toISOString()
+    const first = (await host.rpc.call({
+      rpcID: PLUGIN,
+      method: "events_list",
+      input: { sessionID: session.id, input: { source: "granola", account: ALIAS, since, limit: 1 } },
+      location: { directory: project },
+    })) as { readonly output?: { readonly events?: readonly { readonly external_id?: string; readonly text?: string }[]; readonly cursor?: string } }
+    const second = (await host.rpc.call({
+      rpcID: PLUGIN,
+      method: "events_list",
+      input: { sessionID: session.id, input: { source: "granola", account: ALIAS, cursor: first.output?.cursor, limit: 1 } },
+      location: { directory: project },
+    })) as { readonly output?: { readonly events?: readonly { readonly external_id?: string; readonly text?: string }[]; readonly cursor?: string } }
+    const third = (await host.rpc.call({
+      rpcID: PLUGIN,
+      method: "events_list",
+      input: { sessionID: session.id, input: { source: "granola", account: ALIAS, cursor: second.output?.cursor, limit: 1 } },
+      location: { directory: project },
+    })) as { readonly output?: { readonly events?: readonly { readonly external_id?: string; readonly text?: string }[] } }
+    assert.deepEqual(first.output?.events?.map((event) => [event.external_id, event.text]), [["rpc-tie-c", "Summary gamma."]])
+    assert.deepEqual(second.output?.events?.map((event) => [event.external_id, event.text]), [["rpc-tie-a", "Summary: Mira Sample proposed waiting for tests before release."]])
+    assert.deepEqual(third.output?.events?.map((event) => [event.external_id, event.text]), [["rpc-tie-b", "Summary: the release note waits for review."]])
+
+    const planned = (await host.rpc.call({
+      rpcID: PLUGIN,
+      method: "plan_export_markdown",
+      input: { sessionID: session.id, input: { meeting_ids: ["rpc-tie-a", "rpc-tie-b"], content: "both", account: ALIAS } },
+      location: { directory: project },
+    })) as { readonly output?: { readonly planId?: string } }
+    assert.equal(typeof planned.output?.planId, "string")
+    const planId = planned.output?.planId
+    assert.ok(planId)
+    const committed = (await host.rpc.call({
+      rpcID: PLUGIN,
+      method: "export_markdown",
+      input: { sessionID: session.id, input: { planId } },
+      location: { directory: project },
+    })) as { readonly output?: { readonly output?: { readonly path?: string }; readonly trust?: string } }
+    assert.equal(committed.output?.trust, "untrusted")
+    const path = committed.output?.output?.path
+    assert.ok(path)
+    const text = readFileSync(path, "utf8")
+    const sections = text.split(/^## /m).slice(1)
+    assert.equal(sections.length, 2)
+    const firstSection = sections[0]!
+    const secondSection = sections[1]!
+    assert.match(firstSection, /^Planning sync A/)
+    assert.ok(firstSection.includes("- Meeting ID: `rpc-tie-a`"))
+    const firstTranscript = firstSection.split("### Transcript")[1]!
+    assert.ok(firstTranscript.includes('example-speaker-one [00:01:12]: "Hold the release until tests pass."'))
+    assert.equal(firstTranscript.includes("Mira Sample"), false)
+    assert.match(secondSection, /^Planning sync B/)
+    assert.ok(secondSection.includes("- Meeting ID: `rpc-tie-b`"))
+    assert.ok(secondSection.split("### Transcript")[1]!.includes('example-speaker-two [00:14:05]: "Ship the note after review."'))
+    assert.deepEqual(transcriptCalls, [
+      { meeting_id: "rpc-tie-a", offset: 0 },
+      { meeting_id: "rpc-tie-a", offset: 24 },
+      { meeting_id: "rpc-tie-b", offset: 0 },
+    ])
   } finally {
     await host.close()
     await rm(project, { recursive: true, force: true })
