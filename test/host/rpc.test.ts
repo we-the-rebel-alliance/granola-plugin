@@ -171,6 +171,10 @@ test("packed RPC cursor and quote answers match independent synthetic provider s
     { id: "rpc-tie-b", title: "Planning sync B", at: new Date(NOW - 86_400_000).toISOString(), attended: true, participants: [], summary: "Summary: the release note waits for review." },
   ]
   const transcriptCalls: { readonly meeting_id: string; readonly offset: number }[] = []
+  const quote = 'example-speaker-one [00:01:12]: "Hold the release until tests pass."'
+  const overlapStart = quote.indexOf(" release")
+  const firstPage = quote.slice(0, overlapStart + " release".length)
+  const secondPage = quote.slice(overlapStart)
   const pages = new Map<string, Record<number, Record<string, unknown>>>([
     [
       "rpc-tie-a",
@@ -178,15 +182,15 @@ test("packed RPC cursor and quote answers match independent synthetic provider s
         0: {
           meeting_id: "rpc-tie-a",
           title: "Planning sync A",
-          transcript: 'example-speaker-one [00:01:12]: "Hold the release',
+          transcript: firstPage,
           truncated: true,
-          next_offset: 24,
+          next_offset: overlapStart,
           ends_mid_utterance: true,
         },
-        24: {
+        [overlapStart]: {
           meeting_id: "rpc-tie-a",
           title: "Planning sync A",
-          transcript: ' release until tests pass."',
+          transcript: secondPage,
           truncated: false,
           ends_mid_utterance: false,
         },
@@ -315,7 +319,7 @@ test("packed RPC cursor and quote answers match independent synthetic provider s
     assert.ok(secondSection.split("### Transcript")[1]!.includes('example-speaker-two [00:14:05]: "Ship the note after review."'))
     assert.deepEqual(transcriptCalls, [
       { meeting_id: "rpc-tie-a", offset: 0 },
-      { meeting_id: "rpc-tie-a", offset: 24 },
+      { meeting_id: "rpc-tie-a", offset: overlapStart },
       { meeting_id: "rpc-tie-b", offset: 0 },
     ])
   } finally {

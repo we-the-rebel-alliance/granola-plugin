@@ -49,6 +49,8 @@ interface Page {
   readonly text: string | null
   readonly unavailable?: string
   readonly next?: number
+  readonly offset?: number
+  readonly meetingId?: string
   readonly endsMidUtterance: boolean
   readonly title?: string
 }
@@ -60,10 +62,14 @@ function readPage(result: { readonly output?: unknown; readonly content?: unknow
   const transcript = typeof value.transcript === "string" ? value.transcript : null
   const unavailable = record(value.transcript_unavailable) ? value.transcript_unavailable.reason : value.transcript_unavailable
   const next = value.truncated === true && Number.isSafeInteger(value.next_offset) ? (value.next_offset as number) : undefined
+  const pageOffset = Number.isSafeInteger(value.offset) ? (value.offset as number) : undefined
+  const meetingId = typeof value.meeting_id === "string" ? value.meeting_id : undefined
   return {
     text: transcript,
     ...(transcript === null ? { unavailable: typeof unavailable === "string" ? unavailable : "no reason given" } : {}),
     ...(next !== undefined ? { next } : {}),
+    ...(pageOffset === undefined ? {} : { offset: pageOffset }),
+    ...(meetingId === undefined ? {} : { meetingId }),
     endsMidUtterance: value.ends_mid_utterance === true,
     ...(typeof value.title === "string" && value.title.trim() ? { title: oneLine(value.title) } : {}),
   }
@@ -114,46 +120,38 @@ export async function connect(read: Read, has: (tool: string) => Promise<boolean
     let title: string | undefined
     let offset = 0
     let joinNext = false
+    let previous: { readonly start: number; readonly text: string; readonly verified: boolean } | undefined
     const finish = (end: TranscriptEnd) => ({ lines, end, bytes, ...(title ? { title } : {}) })
     for (let page = 0; page < limits.maxPages; page++) {
-      const result = readPage(await call(TRANSCRIPT_TOOL, { meeting_id: meetingID, offset, max_chars: limits.pageChars }))
+      const requestOffset = offset
+      const result = readPage(await call(TRANSCRIPT_TOOL, { meeting_id: meetingID, offset: requestOffset, max_chars: limits.pageChars }))
       title ??= result.title
       if (result.text === null) return finish(lines.length ? { kind: "incomplete" } : { kind: "unavailable", reason: result.unavailable! })
-      const incoming = result.text.split(/\r?\n/).filter((line) => line.trim() !== "")
-      if (incoming.length > 0 && lines.length > 0) {
-        // Drop complete lines repeated from the end of the previous page.
-        for (let count = Math.min(lines.length, incoming.length); count >= 1; count--) {
-          const tail = lines.slice(lines.length - count)
-          if (tail.every((line, index) => line === incoming[index])) {
-            incoming.splice(0, count)
-            break
-          }
+      const verified = result.meetingId === meetingID && (result.offset === undefined || result.offset === requestOffset)
+      let pageText = result.text
+      if (previous !== undefined && previous.verified && verified) {
+        const overlap = previous.start + previous.text.length - requestOffset
+        if (
+          overlap > 0 &&
+          overlap <= previous.text.length &&
+          overlap <= pageText.length &&
+          previous.text.slice(-overlap) === pageText.slice(0, overlap)
+        ) {
+          pageText = pageText.slice(overlap)
         }
-        if (joinNext && incoming.length > 0) {
-          const last = lines.pop()!
-          bytes -= paragraphBytes(last)
-          const first = incoming[0]!
-          let merged = last + first
-          if (first.startsWith(last)) {
-            // The next page repeated the whole incomplete utterance from its start.
-            merged = first
-          } else {
-            // The next page overlapped a suffix of the incomplete utterance.
-            for (let count = Math.min(last.length, first.length); count >= 1; count--) {
-              if (last.endsWith(first.slice(0, count))) {
-                merged = last + first.slice(count)
-                break
-              }
-            }
-          }
-          incoming[0] = merged
-        }
+      }
+      const incoming = pageText.split(/\r?\n/).filter((line) => line.trim() !== "")
+      if (joinNext && incoming.length > 0 && lines.length > 0) {
+        const last = lines.pop()!
+        bytes -= paragraphBytes(last)
+        incoming[0] = last + incoming[0]
       }
       for (const line of incoming) {
         if (bytes + paragraphBytes(line) > budget) return finish({ kind: "size-limit" })
         lines.push(line)
         bytes += paragraphBytes(line)
       }
+      previous = { start: requestOffset, text: result.text, verified }
       if (result.next === undefined) return finish({ kind: "complete" })
       if (result.next <= offset) return finish({ kind: "incomplete" })
       offset = result.next

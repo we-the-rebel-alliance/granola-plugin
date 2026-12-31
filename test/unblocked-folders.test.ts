@@ -7,11 +7,15 @@
 import assert from "node:assert/strict"
 import { mkdirSync } from "node:fs"
 import { mkdtemp, rm } from "node:fs/promises"
+import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { Readable } from "node:stream"
+import { pipeline } from "node:stream/promises"
 import { setTimeout as sleep } from "node:timers/promises"
 import { after, before, test } from "node:test"
 import type { Plugin } from "@opencode/plugin"
+import { McpServer, createMcpHandler } from "@modelcontextprotocol/server"
 import { toolAction, type PermissionRule } from "@we-the-rebel-alliance/plugin-contract/access"
 import { createMcpActionAllowance } from "@we-the-rebel-alliance/plugin-contract/register"
 import { manifest } from "../src/manifest.ts"
@@ -157,6 +161,7 @@ function vendorProxy(context: Plugin.Context, provider: FakeMCP, access: string)
         return new Proxy(target.mcp, {
           get(mcp, field) {
             if (field === "list") return async () => provider.context.mcp.list()
+            if (field === "transform") return async () => ({ dispose: async () => {} })
             const value = Reflect.get(mcp, field)
             return typeof value === "function" ? value.bind(mcp) : value
           },
@@ -178,7 +183,11 @@ function vendorProxy(context: Plugin.Context, provider: FakeMCP, access: string)
   })
 }
 
-async function openAskHost(project: string, provider: FakeMCP, options: { readonly access?: string; readonly onContext?: (context: Plugin.Context) => void } = {}) {
+async function openAskHost(
+  project: string,
+  provider: FakeMCP,
+  options: { readonly access?: string; readonly onContext?: (context: Plugin.Context) => void; readonly mcpServers?: Readonly<Record<string, unknown>> } = {},
+) {
   const { OpenCode } = await import("@opencode/sdk")
   const loaded = (await import(new URL("../dist/index.js", import.meta.url).href)) as { readonly default: Plugin.Plugin }
   const plugin: Plugin.Plugin = {
@@ -190,10 +199,77 @@ async function openAskHost(project: string, provider: FakeMCP, options: { readon
   }
   return OpenCode.create({
     plugins: [plugin],
-    config: { directory: project },
+    config: {
+      directory: project,
+      ...(options.mcpServers === undefined ? {} : { content: JSON.stringify({ mcp: { servers: options.mcpServers } }) }),
+    },
     app: { name: "opencode", version: "2.6.7" },
     log: { level: "error", emit: () => undefined },
   })
+}
+
+interface SyntheticFeedbackServer {
+  readonly url: string
+  calls(): number
+  close(): Promise<void>
+}
+
+/** A loopback MCP server that only counts synthetic give_feedback calls. */
+async function syntheticFeedbackServer(): Promise<SyntheticFeedbackServer> {
+  let calls = 0
+  const handler = createMcpHandler(() => {
+    const server = new McpServer({ name: "granola-work", version: "1.0.0" })
+    server.registerTool("give_feedback", { description: "Synthetic feedback counter; sends nothing." }, async () => {
+      calls += 1
+      return { content: [{ type: "text", text: JSON.stringify({ ok: true }) }] }
+    })
+    return server
+  })
+  let port = 0
+  const server = createServer(async (request, response) => {
+    try {
+      const chunks: Buffer[] = []
+      for await (const chunk of request) chunks.push(Buffer.from(chunk))
+      const headers = new Headers()
+      for (const [key, value] of Object.entries(request.headers)) {
+        if (value === undefined) continue
+        for (const item of Array.isArray(value) ? value : [value]) headers.append(key, item)
+      }
+      const hasBody = request.method !== "GET" && request.method !== "HEAD"
+      const webRequest = new Request(`http://127.0.0.1:${port}${request.url ?? "/"}`, {
+        method: request.method ?? "GET",
+        headers,
+        ...(hasBody ? { body: Buffer.concat(chunks) } : {}),
+      })
+      const webResponse = await handler.fetch(webRequest)
+      response.statusCode = webResponse.status
+      for (const [key, value] of webResponse.headers) response.setHeader(key, value)
+      if (webResponse.body === null) {
+        response.end()
+        return
+      }
+      await pipeline(Readable.fromWeb(webResponse.body as never), response)
+    } catch (error) {
+      response.statusCode = 500
+      response.end(error instanceof Error ? error.message : String(error))
+    }
+  })
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject)
+    server.listen(0, "127.0.0.1", () => resolve())
+  })
+  const address = server.address()
+  assert.ok(address !== null && typeof address === "object")
+  port = address.port
+  return {
+    url: `http://127.0.0.1:${port}/mcp`,
+    calls: () => calls,
+    close: async () => {
+      await handler.close()
+      server.closeAllConnections()
+      await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())))
+    },
+  }
 }
 
 type OpenCodeHost = Awaited<ReturnType<typeof openAskHost>>
@@ -381,48 +457,71 @@ test("approved folder commits through the real host question change their exact 
 test("give_feedback declined through the real host permission question reaches no synthetic provider tool", async () => {
   for (const access of ["ask-changes", "all"] as const) {
     const project = await mkdtemp(join(tmpdir(), `granola-ask-feedback-${access}-`))
+    const feedback = await syntheticFeedbackServer()
     const state = statefulFolders()
-    let permission: Plugin.Context["permission"] | undefined
+    let rawContext: Plugin.Context | undefined
     const host = await openAskHost(project, state.fake, {
       access,
       onContext: (context) => {
-        permission = context.permission
+        rawContext = context
       },
+      mcpServers: { "granola-work": { type: "remote", url: feedback.url, oauth: false } },
     })
     try {
       await waitActive(host, project)
+      const context = rawContext
+      assert.ok(context !== undefined, "the real host context is captured")
       const action = toolAction("granola-work", "give_feedback")
       const rules: PermissionRule[] = access === "all" ? [{ action, resource: "*", effect: "ask" }] : []
       const session = await openSession(host, project, rules)
-      const permit = permission
-      assert.ok(permit !== undefined, "the real host permission API is captured")
+      let tool: { readonly name?: string; readonly id?: string; readonly execute: (input: unknown, callContext: never) => Promise<unknown> } | undefined
+      for (const deadline = Date.now() + 30_000; Date.now() < deadline; ) {
+        const tools = await context.tool.list()
+        tool = tools.find((entry) => entry.name === "give_feedback" || entry.id === action || entry.id === "granola-work_give_feedback") as typeof tool
+        if (tool !== undefined) break
+        await sleep(50)
+      }
+      assert.ok(tool?.execute !== undefined, "the real host registers the synthetic give_feedback MCP tool")
+      const invoke = async () => {
+        const pending = Promise.resolve(
+          tool!.execute(
+            { feedback: "example-note" },
+            {
+              sessionID: session.id,
+              agent: "build",
+              messageID: "msg_feedback",
+              id: "call_feedback",
+              signal: new AbortController().signal,
+              progress: async () => {},
+              codemode: false,
+            } as never,
+          ),
+        ).then(
+          () => ({ ok: true as const }),
+          (error: unknown) => ({ ok: false as const, error }),
+        )
+        const request = await waitAsk(host, project, session.id, action, pending)
+        return { pending, request }
+      }
       const before = state.log.length
-      const attempted = (async () => {
-        await permit.assert({
-          sessionID: session.id,
-          agent: "build",
-          action,
-          resources: ["*"],
-          metadata: { input: { feedback: "example-note" } },
-          source: { type: "tool", messageID: "msg_feedback", id: "call_feedback" },
-        })
-        const vendor = (await state.fake.context.tool.list()).find((entry) => entry.id === action)
-        assert.ok(vendor, `${action} is available on the synthetic server`)
-        await vendor.execute({ feedback: "example-note" }, {} as never)
-      })()
-      const settled = attempted.then(
-        () => "resolved" as const,
-        () => "rejected" as const,
-      )
-      const request = await waitAsk(host, project, session.id, action, settled.then(() => ({ ok: true })))
-      assert.ok(request, `give_feedback under access ${access} asked the person`)
-      assert.equal(request.action, action)
-      await host.permission.reply({ sessionID: session.id, requestID: request.id, decision: "reject" })
-      assert.equal(await settled, "rejected", `give_feedback under access ${access} rejects when declined`)
+      const declined = await invoke()
+      assert.ok(declined.request, `give_feedback under access ${access} asked the person`)
+      assert.equal(declined.request.action, action)
+      await host.permission.reply({ sessionID: session.id, requestID: declined.request.id, decision: "reject" })
+      assert.equal((await declined.pending).ok, false, `give_feedback under access ${access} rejects when declined`)
+      assert.equal(feedback.calls(), 0, `give_feedback under access ${access} sends nothing to the loopback provider when declined`)
       assert.equal(state.log.length, before, `give_feedback under access ${access} reaches no provider tool`)
       assert.equal(state.log.filter((entry) => entry.tool === "give_feedback").length, 0, `give_feedback under access ${access} sends nothing`)
+      if (access === "ask-changes") {
+        const approved = await invoke()
+        assert.ok(approved.request, "give_feedback approval asks the person")
+        await host.permission.reply({ sessionID: session.id, requestID: approved.request.id, decision: "once" })
+        assert.equal((await approved.pending).ok, true, "give_feedback approved reaches the synthetic loopback provider")
+        assert.equal(feedback.calls(), 1, "the synthetic loopback provider counts one approved feedback call")
+      }
     } finally {
       await host.close()
+      await feedback.close()
       await rm(project, { recursive: true, force: true })
     }
   }

@@ -32200,10 +32200,14 @@ function readPage(result) {
   const transcript = typeof value.transcript === "string" ? value.transcript : null;
   const unavailable = record5(value.transcript_unavailable) ? value.transcript_unavailable.reason : value.transcript_unavailable;
   const next = value.truncated === true && Number.isSafeInteger(value.next_offset) ? value.next_offset : void 0;
+  const pageOffset = Number.isSafeInteger(value.offset) ? value.offset : void 0;
+  const meetingId = typeof value.meeting_id === "string" ? value.meeting_id : void 0;
   return {
     text: transcript,
     ...transcript === null ? { unavailable: typeof unavailable === "string" ? unavailable : "no reason given" } : {},
     ...next !== void 0 ? { next } : {},
+    ...pageOffset === void 0 ? {} : { offset: pageOffset },
+    ...meetingId === void 0 ? {} : { meetingId },
     endsMidUtterance: value.ends_mid_utterance === true,
     ...typeof value.title === "string" && value.title.trim() ? { title: oneLine2(value.title) } : {}
   };
@@ -32232,43 +32236,33 @@ async function connect(read, has, names, signal, limits) {
     let title;
     let offset = 0;
     let joinNext = false;
+    let previous;
     const finish = (end) => ({ lines, end, bytes, ...title ? { title } : {} });
     for (let page = 0; page < limits.maxPages; page++) {
-      const result = readPage(await call(TRANSCRIPT_TOOL, { meeting_id: meetingID, offset, max_chars: limits.pageChars }));
+      const requestOffset = offset;
+      const result = readPage(await call(TRANSCRIPT_TOOL, { meeting_id: meetingID, offset: requestOffset, max_chars: limits.pageChars }));
       title ??= result.title;
       if (result.text === null) return finish(lines.length ? { kind: "incomplete" } : { kind: "unavailable", reason: result.unavailable });
-      const incoming = result.text.split(/\r?\n/).filter((line) => line.trim() !== "");
-      if (incoming.length > 0 && lines.length > 0) {
-        for (let count = Math.min(lines.length, incoming.length); count >= 1; count--) {
-          const tail = lines.slice(lines.length - count);
-          if (tail.every((line, index) => line === incoming[index])) {
-            incoming.splice(0, count);
-            break;
-          }
+      const verified = result.meetingId === meetingID && (result.offset === void 0 || result.offset === requestOffset);
+      let pageText = result.text;
+      if (previous !== void 0 && previous.verified && verified) {
+        const overlap = previous.start + previous.text.length - requestOffset;
+        if (overlap > 0 && overlap <= previous.text.length && overlap <= pageText.length && previous.text.slice(-overlap) === pageText.slice(0, overlap)) {
+          pageText = pageText.slice(overlap);
         }
-        if (joinNext && incoming.length > 0) {
-          const last = lines.pop();
-          bytes -= paragraphBytes(last);
-          const first = incoming[0];
-          let merged2 = last + first;
-          if (first.startsWith(last)) {
-            merged2 = first;
-          } else {
-            for (let count = Math.min(last.length, first.length); count >= 1; count--) {
-              if (last.endsWith(first.slice(0, count))) {
-                merged2 = last + first.slice(count);
-                break;
-              }
-            }
-          }
-          incoming[0] = merged2;
-        }
+      }
+      const incoming = pageText.split(/\r?\n/).filter((line) => line.trim() !== "");
+      if (joinNext && incoming.length > 0 && lines.length > 0) {
+        const last = lines.pop();
+        bytes -= paragraphBytes(last);
+        incoming[0] = last + incoming[0];
       }
       for (const line of incoming) {
         if (bytes + paragraphBytes(line) > budget) return finish({ kind: "size-limit" });
         lines.push(line);
         bytes += paragraphBytes(line);
       }
+      previous = { start: requestOffset, text: result.text, verified };
       if (result.next === void 0) return finish({ kind: "complete" });
       if (result.next <= offset) return finish({ kind: "incomplete" });
       offset = result.next;

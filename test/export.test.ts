@@ -148,6 +148,10 @@ test("a transcript quote keeps its meeting, speaker and time across page overlap
     { id: "m-plan-b", title: "Planning sync (B)", at: "2026-10-02T09:00:00Z", attended: true, participants: [], summary: "Summary: the release note waits for review." },
   ]
   const transcriptCalls: { readonly meeting_id: string; readonly offset: number }[] = []
+  const quote = 'example-speaker-one [00:01:12]: "Hold the release until tests pass."'
+  const overlapStart = quote.indexOf(" release")
+  const firstPage = quote.slice(0, overlapStart + " release".length)
+  const secondPage = quote.slice(overlapStart)
   const pages = new Map<string, Record<number, Record<string, unknown>>>([
     [
       "m-plan-a",
@@ -155,15 +159,15 @@ test("a transcript quote keeps its meeting, speaker and time across page overlap
         0: {
           meeting_id: "m-plan-a",
           title: "Planning sync (A)",
-          transcript: 'example-speaker-one [00:01:12]: "Hold the release',
+          transcript: firstPage,
           truncated: true,
-          next_offset: 24,
+          next_offset: overlapStart,
           ends_mid_utterance: true,
         },
-        24: {
+        [overlapStart]: {
           meeting_id: "m-plan-a",
           title: "Planning sync (A)",
-          transcript: ' release until tests pass."',
+          transcript: secondPage,
           truncated: false,
           ends_mid_utterance: false,
         },
@@ -237,7 +241,7 @@ test("a transcript quote keeps its meeting, speaker and time across page overlap
 
   assert.deepEqual(transcriptCalls, [
     { meeting_id: "m-plan-a", offset: 0 },
-    { meeting_id: "m-plan-a", offset: 24 },
+    { meeting_id: "m-plan-a", offset: overlapStart },
     { meeting_id: "m-plan-b", offset: 0 },
   ])
 
