@@ -67,6 +67,12 @@ read title, visibility, audience and role from `list_meeting_folders` (and re-ch
 binds the active workspace when reported; workspace folder creation and folder membership commits ask freshly under
 `ask-changes`.
 
+The embedded-host tests also decline `give_feedback` and every folder operation through the real permission question
+with zero provider calls, using a counted synthetic loopback MCP server for feedback, replay approved folder plans after
+a host restart against independent folder and membership destinations, keep transcript quotes with their meeting,
+speaker and time across verified overlapping transcript pages and cursor recovery after a host restart, and run packed
+RPC cursor and export answers in the embedded host against a synthetic provider's own state.
+
 ## More
 
 [CONTRIBUTING.md](https://github.com/we-the-rebel-alliance/granola-plugin/blob/master/CONTRIBUTING.md) has the commit

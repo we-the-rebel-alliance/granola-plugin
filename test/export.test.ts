@@ -141,6 +141,126 @@ test("a quoted sentence keeps its meeting, its speaker and its time across multi
   assert.equal(second.includes("example-speaker-one"), false)
 })
 
+test("a transcript quote keeps its meeting, speaker and time across page overlap while a similar summary stays notes", async () => {
+  const exportDirectory = join(tempRoot(), "Granola")
+  const meetings = [
+    { id: "m-plan-a", title: "Planning sync (A)", at: "2026-10-01T09:00:00Z", attended: true, participants: [], summary: "Summary: Mira Sample proposed waiting for tests before release." },
+    { id: "m-plan-b", title: "Planning sync (B)", at: "2026-10-02T09:00:00Z", attended: true, participants: [], summary: "Summary: the release note waits for review." },
+  ]
+  const transcriptCalls: { readonly meeting_id: string; readonly offset: number }[] = []
+  const quote = 'example-speaker-one [00:01:12]: "Hold the release until tests pass."'
+  const overlapStart = quote.indexOf(" release")
+  const firstPage = quote.slice(0, overlapStart + " release".length)
+  const secondPage = quote.slice(overlapStart)
+  const pages = new Map<string, Record<number, Record<string, unknown>>>([
+    [
+      "m-plan-a",
+      {
+        0: {
+          meeting_id: "m-plan-a",
+          title: "Planning sync (A)",
+          offset: 0,
+          transcript: firstPage,
+          truncated: true,
+          next_offset: overlapStart,
+          ends_mid_utterance: true,
+        },
+        [overlapStart]: {
+          meeting_id: "m-plan-a",
+          title: "Planning sync (A)",
+          offset: overlapStart,
+          transcript: secondPage,
+          truncated: false,
+          ends_mid_utterance: false,
+        },
+      },
+    ],
+    [
+      "m-plan-b",
+      {
+        0: {
+          meeting_id: "m-plan-b",
+          title: "Planning sync (B)",
+          transcript: 'example-speaker-two [00:14:05]: "Ship the note after review."',
+          truncated: false,
+          ends_mid_utterance: false,
+        },
+      },
+    ],
+  ])
+  const base = createFakeMCP({ work: { ...ACCOUNTS.work!, meetings }, personal: ACCOUNTS.personal! }, { now: NOW })
+  const fake = {
+    ...base,
+    context: {
+      ...base.context,
+      tool: {
+        ...base.context.tool,
+        list: async () =>
+          (await base.context.tool.list()).map((tool) =>
+            tool.id !== "granola-work_get_meeting_transcript"
+              ? tool
+              : {
+                  ...tool,
+                  execute: async (input: unknown) => {
+                    const args = input as Record<string, unknown>
+                    const meetingID = String(args["meeting_id"])
+                    const offset = Number(args["offset"] ?? 0)
+                    transcriptCalls.push({ meeting_id: meetingID, offset })
+                    const page = pages.get(meetingID)?.[offset]
+                    assert.ok(page, `unexpected transcript page ${meetingID} at ${offset}`)
+                    return { output: JSON.stringify(page) }
+                  },
+                },
+          ),
+      },
+    },
+  }
+  const { runtime } = testRuntime({ exportDirectory, fake })
+  const result = await exportViaPlan(runtime, { meeting_ids: ["m-plan-a", "m-plan-b"], content: "both" }, "work")
+  const text = readFileSync(result.path, "utf8")
+  const sections = text.split(/^## /m).slice(1)
+  assert.equal(sections.length, 2, "exports both similar-name meetings as separate sections")
+  const first = sections[0]!
+  const second = sections[1]!
+  assert.match(first, /^Planning sync \(A\)/)
+  assert.ok(first.includes("- Meeting ID: `m-plan-a`"))
+  const firstParts = first.split("### Transcript")
+  assert.equal(firstParts.length, 2, "the first meeting has both notes and transcript")
+  const firstNotes = firstParts[0]!
+  const firstTranscript = firstParts[1]!
+  assert.ok(firstNotes.includes("### Notes"))
+  assert.ok(firstNotes.includes("Mira Sample proposed waiting for tests before release."))
+  assert.equal(firstNotes.includes("example-speaker-one [00:01:12]"), false, "the notes do not present a summary as a transcript quote")
+  assert.ok(firstTranscript.includes('example-speaker-one [00:01:12]: "Hold the release until tests pass."'))
+  assert.equal(firstTranscript.includes("Mira Sample"), false, "a similar summary sentence stays out of the transcript")
+  assert.equal(firstTranscript.includes("example-speaker-two"), false, "the other meeting's speaker stays out of this transcript")
+
+  assert.match(second, /^Planning sync \(B\)/)
+  assert.ok(second.includes("- Meeting ID: `m-plan-b`"))
+  const secondTranscript = second.split("### Transcript")[1]!
+  assert.ok(secondTranscript.includes('example-speaker-two [00:14:05]: "Ship the note after review."'))
+  assert.equal(secondTranscript.includes("example-speaker-one"), false, "the first meeting's speaker stays out of this transcript")
+
+  assert.deepEqual(transcriptCalls, [
+    { meeting_id: "m-plan-a", offset: 0 },
+    { meeting_id: "m-plan-a", offset: overlapStart },
+    { meeting_id: "m-plan-b", offset: 0 },
+  ])
+
+  const transcriptOnly = await exportViaPlan(runtime, { meeting_ids: ["m-plan-a"], content: "transcript", path: "only.md" }, "work")
+  const onlyText = readFileSync(transcriptOnly.path, "utf8")
+  assert.ok(onlyText.includes('example-speaker-one [00:01:12]: "Hold the release until tests pass."'))
+  assert.equal(onlyText.includes("Mira Sample"), false, "a transcript-only export never substitutes the similar summary")
+
+  const page = (await runHandler(runtime, "events_list", { source: "granola", since: "2026-09-30" }, "work")) as {
+    events: { external_id: string; text: string }[]
+  }
+  const event = page.events.find((entry) => entry.external_id === "m-plan-a")
+  assert.ok(event?.text.includes("Mira Sample proposed waiting for tests before release."))
+  assert.equal(event?.text.includes("Hold the release until tests pass."), false, "events carry the summary, never a transcript quote")
+  assert.equal(event?.text.includes("example-speaker-one"), false)
+})
+
 test("a transcript the plan does not include falls back to the notes and says why", async () => {
   const exportDirectory = join(tempRoot(), "Granola")
   const { runtime } = testRuntime({ exportDirectory })

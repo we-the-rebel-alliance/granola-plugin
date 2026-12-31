@@ -135,6 +135,26 @@ test("two events at one timestamp across a page boundary are neither skipped nor
   assert.deepEqual(ids, ["m-05a", "m-05b", "m-06"], "no event is repeated")
 })
 
+test("a saved cursor recovers similar-name meetings exactly once in a fresh runtime after restart", async () => {
+  const meetings = [
+    { id: "m-tie-a", title: "Planning sync A", at: "2026-10-01T09:00:00Z", attended: true, participants: [], summary: "Summary alpha." },
+    { id: "m-tie-b", title: "Planning sync B", at: "2026-10-01T09:00:00Z", attended: true, participants: [], summary: "Summary beta." },
+    { id: "m-tie-c", title: "Planning sync C", at: "2026-10-02T09:00:00Z", attended: true, participants: [], summary: "Summary gamma." },
+  ]
+  const account = { ...ACCOUNTS.work!, meetings }
+  const first = testRuntime({ fake: createFakeMCP({ work: account, personal: ACCOUNTS.personal! }, { now: NOW }) })
+  const page1 = await events({ since: "2026-09-30T00:00:00.000Z", limit: 1 }, "work", first.runtime)
+  assert.deepEqual(page1.events.map((event) => [event.external_id, event.text]), [["m-tie-a", "Summary alpha."]])
+  // A fresh runtime and fresh provider stand in for the process restart: the cursor must carry its own position.
+  const second = testRuntime({ fake: createFakeMCP({ work: account, personal: ACCOUNTS.personal! }, { now: NOW }) })
+  const page2 = await events({ cursor: page1.cursor, limit: 1 }, "work", second.runtime)
+  assert.deepEqual(page2.events.map((event) => [event.external_id, event.text]), [["m-tie-b", "Summary beta."]])
+  const page3 = await events({ cursor: page2.cursor, limit: 1 }, "work", second.runtime)
+  assert.deepEqual(page3.events.map((event) => [event.external_id, event.text]), [["m-tie-c", "Summary gamma."]])
+  const ids = [...page1.events, ...page2.events, ...page3.events].map((event) => event.external_id)
+  assert.deepEqual(ids, ["m-tie-a", "m-tie-b", "m-tie-c"], "similar names and one timestamp recover exactly once")
+})
+
 test("an unknown source is refused before any read", async () => {
   const { runtime, fake } = testRuntime()
   const message = await refusal(() => runHandler(runtime, "events_list", { source: "other" }, "work"))
