@@ -32226,19 +32226,21 @@ function unitSlice(value, start, end, unit) {
   return [...value].slice(start, end).join("");
 }
 function removeVerifiedOverlap(previous, current, requestOffset) {
-  const candidates = [];
+  let result;
   for (const units of ["utf16", "codepoint"]) {
     const previousLength = unitLength(previous.text, units);
     const currentLength = unitLength(current, units);
     const overlap = previous.start + previousLength - requestOffset;
-    if (overlap <= 0 || overlap > previousLength || overlap > currentLength) continue;
+    if (overlap <= 0) return current;
+    if (overlap > previousLength || overlap > currentLength) return current;
     const suffix = unitSlice(previous.text, previousLength - overlap, previousLength, units);
     const prefix = unitSlice(current, 0, overlap, units);
     if (suffix !== prefix) continue;
-    candidates.push(unitSlice(current, overlap, currentLength, units));
+    const candidate = unitSlice(current, overlap, currentLength, units);
+    if (result !== void 0 && result !== candidate) return current;
+    result = candidate;
   }
-  const distinct = new Set(candidates);
-  return distinct.size === 1 ? candidates[0] : current;
+  return result ?? current;
 }
 var paragraphBytes = (line) => Buffer.byteLength(line) + 2;
 async function connect(read, has, names, signal, limits) {
@@ -32270,6 +32272,7 @@ async function connect(read, has, names, signal, limits) {
       const requestOffset = offset;
       const result = readPage(await call(TRANSCRIPT_TOOL, { meeting_id: meetingID, offset: requestOffset, max_chars: limits.pageChars }));
       if (result.meetingId !== void 0 && result.meetingId !== meetingID) return finish({ kind: "incomplete" });
+      if (!result.offsetInvalid && result.offset !== void 0 && result.offset !== requestOffset) return finish({ kind: "incomplete" });
       title ??= result.title;
       if (result.text === null) return finish(lines.length ? { kind: "incomplete" } : { kind: "unavailable", reason: result.unavailable });
       const verified = result.meetingId === meetingID && !result.offsetInvalid && result.offset === requestOffset;
@@ -32277,7 +32280,7 @@ async function connect(read, has, names, signal, limits) {
       if (previous !== void 0 && previous.verified && verified) {
         pageText = removeVerifiedOverlap(previous, pageText, requestOffset);
       }
-      const startsWithBoundary = /^\r?\n/.test(pageText);
+      const startsWithBoundary = /^[^\S\r\n]*\r?\n/.test(pageText);
       const incoming = pageText.split(/\r?\n/).filter((line) => line.trim() !== "");
       if (joinNext && !startsWithBoundary && incoming.length > 0 && lines.length > 0) {
         const last = lines.pop();

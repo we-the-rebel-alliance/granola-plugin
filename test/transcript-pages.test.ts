@@ -153,3 +153,69 @@ test("verified Unicode code-point offsets remove only the overlapping code point
   assert.equal(unicode.end, "complete")
   assert.deepEqual(unicode.calls, [0, overlapStart])
 })
+
+test("a plausible zero-overlap code-point reading keeps both letters even when UTF-16 overlaps", async () => {
+  const contiguous = await readTranscript(
+    "m-emoji",
+    new Map([
+      [0, page("m-emoji", "😀wil", { offset: 0, truncated: true, next_offset: 4, ends_mid_utterance: true })],
+      [4, page("m-emoji", "l go.", { offset: 4 })],
+    ]),
+  )
+  assert.deepEqual(contiguous.lines, ["😀will go."], "zero-overlap at code-point offset 4 keeps the l")
+  assert.equal(contiguous.end, "complete")
+  assert.deepEqual(contiguous.calls, [0, 4])
+
+  const similar = await readTranscript(
+    "m-emoji",
+    new Map([
+      [0, page("m-emoji", "😀al", { offset: 0, truncated: true, next_offset: 3, ends_mid_utterance: true })],
+      [3, page("m-emoji", "l done", { offset: 3 })],
+    ]),
+  )
+  assert.deepEqual(similar.lines, ["😀all done"], "another code-point zero-overlap boundary keeps both l characters")
+  assert.equal(similar.end, "complete")
+})
+
+test("overlap preserves whitespace plus newline between speakers", async () => {
+  const spaced = await readTranscript(
+    "m-dialogue",
+    new Map([
+      [0, page("m-dialogue", "A: hello", { offset: 0, truncated: true, next_offset: 6, ends_mid_utterance: true })],
+      [6, page("m-dialogue", "lo  \nB: bye", { offset: 6 })],
+    ]),
+  )
+  assert.deepEqual(spaced.lines, ["A: hello", "B: bye"], "whitespace plus newline still separates speakers")
+  assert.equal(spaced.end, "complete")
+
+  const tabbed = await readTranscript(
+    "m-dialogue",
+    new Map([
+      [0, page("m-dialogue", "C: yes", { offset: 0, truncated: true, next_offset: 4, ends_mid_utterance: true })],
+      [4, page("m-dialogue", "es \t\nD: no", { offset: 4 })],
+    ]),
+  )
+  assert.deepEqual(tabbed.lines, ["C: yes", "D: no"], "tabs and spaces before a newline still separate speakers")
+  assert.equal(tabbed.end, "complete")
+})
+
+test("contradictory response offsets stop incomplete instead of claiming a complete gap", async () => {
+  const gap = await readTranscript(
+    "m-gap",
+    new Map([
+      [0, page("m-gap", "abc", { offset: 0, truncated: true, next_offset: 3 })],
+      [3, page("m-gap", "hij", { offset: 8 })],
+    ]),
+  )
+  assert.deepEqual(gap.lines, ["abc"], "the page at the unexplained offset is not appended")
+  assert.equal(gap.end, "incomplete")
+  assert.deepEqual(gap.calls, [0, 3])
+
+  const firstGap = await readTranscript(
+    "m-gap",
+    new Map([[0, page("m-gap", "abc", { offset: 5 })]]),
+  )
+  assert.deepEqual(firstGap.lines, [], "a first page at an unexplained offset contributes no words")
+  assert.equal(firstGap.end, "incomplete")
+  assert.deepEqual(firstGap.calls, [0])
+})
