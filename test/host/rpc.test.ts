@@ -186,7 +186,7 @@ test("packed RPC cursor and quote answers match independent synthetic provider s
         24: {
           meeting_id: "rpc-tie-a",
           title: "Planning sync A",
-          transcript: ' until tests pass."',
+          transcript: ' release until tests pass."',
           truncated: false,
           ends_mid_utterance: false,
         },
@@ -232,9 +232,9 @@ test("packed RPC cursor and quote answers match independent synthetic provider s
       },
     },
   }
-  const host = await startRpcHost(project, provider)
+  let host = await startRpcHost(project, provider)
   try {
-    const session = await host.sessions.create({
+    let session = await host.sessions.create({
       location: { directory: project },
       agent: "build",
       permissions: [{ action: "*", resource: "*", effect: "allow" }],
@@ -248,10 +248,21 @@ test("packed RPC cursor and quote answers match independent synthetic provider s
       input: { sessionID: session.id, input: { source: "granola", account: ALIAS, since, limit: 1 } },
       location: { directory: project },
     })) as { readonly output?: { readonly events?: readonly { readonly external_id?: string; readonly text?: string }[]; readonly cursor?: string } }
+    const firstCursor = first.output?.cursor
+    assert.ok(firstCursor, "the first page carries a cursor")
+    await host.close()
+
+    host = await startRpcHost(project, provider)
+    session = await host.sessions.create({
+      location: { directory: project },
+      agent: "build",
+      permissions: [{ action: "*", resource: "*", effect: "allow" }],
+    })
+    await waitActive(host, project)
     const second = (await host.rpc.call({
       rpcID: PLUGIN,
       method: "events_list",
-      input: { sessionID: session.id, input: { source: "granola", account: ALIAS, cursor: first.output?.cursor, limit: 1 } },
+      input: { sessionID: session.id, input: { source: "granola", account: ALIAS, cursor: firstCursor, limit: 1 } },
       location: { directory: project },
     })) as { readonly output?: { readonly events?: readonly { readonly external_id?: string; readonly text?: string }[]; readonly cursor?: string } }
     const third = (await host.rpc.call({
@@ -263,11 +274,18 @@ test("packed RPC cursor and quote answers match independent synthetic provider s
     assert.deepEqual(first.output?.events?.map((event) => [event.external_id, event.text]), [["rpc-tie-c", "Summary gamma."]])
     assert.deepEqual(second.output?.events?.map((event) => [event.external_id, event.text]), [["rpc-tie-a", "Summary: Mira Sample proposed waiting for tests before release."]])
     assert.deepEqual(third.output?.events?.map((event) => [event.external_id, event.text]), [["rpc-tie-b", "Summary: the release note waits for review."]])
+    for (const page of [first, second, third]) {
+      for (const event of page.output?.events ?? []) {
+        assert.equal(event.text?.includes('"Hold the release until tests pass."'), false, "events carry summaries, never transcript quotes")
+      }
+    }
+    const recovered = [...(second.output?.events ?? []), ...(third.output?.events ?? [])].flatMap((event) => (event.external_id === undefined ? [] : [event.external_id]))
+    assert.deepEqual(recovered, ["rpc-tie-a", "rpc-tie-b"], "the cursor pages recover the quoted meeting IDs after restart")
 
     const planned = (await host.rpc.call({
       rpcID: PLUGIN,
       method: "plan_export_markdown",
-      input: { sessionID: session.id, input: { meeting_ids: ["rpc-tie-a", "rpc-tie-b"], content: "both", account: ALIAS } },
+      input: { sessionID: session.id, input: { meeting_ids: recovered, content: "both", account: ALIAS } },
       location: { directory: project },
     })) as { readonly output?: { readonly planId?: string } }
     assert.equal(typeof planned.output?.planId, "string")

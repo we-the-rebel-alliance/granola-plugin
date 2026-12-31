@@ -163,7 +163,7 @@ test("a transcript quote keeps its meeting, speaker and time across page overlap
         24: {
           meeting_id: "m-plan-a",
           title: "Planning sync (A)",
-          transcript: ' until tests pass."',
+          transcript: ' release until tests pass."',
           truncated: false,
           ends_mid_utterance: false,
         },

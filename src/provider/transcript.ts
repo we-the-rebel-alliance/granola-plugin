@@ -119,14 +119,37 @@ export async function connect(read: Read, has: (tool: string) => Promise<boolean
       const result = readPage(await call(TRANSCRIPT_TOOL, { meeting_id: meetingID, offset, max_chars: limits.pageChars }))
       title ??= result.title
       if (result.text === null) return finish(lines.length ? { kind: "incomplete" } : { kind: "unavailable", reason: result.unavailable! })
-      const incoming = result.text.split(/\r?\n/)
-      if (joinNext && lines.length) {
-        const last = lines.pop()!
-        bytes -= paragraphBytes(last)
-        incoming[0] = last + incoming[0]
+      const incoming = result.text.split(/\r?\n/).filter((line) => line.trim() !== "")
+      if (incoming.length > 0 && lines.length > 0) {
+        // Drop complete lines repeated from the end of the previous page.
+        for (let count = Math.min(lines.length, incoming.length); count >= 1; count--) {
+          const tail = lines.slice(lines.length - count)
+          if (tail.every((line, index) => line === incoming[index])) {
+            incoming.splice(0, count)
+            break
+          }
+        }
+        if (joinNext && incoming.length > 0) {
+          const last = lines.pop()!
+          bytes -= paragraphBytes(last)
+          const first = incoming[0]!
+          let merged = last + first
+          if (first.startsWith(last)) {
+            // The next page repeated the whole incomplete utterance from its start.
+            merged = first
+          } else {
+            // The next page overlapped a suffix of the incomplete utterance.
+            for (let count = Math.min(last.length, first.length); count >= 1; count--) {
+              if (last.endsWith(first.slice(0, count))) {
+                merged = last + first.slice(count)
+                break
+              }
+            }
+          }
+          incoming[0] = merged
+        }
       }
       for (const line of incoming) {
-        if (!line.trim()) continue
         if (bytes + paragraphBytes(line) > budget) return finish({ kind: "size-limit" })
         lines.push(line)
         bytes += paragraphBytes(line)
