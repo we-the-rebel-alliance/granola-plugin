@@ -517,6 +517,97 @@ async function rpcCall(host: FixtureHost, project: string, sessionID: string, me
     .catch((error: unknown) => ({ ok: false as const, error }))
 }
 
+interface ExpectedRpcRefusal {
+  readonly message: string
+  readonly data: { readonly code: string; readonly next: string }
+}
+
+function assertRpcRefusal(error: unknown, expected: ExpectedRpcRefusal): void {
+  assert.ok(error instanceof Error, "the RPC refusal is an Error")
+  const record = error as unknown as Record<string, unknown>
+  assert.deepEqual(
+    Object.getOwnPropertyNames(error).sort(),
+    ["_tag", "data", "message", "name", "stack", "type"].sort(),
+    "the RPC refusal carries only its exact structured error fields",
+  )
+  assert.equal(typeof record["stack"], "string")
+  assert.ok((record["stack"] as string).length > 0)
+  assert.deepEqual(
+    {
+      tag: record["_tag"],
+      type: record["type"],
+      name: record["name"],
+      message: record["message"],
+      data: record["data"],
+    },
+    {
+      tag: "RpcError",
+      type: "failed",
+      name: "RpcError",
+      message: expected.message,
+      data: expected.data,
+    },
+    "the complete RPC refusal including structured data is exact",
+  )
+  assert.equal(String(error), `RpcError: ${expected.message}`)
+}
+
+function assertToolRefusal(error: unknown, expected: { readonly message: string; readonly innerTag?: string }): void {
+  assert.ok(error instanceof Error, "the tool refusal is an Error")
+  const record = error as unknown as Record<string, unknown>
+  assert.deepEqual(
+    Object.getOwnPropertyNames(error)
+      .filter((key) => key !== "stack")
+      .sort(),
+    [...(expected.innerTag === undefined ? ["_tag", "message"] : ["_tag", "error", "message"])].sort(),
+    "the tool refusal carries only its exact structured error fields",
+  )
+  assert.equal(typeof record["stack"], "string")
+  assert.ok((record["stack"] as string).length > 0)
+  assert.equal(record["_tag"], "Tool.Error")
+  assert.equal((error as { readonly name?: unknown }).name, "Tool.Error")
+  assert.equal(record["message"], expected.message)
+  if (expected.innerTag === undefined) {
+    assert.equal(Object.hasOwn(error, "error"), false)
+    assert.equal(String(error), `Tool.Error: ${expected.message}`)
+  } else {
+    const inner = record["error"]
+    assert.ok(inner instanceof Error, "the nested tool refusal is an Error")
+    assert.deepEqual(
+      Object.getOwnPropertyNames(inner)
+        .filter((key) => key !== "stack")
+        .sort(),
+      ["_tag"],
+      "the nested tool refusal carries only its exact structured error field",
+    )
+    const innerRecord = inner as unknown as Record<string, unknown>
+    assert.equal(typeof innerRecord["stack"], "string")
+    assert.ok((innerRecord["stack"] as string).length > 0)
+    assert.equal(innerRecord["_tag"], expected.innerTag)
+    assert.equal((inner as { readonly name?: unknown }).name, expected.innerTag)
+    assert.equal(innerRecord["message"], "")
+    assert.equal(String(error), "Tool.Error")
+  }
+}
+
+const PERMISSION_DECLINED_NEXT =
+  "The person declined this change, or cannot be asked in this run. Do not ask again, do not try another tool for the same change, and do not look for another way. Tell the person it was not done."
+
+function expectedPermissionRefusal(action: string): ExpectedRpcRefusal {
+  return {
+    message: `PERMISSION_DENIED: ${action} was refused: No reason was given. Next step: ${PERMISSION_DECLINED_NEXT}`,
+    data: { code: "PERMISSION_DENIED", next: PERMISSION_DECLINED_NEXT },
+  }
+}
+
+function cursorInvalidRefusal(): ExpectedRpcRefusal {
+  return {
+    message:
+      "CURSOR_INVALID: the cursor belongs to another plugin, source, account, provider-reported owner or grant revision, or it is malformed. Next step: Read again without the cursor to start a fresh window.",
+    data: { code: "CURSOR_INVALID", next: "Read again without the cursor to start a fresh window." },
+  }
+}
+
 interface PermissionRequest {
   readonly id: string
   readonly sessionID: string
@@ -1408,6 +1499,27 @@ const WRITE_TOOL_BY_ACTION: Readonly<Record<string, string>> = {
   "granola.folder-remove": "remove_note_from_folder",
 }
 
+function expectedActionEffectDetail(action: ActionCase): Record<string, unknown> {
+  switch (action.id) {
+    case "granola.notes-update":
+      return { purpose: "notes", operations: 1 }
+    case "granola.note-create":
+      return { more_parts: false, transcript_chars: TRANSCRIPT.length }
+    case "granola.title-update":
+      return { title: "Kickoff, renamed" }
+    case "granola.summary-generate":
+      return { status: "started" }
+    case "granola.folder-create":
+      return { visibility: "workspace", workspace: "Example Workspace" }
+    case "granola.folder-add":
+      return { note_id: "m-02" }
+    case "granola.folder-remove":
+      return { note_id: "m-01" }
+    default:
+      throw new Error(`no expected effect detail for ${action.id}`)
+  }
+}
+
 function expectedActionCallEntries(action: ActionCase): {
   readonly previewCalls: readonly { readonly tool: string; readonly arguments: Record<string, unknown> }[]
   readonly commitCalls: readonly { readonly tool: string; readonly arguments: Record<string, unknown> }[]
@@ -1653,10 +1765,19 @@ test(
     const exportDirectory = join(realpathSync(project), "granola-export")
     const host = await openFixtureHost(project, provider, { exportDirectory })
     const seen: SeenAsks = { ids: new Set() }
+    let hostClosed = false
     try {
       await waitActive(host, project)
+      assert.equal(canonical(provider.state), canonical(spec.state), "activation leaves the fixture state at its initial state")
+      assert.deepEqual(attemptTrace(provider.attempts), [], "activation makes no provider call")
+      assert.equal(provider.effects.length, 0, "activation records no provider effect")
+      assert.deepEqual(host.routes.dispatched, [], "activation dispatches no raw route")
       for (const action of ACTION_CASES) {
         provider.reset()
+        assert.equal(canonical(provider.state), canonical(spec.state), `${action.preview} reset starts from the exact initial state`)
+        assert.deepEqual(attemptTrace(provider.attempts), [], `${action.preview} reset starts with no provider attempts`)
+        assert.equal(provider.effects.length, 0, `${action.preview} reset starts with no effects`)
+        assert.equal(host.routes.dispatched.length, 0, `${action.preview} reset starts with no raw route dispatch`)
         const initial = structuredClone(provider.state)
         const treeBefore = snapshotTree(exportDirectory)
         const session = await openSession(host, project)
@@ -1692,7 +1813,7 @@ test(
         await host.host.permission.reply({ sessionID: session.id, requestID: declineAsk.id, decision: "reject" })
         const denied = await declined
         assert.equal(denied.ok, false, `${action.commit} refuses when declined`)
-        if (!denied.ok) assert.match(String(denied.error), /Tool\.Error|PERMISSION_DENIED|Declined|denied|reject/i)
+        if (!denied.ok) assertRpcRefusal(denied.error, expectedPermissionRefusal(`granola.${action.commit}`))
         assert.equal(provider.attempts.length, attemptsAfterPreview, `${action.commit} decline makes no provider call`)
         assert.deepEqual(attemptTrace(provider.attempts), previewAttempts, `${action.commit} decline keeps the exact preview-only trace`)
         assert.equal(provider.effects.length, 0, `${action.commit} decline records no effect`)
@@ -1773,11 +1894,24 @@ test(
           assert.deepEqual(answer, expectedCommitAnswer(action), `${action.commit} full answer`)
           action.verifyState(provider, initial)
           assert.equal(provider.effects.length, 1, `${action.commit} records exactly one provider effect`)
-          const effect = provider.effects[0]
-          assert.ok(effect !== undefined)
+          const effect: StoredEffect | undefined = provider.effects[0]
+          if (effect === undefined) throw new Error(`${action.commit} has no recorded effect`)
           assert.equal(effect.operation, expected.operation)
           assert.equal(effect.account, expected.account)
           assert.equal(effect.target, expected.target)
+          assert.equal(
+            canonical(provider.effects),
+            canonical([
+              {
+                operation: expected.operation,
+                target: expected.target,
+                account: expected.account,
+                detail: expectedActionEffectDetail(action),
+                method: `tool:${WRITE_TOOL_BY_ACTION[action.id]}`,
+              },
+            ]),
+            `${action.commit} records the exact complete effect ledger`,
+          )
           transitionCheck(initial, provider.state, expected)
           assert.deepEqual(personalState(provider.state), personalState(initial), `${action.commit} leaves personal isolated`)
           assert.deepEqual(snapshotTree(exportDirectory), treeBefore, `${action.commit} changes no local filesystem entry`)
@@ -1791,7 +1925,7 @@ test(
         )
 
         const afterApproveAttempts = provider.attempts.length
-        const afterApproveEffects = provider.effects.length
+        const afterApproveEffects = structuredClone(provider.effects)
         const afterApproveState = canonical(provider.state)
         const afterApproveTree = snapshotTree(exportDirectory)
         const replay = rpcCall(host, project, session.id, action.commit, { planId: freshPlanId })
@@ -1813,12 +1947,22 @@ test(
         }
         assert.equal(provider.attempts.length, afterApproveAttempts, `${action.commit} replay makes zero second attempts`)
         assert.deepEqual(attemptTrace(provider.attempts), expectedAttempts, `${action.commit} replay keeps the exact attempt trace`)
-        assert.equal(provider.effects.length, afterApproveEffects, `${action.commit} replay records no second effect`)
+        assert.equal(canonical(provider.effects), canonical(afterApproveEffects), `${action.commit} replay records no second or mutated effect`)
         assert.equal(canonical(provider.state), afterApproveState, `${action.commit} replay changes no state`)
         assert.deepEqual(snapshotTree(exportDirectory), afterApproveTree, `${action.commit} replay changes no local filesystem entry`)
       }
-    } finally {
+      const preCloseState = canonical(provider.state)
+      const preCloseAttempts = attemptTrace(provider.attempts)
+      const preCloseEffects = structuredClone(provider.effects)
+      const preCloseDispatched = structuredClone(host.routes.dispatched)
       await host.close()
+      hostClosed = true
+      assert.equal(canonical(provider.state), preCloseState, "teardown leaves the final provider state unchanged")
+      assert.deepEqual(attemptTrace(provider.attempts), preCloseAttempts, "teardown makes no provider call")
+      assert.deepEqual(provider.effects, preCloseEffects, "teardown records no provider effect")
+      assert.deepEqual(host.routes.dispatched, preCloseDispatched, "teardown dispatches no raw route")
+    } finally {
+      if (!hostClosed) await host.close().catch(() => undefined)
       await rm(project, { recursive: true, force: true })
     }
   },
@@ -1838,11 +1982,26 @@ test(
     const expectedWorkEvents = ["m-01", "m-02", "m-03"].map((id) => expectedEvent(spec, id))
     const initialState = canonical(provider.state)
     let host = await openFixtureHost(project, provider, options)
+    let hostOpen = true
     try {
       await waitActive(host, project)
+      assert.equal(canonical(provider.state), initialState, "cursor activation leaves the fixture state initial")
+      assert.deepEqual(attemptTrace(provider.attempts), [], "cursor activation makes no provider call")
+      assert.equal(provider.effects.length, 0, "cursor activation records no effect")
+      assert.deepEqual(host.routes.dispatched, [], "cursor activation dispatches no raw route")
+      const closeHostAndCompare = async (): Promise<void> => {
+        const state = canonical(provider.state)
+        const attempts = attemptTrace(provider.attempts)
+        const effects = structuredClone(provider.effects)
+        const dispatched = structuredClone(host.routes.dispatched)
+        await host.close()
+        hostOpen = false
+        assert.equal(canonical(provider.state), state, "cursor teardown leaves provider state unchanged")
+        assert.deepEqual(attemptTrace(provider.attempts), attempts, "cursor teardown makes no provider call")
+        assert.deepEqual(provider.effects, effects, "cursor teardown records no effect")
+        assert.deepEqual(host.routes.dispatched, dispatched, "cursor teardown dispatches no raw route")
+      }
       let session = await openSession(host, project)
-      provider.attempts = []
-      provider.effects = []
       const beforeFirst = Date.now()
       const first = await rpcCall(host, project, session.id, "events_list", { source: "granola", account: "work", since: "2026-09-28", limit: 2 })
       const afterFirst = Date.now()
@@ -1871,13 +2030,18 @@ test(
       )
       assert.equal(provider.effects.length, 0)
       assert.equal(canonical(provider.state), initialState, "first read changes no state")
-      await host.close()
+      await closeHostAndCompare()
 
-      host = await openFixtureHost(project, provider, options)
-      await waitActive(host, project)
-      session = await openSession(host, project)
       provider.attempts = []
       provider.effects = []
+      host = await openFixtureHost(project, provider, options)
+      hostOpen = true
+      await waitActive(host, project)
+      assert.equal(canonical(provider.state), initialState, "cursor restart leaves the fixture state initial")
+      assert.deepEqual(attemptTrace(provider.attempts), [], "cursor restart setup makes no provider call")
+      assert.equal(provider.effects.length, 0, "cursor restart setup records no effect")
+      assert.deepEqual(host.routes.dispatched, [], "cursor restart setup dispatches no raw route")
+      session = await openSession(host, project)
       const beforeSecond = Date.now()
       const second = await rpcCall(host, project, session.id, "events_list", { source: "granola", account: "work", cursor: firstCursor, limit: 2 })
       const afterSecond = Date.now()
@@ -1889,13 +2053,18 @@ test(
       assertEventAttempts(spec, provider.attempts, "work", Date.parse("2026-10-02T14:30:00.000Z"), ["m-03"], { before: beforeSecond, after: afterSecond })
       assert.equal(provider.effects.length, 0)
       assert.equal(canonical(provider.state), initialState, "continuation changes no state")
-      await host.close()
+      await closeHostAndCompare()
 
-      host = await openFixtureHost(project, provider, options)
-      await waitActive(host, project)
-      session = await openSession(host, project)
       provider.attempts = []
       provider.effects = []
+      host = await openFixtureHost(project, provider, options)
+      hostOpen = true
+      await waitActive(host, project)
+      assert.equal(canonical(provider.state), initialState, "cursor restart setup leaves the fixture state initial")
+      assert.deepEqual(attemptTrace(provider.attempts), [], "cursor restart setup makes no second provider call")
+      assert.equal(provider.effects.length, 0, "cursor restart setup records no second effect")
+      assert.deepEqual(host.routes.dispatched, [], "cursor restart setup dispatches no raw route")
+      session = await openSession(host, project)
       const beforeFinal = Date.now()
       const final = await rpcCall(host, project, session.id, "events_list", { source: "granola", account: "work", cursor: secondCursor, limit: 2 })
       const afterFinal = Date.now()
@@ -1916,7 +2085,7 @@ test(
         provider.effects = []
         const crossed = await rpcCall(host, project, session.id, "events_list", { source: "granola", account: "personal", cursor, limit: 2 })
         assert.equal(crossed.ok, false, `another alias cannot use work's ${label} cursor`)
-        if (!crossed.ok) assert.match(String(crossed.error), /CURSOR_INVALID/)
+        if (!crossed.ok) assertRpcRefusal(crossed.error, cursorInvalidRefusal())
         assert.deepEqual(
           attemptTrace(provider.attempts),
           [eventAttempt("personal", "get_account_info", {}, expectedReadOutput(spec, "personal", "get_account_info", {}))],
@@ -1925,12 +2094,19 @@ test(
         assert.equal(provider.effects.length, 0)
         assert.equal(canonical(provider.state), initialState, `wrong-alias ${label}-cursor refusal changes no state`)
       }
-      await host.close()
+      await closeHostAndCompare()
 
       provider.setEmail("work", "ada.swapped@example.test")
       const swappedState = structuredClone(provider.state)
+      provider.attempts = []
+      provider.effects = []
       host = await openFixtureHost(project, provider, options)
+      hostOpen = true
       await waitActive(host, project)
+      assert.equal(canonical(provider.state), canonical(swappedState), "wrong-owner restart keeps the swapped fixture state")
+      assert.deepEqual(attemptTrace(provider.attempts), [], "wrong-owner restart setup makes no provider call")
+      assert.equal(provider.effects.length, 0, "wrong-owner restart setup records no effect")
+      assert.deepEqual(host.routes.dispatched, [], "wrong-owner restart setup dispatches no raw route")
       session = await openSession(host, project)
       for (const [label, cursor] of [
         ["first", firstCursor],
@@ -1940,7 +2116,7 @@ test(
         provider.effects = []
         const wrongOwner = await rpcCall(host, project, session.id, "events_list", { source: "granola", account: "work", cursor, limit: 2 })
         assert.equal(wrongOwner.ok, false, `a different provider owner cannot continue the ${label} cursor`)
-        if (!wrongOwner.ok) assert.match(String(wrongOwner.error), /CURSOR_INVALID/)
+        if (!wrongOwner.ok) assertRpcRefusal(wrongOwner.error, cursorInvalidRefusal())
         assert.deepEqual(
           attemptTrace(provider.attempts),
           [eventAttempt("work", "get_account_info", {}, expectedReadOutput({ ...spec, state: provider.state } as SyntheticFixtureSpec, "work", "get_account_info", {}))],
@@ -1949,9 +2125,10 @@ test(
         assert.equal(provider.effects.length, 0)
         assert.equal(canonical(provider.state), canonical(swappedState), `wrong-owner ${label}-cursor refusal changes no state`)
       }
+      await closeHostAndCompare()
     } finally {
       mock.timers.reset()
-      await host.close().catch(() => undefined)
+      if (hostOpen) await host.close().catch(() => undefined)
       await rm(project, { recursive: true, force: true })
     }
   },
@@ -1968,6 +2145,33 @@ const RAW_MUTATION_RESPONSE: Readonly<Record<string, string>> = {
   give_feedback: '{"outcome":"sent","id":"feedback-01"}',
   update_folder: '{"folder_id":"fol-workspace-01","outcome":"updated","title":"Shared renamed"}',
   update_summary: '{"meeting_id":"m-01","outcome":"updated"}',
+}
+
+function expectedRawEffectDetail(toolName: string): Record<string, unknown> {
+  switch (toolName) {
+    case "update_private_notes":
+      return { purpose: "notes", operations: 1 }
+    case "create_meeting_note_from_transcript":
+      return { more_parts: false, transcript_chars: TRANSCRIPT.length }
+    case "update_meeting_title":
+      return { title: "Kickoff, renamed" }
+    case "generate_summary":
+      return { status: "started" }
+    case "create_folder":
+      return { visibility: "workspace", workspace: "Example Workspace" }
+    case "add_note_to_folder":
+      return { note_id: "m-02" }
+    case "remove_note_from_folder":
+      return { note_id: "m-01" }
+    case "give_feedback":
+      return { feedback_chars: "Synthetic feedback.".length }
+    case "update_folder":
+      return { title: "Shared renamed" }
+    case "update_summary":
+      return { summary_chars: "Synthetic summary update.".length }
+    default:
+      throw new Error(`no expected raw effect detail for ${toolName}`)
+  }
 }
 
 interface RawTool {
@@ -2100,8 +2304,25 @@ test(
       exportDirectory,
       storageWrites,
     })
+    let hostOpen = true
     try {
       await waitActive(host, project)
+      assert.equal(canonical(provider.state), canonical(spec.state), "raw MCP activation leaves the fixture state initial")
+      assert.deepEqual(attemptTrace(provider.attempts), [], "raw MCP activation makes no provider call")
+      assert.equal(provider.effects.length, 0, "raw MCP activation records no provider effect")
+      assert.equal(host.routes.dispatched.length, 0, "raw MCP activation dispatches no raw route")
+      const closeHostAndCompare = async (): Promise<void> => {
+        const state = canonical(provider.state)
+        const attempts = attemptTrace(provider.attempts)
+        const effects = canonical(provider.effects)
+        const dispatched = structuredClone(host.routes.dispatched)
+        await host.close()
+        hostOpen = false
+        assert.equal(canonical(provider.state), state, "raw MCP teardown leaves provider state unchanged")
+        assert.deepEqual(attemptTrace(provider.attempts), attempts, "raw MCP teardown makes no provider call")
+        assert.equal(canonical(provider.effects), effects, "raw MCP teardown records no provider effect")
+        assert.deepEqual(host.routes.dispatched, dispatched, "raw MCP teardown dispatches no raw route")
+      }
       for (const tool of (spec.mcp?.tools ?? []).filter((entry) => entry.mutating === true)) {
         provider.reset()
         host.routes.dispatched.length = 0
@@ -2125,7 +2346,7 @@ test(
         await host.host.permission.reply({ sessionID: session.id, requestID: deniedAsk.id, decision: "reject" })
         const denied = await deniedPending
         assert.equal(denied.ok, false, `${tool.name} denial refuses`)
-        if (!denied.ok) assert.match(String(denied.error), /Tool\.Error|PERMISSION_DENIED|Declined|denied|reject/i)
+        if (!denied.ok) assertToolRefusal(denied.error, { message: "", innerTag: "Permission.DeclinedError" })
         assert.equal(provider.attempts.length, 0, `${tool.name} denial reaches no provider call`)
         assert.equal(host.routes.dispatched.length, 0, `${tool.name} denial reaches no raw dispatch`)
         assert.equal(provider.effects.length, 0, `${tool.name} denial records no effect`)
@@ -2172,7 +2393,21 @@ test(
         assert.equal(provider.effects[0]?.operation, expected.operation)
         assert.equal(provider.effects[0]?.account, "work")
         assert.equal(provider.effects[0]?.target, expected.target)
+        assert.equal(
+          canonical(provider.effects),
+          canonical([
+            {
+              operation: expected.operation,
+              target: expected.target,
+              account: "work",
+              detail: expectedRawEffectDetail(tool.name),
+              method: `mcp:${tool.name}`,
+            },
+          ]),
+          `${tool.name} records the exact complete effect ledger`,
+        )
         transitionCheck(initial, provider.state, expected)
+        assert.deepEqual(personalState(provider.state), personalState(initial), `${tool.name} leaves personal isolated`)
         assert.equal(
           provider.attempts.some((attempt) => attempt.call.server !== "granola-work" || attempt.call.account !== "work"),
           false,
@@ -2180,6 +2415,7 @@ test(
         )
 
         const afterApply = structuredClone(provider.state)
+        const afterApplyEffects = canonical(provider.effects)
         const replayPending = rawExecute(rawTool, session.id, `call_${tool.name}_replay`, args)
         const replayAsk = await expectAsk(host, project, session.id, action, replayPending, seen, {
           resources: ["*"],
@@ -2191,10 +2427,10 @@ test(
         await host.host.permission.reply({ sessionID: session.id, requestID: replayAsk.id, decision: "reject" })
         const replayed = await replayPending
         assert.equal(replayed.ok, false, `${tool.name} denied replay refuses`)
-        if (!replayed.ok) assert.match(String(replayed.error), /Tool\.Error|PERMISSION_DENIED|Declined|denied|reject/i)
+        if (!replayed.ok) assertToolRefusal(replayed.error, { message: "", innerTag: "Permission.DeclinedError" })
         assert.equal(provider.attempts.length, 1, `${tool.name} denied replay makes no second provider attempt`)
         assert.equal(host.routes.dispatched.length, 1, `${tool.name} denied replay makes no second raw dispatch`)
-        assert.equal(provider.effects.length, 1, `${tool.name} denied replay records no second effect`)
+        assert.equal(canonical(provider.effects), afterApplyEffects, `${tool.name} denied replay records no second or mutated effect`)
         assert.equal(canonical(provider.state), canonical(afterApply), `${tool.name} denied replay changes no state`)
       }
 
@@ -2267,6 +2503,12 @@ test(
       await host.host.permission.reply({ sessionID: mutationSession.id, requestID: refusedBeforeAsk.id, decision: "once" })
       const refusedBeforeResult = await refusedBefore
       assert.equal(refusedBeforeResult.ok, false, "a null title fails at the provider boundary")
+      if (!refusedBeforeResult.ok) {
+        assertToolRefusal(refusedBeforeResult.error, {
+          message:
+            "SYNTHETIC_PROVIDER_REJECTED: title must be a string. Next step: call the declared Granola tool with its exact positive payload for a known alias.",
+        })
+      }
       assert.equal(canonical(provider.state), beforeTrace, "the refused call changes no state")
       assert.equal(provider.effects.length, 0)
 
@@ -2300,12 +2542,24 @@ test(
       await host.host.permission.reply({ sessionID: mutationSession.id, requestID: refusedAfterAsk.id, decision: "once" })
       const refusedAfterResult = await refusedAfter
       assert.equal(refusedAfterResult.ok, false, "an unknown extra title argument fails after the applied write")
+      if (!refusedAfterResult.ok) {
+        assertToolRefusal(refusedAfterResult.error, {
+          message:
+            'SYNTHETIC_PROVIDER_REJECTED: update_meeting_title has unknown field "extra". Next step: call the declared Granola tool with its exact positive payload for a known alias.',
+        })
+      }
       assert.equal(canonical(provider.state), canonical(afterApplied), "the post-apply refusal changes no state")
       assert.equal(provider.effects.length, 1)
 
       const attachmentPending = rawExecute(attachmentTool, mutationSession.id, "call_attachment_missing", { meeting_id: "m-01", attachment_id: "att-missing" })
       const attachmentResult = await attachmentPending
       assert.equal(attachmentResult.ok, false, "an unknown attachment ID fails through the raw route")
+      if (!attachmentResult.ok) {
+        assertToolRefusal(attachmentResult.error, {
+          message:
+            'SYNTHETIC_PROVIDER_REJECTED: get_meeting_attachment names unknown attachment "att-missing" for meeting "m-01". Next step: call the declared Granola tool with its exact positive payload for a known alias.',
+        })
+      }
       assert.equal(canonical(provider.state), canonical(afterApplied), "the unknown attachment changes no state")
       assert.equal(provider.effects.length, 1)
 
@@ -2389,9 +2643,9 @@ test(
         personalState(boundaryExpectedState),
         "the boundary refusals and unchanged repeat leave the personal sibling exact",
       )
-      assert.deepEqual(
-        provider.effects,
-        [
+      assert.equal(
+        canonical(provider.effects),
+        canonical([
           {
             operation: "update_meeting_title",
             target: "m-01",
@@ -2399,7 +2653,7 @@ test(
             detail: { title: "Kickoff, renamed" },
             method: "mcp:update_meeting_title",
           },
-        ],
+        ]),
         "the complete boundary effect ledger is exact before resetting",
       )
 
@@ -2426,9 +2680,10 @@ test(
             `${label}: complete alias list is exact`,
           )
         }
-        assert.equal(provider.attempts.length, 0, `${label}: no provider tool was called`)
-        assert.equal(provider.effects.length, 0, `${label}: no provider effect was recorded`)
-        assert.deepEqual(host.routes.dispatched, [], `${label}: no raw MCP route was dispatched`)
+        assert.equal(canonical(provider.state), canonical(spec.state), `${label}: complete provider state is exact initial`)
+        assert.deepEqual(attemptTrace(provider.attempts), [], `${label}: no provider tool was called`)
+        assert.equal(canonical(provider.effects), canonical([]), `${label}: no provider effect was recorded`)
+        assert.equal(host.routes.dispatched.length, 0, `${label}: no raw MCP route was dispatched`)
       }
       await assertSnapshot(staticAliases, undefined, "initial accounts")
       assert.equal(storageWrites.filter((write) => write.key === DYNAMIC_ACCOUNTS_STORAGE_KEY).length, 0)
@@ -2448,12 +2703,13 @@ test(
       await host.host.permission.reply({ sessionID: session.id, requestID: addDeniedAsk.id, decision: "reject" })
       const addDenied = await addDeclined
       assert.equal(addDenied.ok, false, "declined accounts_add changes nothing")
-      if (!addDenied.ok) assert.match(String(addDenied.error), /PERMISSION_DENIED|Declined|denied|reject/i)
+      if (!addDenied.ok) assertRpcRefusal(addDenied.error, expectedPermissionRefusal("granola.accounts_add"))
       await assertSnapshot(staticAliases, undefined, "accounts_add declined after refusal")
       assert.equal(storageWrites.filter((write) => write.key === DYNAMIC_ACCOUNTS_STORAGE_KEY).length, 0)
 
-      await host.close()
+      await closeHostAndCompare()
       host = await openFixtureHost(project, provider, { exportDirectory, storageWrites })
+      hostOpen = true
       await waitActive(host, project)
       session = await openSession(host, project)
       raw = host.rawContext()
@@ -2493,8 +2749,9 @@ test(
         { key: DYNAMIC_ACCOUNTS_STORAGE_KEY, value: storedAfterAdd },
       ])
 
-      await host.close()
+      await closeHostAndCompare()
       host = await openFixtureHost(project, provider, { exportDirectory, storageWrites })
+      hostOpen = true
       await waitActive(host, project)
       session = await openSession(host, project)
       raw = host.rawContext()
@@ -2519,12 +2776,13 @@ test(
       await host.host.permission.reply({ sessionID: session.id, requestID: removeDeniedAsk.id, decision: "reject" })
       const removeDenied = await removeDeclined
       assert.equal(removeDenied.ok, false, "declined accounts_remove keeps the dynamic account")
-      if (!removeDenied.ok) assert.match(String(removeDenied.error), /PERMISSION_DENIED|Declined|denied|reject/i)
+      if (!removeDenied.ok) assertRpcRefusal(removeDenied.error, expectedPermissionRefusal("granola.accounts_remove"))
       await assertSnapshot(dynamicAliases, storedAfterAdd, "accounts_remove declined after refusal")
       assert.equal(storageWrites.filter((write) => write.key === DYNAMIC_ACCOUNTS_STORAGE_KEY).length, 1, "declined removal writes no storage")
 
-      await host.close()
+      await closeHostAndCompare()
       host = await openFixtureHost(project, provider, { exportDirectory, storageWrites })
+      hostOpen = true
       await waitActive(host, project)
       session = await openSession(host, project)
       raw = host.rawContext()
@@ -2562,8 +2820,9 @@ test(
         { key: DYNAMIC_ACCOUNTS_STORAGE_KEY, value: [] },
       ])
 
-      await host.close()
+      await closeHostAndCompare()
       host = await openFixtureHost(project, provider, { exportDirectory, storageWrites })
+      hostOpen = true
       await waitActive(host, project)
       session = await openSession(host, project)
       raw = host.rawContext()
@@ -2573,8 +2832,9 @@ test(
         { key: DYNAMIC_ACCOUNTS_STORAGE_KEY, value: storedAfterAdd },
         { key: DYNAMIC_ACCOUNTS_STORAGE_KEY, value: [] },
       ])
+      await closeHostAndCompare()
     } finally {
-      await host.close().catch(() => undefined)
+      if (hostOpen) await host.close().catch(() => undefined)
       await rm(project, { recursive: true, force: true })
     }
   },
@@ -2590,9 +2850,14 @@ test(
     const exportDirectory = join(realpathSync(project), "granola-export")
     const host = await openFixtureHost(project, provider, { exportDirectory })
     const seen: SeenAsks = { ids: new Set() }
+    let hostClosed = false
     try {
       await waitActive(host, project)
       const session = await openSession(host, project)
+      assert.equal(canonical(provider.state), canonical(spec.state), "uncertain activation leaves the fixture state initial")
+      assert.deepEqual(attemptTrace(provider.attempts), [], "uncertain activation makes no provider call")
+      assert.equal(provider.effects.length, 0, "uncertain activation records no effect")
+      assert.equal(host.routes.dispatched.length, 0, "uncertain activation dispatches no raw route")
       provider.reset()
       const planned = await rpcCall(host, project, session.id, "plan_title_update", {
         account: "work",
@@ -2622,11 +2887,14 @@ test(
       const committed = await commitPending
       assert.equal(committed.ok, false, "a write that throws after applying its effect is refused")
       if (!committed.ok) {
-        assert.equal(
-          String(committed.error),
-          "RpcError: PLAN_USED: Granola's update_meeting_title failed for work without a readable outcome, so the outcome is uncertain and the change may or may not have happened: synthetic l…. Next step: Check the change in Granola before any new attempt; this plan cannot be replayed or retried.",
-          "the uncertain commit returns the exact full PLAN_USED error",
-        )
+        assertRpcRefusal(committed.error, {
+          message:
+            "PLAN_USED: Granola's update_meeting_title failed for work without a readable outcome, so the outcome is uncertain and the change may or may not have happened: synthetic l…. Next step: Check the change in Granola before any new attempt; this plan cannot be replayed or retried.",
+          data: {
+            code: "PLAN_USED",
+            next: "Check the change in Granola before any new attempt; this plan cannot be replayed or retried.",
+          },
+        })
       }
 
       const expectedAfterLossState = structuredClone(initialState) as {
@@ -2686,14 +2954,18 @@ test(
       const replayed = await replayPending
       assert.equal(replayed.ok, false, "replaying the uncertain plan fails closed")
       if (!replayed.ok) {
-        const replayError = String(replayed.error)
-        assert.equal(
-          replayError,
-          `RpcError: PLAN_USED: the plan '${planId}' has an uncertain outcome; do not retry or replace it automatically. Next step: Do not retry automatically. Reconcile the outcome from the provider, then use an authorised status lookup before deciding.`,
-          "the replay returns the exact full distinct PLAN_USED error",
-        )
+        assertRpcRefusal(replayed.error, {
+          message: `PLAN_USED: the plan '${planId}' has an uncertain outcome; do not retry or replace it automatically. Next step: Do not retry automatically. Reconcile the outcome from the provider, then use an authorised status lookup before deciding.`,
+          data: {
+            code: "PLAN_USED",
+            next: "Do not retry automatically. Reconcile the outcome from the provider, then use an authorised status lookup before deciding.",
+          },
+        })
         if (committed.ok) throw new Error("the commit must have been refused")
-        assert.notEqual(replayError, String(committed.error), "the commit and replay errors are distinct full errors")
+        const commitRecord = committed.error as unknown as Record<string, unknown>
+        const replayRecord = replayed.error as unknown as Record<string, unknown>
+        assert.notEqual(commitRecord["message"], replayRecord["message"], "the commit and replay messages are distinct")
+        assert.notEqual(commitRecord["data"], replayRecord["data"], "the commit and replay structured data are distinct")
       }
       assert.deepEqual(attemptTrace(provider.attempts), expectedAttempts, "the replay makes no second provider attempt")
       assert.equal(provider.attempts.length, 3)
@@ -2705,8 +2977,31 @@ test(
       )
       assert.deepEqual(personalState(provider.state), personalState(initialState), "the replay leaves the personal sibling untouched")
       assert.deepEqual(snapshotTree(exportDirectory), [], "the replay writes no local filesystem entry")
+      assert.equal(
+        canonical(provider.effects),
+        canonical([
+          {
+            operation: "update_meeting_title",
+            target: "m-01",
+            account: "work",
+            detail: { title: "Kickoff, renamed" },
+            method: "tool:update_meeting_title",
+          },
+        ]),
+        "the replay keeps the complete independent effect ledger",
+      )
+      const preCloseState = canonical(provider.state)
+      const preCloseAttempts = attemptTrace(provider.attempts)
+      const preCloseEffects = canonical(provider.effects)
+      const preCloseDispatched = structuredClone(host.routes.dispatched)
+      await host.close()
+      hostClosed = true
+      assert.equal(canonical(provider.state), preCloseState, "uncertain teardown leaves provider state unchanged")
+      assert.deepEqual(attemptTrace(provider.attempts), preCloseAttempts, "uncertain teardown makes no provider call")
+      assert.equal(canonical(provider.effects), preCloseEffects, "uncertain teardown records no provider effect")
+      assert.deepEqual(host.routes.dispatched, preCloseDispatched, "uncertain teardown dispatches no raw route")
     } finally {
-      await host.close().catch(() => undefined)
+      if (!hostClosed) await host.close().catch(() => undefined)
       await rm(project, { recursive: true, force: true })
     }
   },

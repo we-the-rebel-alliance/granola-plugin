@@ -732,8 +732,10 @@ function createNotePayload(args: Record<string, unknown>): { readonly meeting: M
     ["title", "meeting_started_at", "meeting_ended_at", "upload_id", "more_parts", "meeting_platform", "transcript_type", "attendees", "source", "allow_duplicate"],
   )
   const transcript = textOf(args["transcript"], "transcript", { max: 40_000 })
+  if (transcript.trim() === "") rejected("transcript must not be blank")
   const uploadID = args["upload_id"] === undefined ? undefined : textOf(args["upload_id"], "upload_id", { max: 200, singleLine: true })
   const title = args["title"] === undefined ? undefined : textOf(args["title"], "title", { max: 1000, singleLine: true })
+  if (title !== undefined && title.trim() === "") rejected("title must not be blank")
   const startedAt = args["meeting_started_at"] === undefined ? undefined : textOf(args["meeting_started_at"], "meeting_started_at", { max: 64, singleLine: true })
   if (startedAt !== undefined && !isIsoInstant(startedAt)) {
     rejected("meeting_started_at must be an ISO date-time with a zone")
@@ -753,8 +755,14 @@ function createNotePayload(args: Record<string, unknown>): { readonly meeting: M
   const moreParts = args["more_parts"] === undefined ? false : booleanOf(args["more_parts"], "more_parts")
   if (!moreParts && uploadID !== undefined) rejected("later parts must say more_parts: true")
   if (args["allow_duplicate"] !== undefined) booleanOf(args["allow_duplicate"], "allow_duplicate")
-  if (args["meeting_platform"] !== undefined) textOf(args["meeting_platform"], "meeting_platform", { max: 100, singleLine: true })
-  if (args["transcript_type"] !== undefined) textOf(args["transcript_type"], "transcript_type", { max: 100, singleLine: true })
+  if (args["meeting_platform"] !== undefined) {
+    const platform = textOf(args["meeting_platform"], "meeting_platform", { max: 100, singleLine: true })
+    if (platform.trim() === "") rejected("meeting_platform must not be blank")
+  }
+  if (args["transcript_type"] !== undefined) {
+    const transcriptType = textOf(args["transcript_type"], "transcript_type", { max: 100, singleLine: true })
+    if (transcriptType.trim() === "") rejected("transcript_type must not be blank")
+  }
   if (args["attendees"] !== undefined) {
     const attendees = args["attendees"]
     if (!Array.isArray(attendees) || attendees.length > 500) rejected("attendees must be an array of at most 500 entries")
@@ -765,17 +773,23 @@ function createNotePayload(args: Record<string, unknown>): { readonly meeting: M
         const email = textOf(attendee["email"], `attendees[${index}].email`, { max: 320, singleLine: true })
         if (!EMAIL.test(email)) rejected(`attendees[${index}].email is not an address`)
       }
-      if (attendee["name"] !== undefined) textOf(attendee["name"], `attendees[${index}].name`, { max: 1000, singleLine: true })
+      if (attendee["name"] !== undefined) {
+        const name = textOf(attendee["name"], `attendees[${index}].name`, { max: 1000, singleLine: true })
+        if (name.trim() === "") rejected(`attendees[${index}].name must not be blank`)
+      }
       if (attendee["email"] === undefined && attendee["name"] === undefined) rejected(`attendees[${index}] needs an email or a name`)
     }
   }
   if (args["source"] !== undefined) {
     if (!isPlain(args["source"])) rejected("source must be an object")
     exactKeys(args["source"], "source", ["app", "meeting_id"])
-    const app = textOf(args["source"]["app"], "source.app", { max: 40, singleLine: true }).trim().toLowerCase()
+    const rawApp = textOf(args["source"]["app"], "source.app", { max: 40, singleLine: true })
+    if (rawApp !== rawApp.trim()) rejected("source.app must not have leading or trailing whitespace")
+    const app = rawApp.toLowerCase()
     if (app === "") rejected("source.app is empty or too long")
-    const sourceMeetingID = textOf(args["source"]["meeting_id"], "source.meeting_id", { max: 200, singleLine: true }).trim()
-    if (sourceMeetingID === "" || /\s/.test(sourceMeetingID)) rejected("source.meeting_id must not contain whitespace")
+    const rawMeetingID = textOf(args["source"]["meeting_id"], "source.meeting_id", { max: 200, singleLine: true })
+    if (rawMeetingID !== rawMeetingID.trim()) rejected("source.meeting_id must not have leading or trailing whitespace")
+    if (rawMeetingID === "" || /\s/.test(rawMeetingID)) rejected("source.meeting_id must not contain whitespace")
   }
   if (uploadID !== undefined) rejected("later transcript parts are outside this synthetic fixture's positive first-part path")
   return {

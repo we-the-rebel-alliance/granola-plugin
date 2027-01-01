@@ -100,6 +100,10 @@ async function loadDistributionCopy(root: string, name: string, instrument: bool
   return { mod, ...(observe === undefined ? {} : { observe }) }
 }
 
+function personalStateOf(state: unknown): unknown {
+  return (state as { readonly accounts: { readonly personal: unknown } }).accounts.personal
+}
+
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`
   if (typeof value === "object" && value !== null) {
@@ -976,6 +980,13 @@ test("unknown, malformed, foreign-server and wrong-alias calls are rejected with
     ["malformed attendee email domain", { ...base, tool: "create_meeting_note_from_transcript", arguments: { title: "Weekly sync", meeting_started_at: "2026-11-05T09:30:00Z", transcript: "Speaker A [00:00:00]: Hello.", attendees: [{ email: "a@b" }] } }],
     ["whitespace source meeting id", { ...base, tool: "create_meeting_note_from_transcript", arguments: { title: "Weekly sync", meeting_started_at: "2026-11-05T09:30:00Z", transcript: "Speaker A [00:00:00]: Hello.", source: { app: "wispr", meeting_id: "w 1" } } }],
     ["whitespace-only source app", { ...base, tool: "create_meeting_note_from_transcript", arguments: { title: "Weekly sync", meeting_started_at: "2026-11-05T09:30:00Z", transcript: "Speaker A [00:00:00]: Hello.", source: { app: "   ", meeting_id: "w-1" } } }],
+    ["whitespace-only note title", { ...base, tool: "create_meeting_note_from_transcript", arguments: { title: "   ", meeting_started_at: "2026-11-05T09:30:00Z", transcript: "Speaker A [00:00:00]: Hello." } }],
+    ["whitespace-only note transcript", { ...base, tool: "create_meeting_note_from_transcript", arguments: { title: "Weekly sync", meeting_started_at: "2026-11-05T09:30:00Z", transcript: " \n\t " } }],
+    ["whitespace-only attendee name", { ...base, tool: "create_meeting_note_from_transcript", arguments: { title: "Weekly sync", meeting_started_at: "2026-11-05T09:30:00Z", transcript: "Speaker A [00:00:00]: Hello.", attendees: [{ name: "   " }] } }],
+    ["padded source app", { ...base, tool: "create_meeting_note_from_transcript", arguments: { title: "Weekly sync", meeting_started_at: "2026-11-05T09:30:00Z", transcript: "Speaker A [00:00:00]: Hello.", source: { app: " wispr ", meeting_id: "w-1" } } }],
+    ["padded source meeting id", { ...base, tool: "create_meeting_note_from_transcript", arguments: { title: "Weekly sync", meeting_started_at: "2026-11-05T09:30:00Z", transcript: "Speaker A [00:00:00]: Hello.", source: { app: "wispr", meeting_id: " w-1 " } } }],
+    ["whitespace-only meeting platform", { ...base, tool: "create_meeting_note_from_transcript", arguments: { title: "Weekly sync", meeting_started_at: "2026-11-05T09:30:00Z", transcript: "Speaker A [00:00:00]: Hello.", meeting_platform: "   " } }],
+    ["whitespace-only transcript type", { ...base, tool: "create_meeting_note_from_transcript", arguments: { title: "Weekly sync", meeting_started_at: "2026-11-05T09:30:00Z", transcript: "Speaker A [00:00:00]: Hello.", transcript_type: "   " } }],
     ["backwards note times", { ...base, tool: "create_meeting_note_from_transcript", arguments: { title: "Weekly sync", meeting_started_at: "2026-11-05T09:30:00Z", meeting_ended_at: "2026-11-05T09:00:00Z", transcript: "Speaker A [00:00:00]: Hello." } }],
     ["equal note times", { ...base, tool: "create_meeting_note_from_transcript", arguments: { title: "Weekly sync", meeting_started_at: "2026-11-05T09:30:00Z", meeting_ended_at: "2026-11-05T09:30:00Z", transcript: "Speaker A [00:00:00]: Hello." } }],
   ]
@@ -1090,6 +1101,7 @@ test("a malformed or incomplete provider state is rejected before any mutation",
 
 test("attempts count separately from application when a repeat changes nothing", async () => {
   const { spec } = capture()
+  const transcript = "Speaker A [00:00:00]: Welcome to the weekly sync."
   const adapter = new FixtureAdapter(spec)
   const first = await adapter.call({
     server: "granola-work",
@@ -1098,8 +1110,20 @@ test("attempts count separately from application when a repeat changes nothing",
     arguments: { note_id: "m-02", folder_id: "fol-synthetic-01" },
   })
   assert.equal(first, '{"outcome":"added","note_id":"m-02","folder_id":"fol-synthetic-01"}')
-  const afterFirst = canonical(adapter.state)
-  assert.equal(adapter.effects.length, 1)
+  const expectedAdded = structuredClone(spec.state) as {
+    accounts: {
+      work: {
+        meetings: Record<string, Record<string, unknown>>
+        memberships: Record<string, unknown>[]
+      }
+      personal: unknown
+    }
+  }
+  expectedAdded.accounts.work.memberships.push({ folder_id: "fol-synthetic-01", note_id: "m-02" })
+  assert.equal(canonical(adapter.state), canonical(expectedAdded), "the first add records the exact complete state including siblings")
+  assert.deepEqual(adapter.effects, [
+    { operation: "add_note_to_folder", target: "fol-synthetic-01", account: "work", detail: { note_id: "m-02" } },
+  ])
   const second = await adapter.call({
     server: "granola-work",
     account: "work",
@@ -1107,9 +1131,11 @@ test("attempts count separately from application when a repeat changes nothing",
     arguments: { note_id: "m-02", folder_id: "fol-synthetic-01" },
   })
   assert.equal(second, '{"outcome":"already_in_folder","note_id":"m-02","folder_id":"fol-synthetic-01"}')
-  assert.equal(canonical(adapter.state), afterFirst, "the repeat leaves state unchanged")
+  assert.equal(canonical(adapter.state), canonical(expectedAdded), "the repeat leaves the complete state including siblings unchanged")
   assert.equal(adapter.attempts.length, 2, "both attempts are counted")
-  assert.equal(adapter.effects.length, 1, "only the application is recorded as an effect")
+  assert.deepEqual(adapter.effects, [
+    { operation: "add_note_to_folder", target: "fol-synthetic-01", account: "work", detail: { note_id: "m-02" } },
+  ])
 
   const created = await adapter.call({
     server: "granola-work",
@@ -1118,6 +1144,36 @@ test("attempts count separately from application when a repeat changes nothing",
     arguments: adapter.toolArguments("create_meeting_note_from_transcript"),
   })
   assert.equal(created, EXPECTED_TOOL_RESPONSE["create_meeting_note_from_transcript"])
+  const expectedCreated = structuredClone(expectedAdded) as {
+    accounts: {
+      work: {
+        meetings: Record<string, Record<string, unknown>>
+        memberships: Record<string, unknown>[]
+      }
+      personal: unknown
+    }
+  }
+  expectedCreated.accounts.work.meetings["m-created-01"] = {
+    id: "m-created-01",
+    title: "Weekly sync",
+    meeting_at: "2026-11-05T09:30:00Z",
+    url: "https://notes.granola.ai/d/m-created-01",
+    attended: true,
+    participants: [],
+    summary: "",
+    private_notes: "",
+    transcript,
+  }
+  assert.equal(canonical(adapter.state), canonical(expectedCreated), "the first create records the exact complete state including siblings")
+  assert.deepEqual(adapter.effects, [
+    { operation: "add_note_to_folder", target: "fol-synthetic-01", account: "work", detail: { note_id: "m-02" } },
+    {
+      operation: "create_meeting_note_from_transcript",
+      target: "m-created-01",
+      account: "work",
+      detail: { more_parts: false, transcript_chars: transcript.length },
+    },
+  ])
   const duplicate = await adapter.call({
     server: "granola-work",
     account: "work",
@@ -1126,7 +1182,18 @@ test("attempts count separately from application when a repeat changes nothing",
   })
   assert.equal(duplicate, '{"outcome":"already_imported","meeting_id":"m-created-01","url":"https://notes.granola.ai/d/m-created-01"}')
   assert.equal(adapter.attempts.length, 4)
-  assert.equal(adapter.effects.length, 2, "the duplicate create adds no second effect")
+  assert.equal(canonical(adapter.state), canonical(expectedCreated), "the duplicate create leaves the complete state including siblings unchanged")
+  assert.deepEqual(adapter.state, expectedCreated, "the duplicate create leaves both work and personal exact")
+  assert.deepEqual(personalStateOf(adapter.state), expectedCreated.accounts.personal, "the duplicate create leaves personal untouched")
+  assert.deepEqual(adapter.effects, [
+    { operation: "add_note_to_folder", target: "fol-synthetic-01", account: "work", detail: { note_id: "m-02" } },
+    {
+      operation: "create_meeting_note_from_transcript",
+      target: "m-created-01",
+      account: "work",
+      detail: { more_parts: false, transcript_chars: transcript.length },
+    },
+  ])
 
   const summary = new FixtureAdapter(spec)
   const started = await summary.call({
@@ -1136,8 +1203,15 @@ test("attempts count separately from application when a repeat changes nothing",
     arguments: { meeting_id: "m-01" },
   })
   assert.equal(started, '{"meeting_id":"m-01","outcome":"started"}')
-  const afterSummary = canonical(summary.state)
-  assert.equal(summary.effects.length, 1)
+  const expectedSummary = structuredClone(spec.state) as {
+    accounts: { work: { meetings: Record<string, Record<string, unknown>> }; personal: unknown }
+  }
+  expectedSummary.accounts.work.meetings["m-01"] = {
+    ...expectedSummary.accounts.work.meetings["m-01"],
+    summary_generation: { status: "started" },
+  }
+  assert.equal(canonical(summary.state), canonical(expectedSummary), "the first summary records the exact complete state including siblings")
+  assert.deepEqual(summary.effects, [{ operation: "generate_summary", target: "m-01", account: "work", detail: { status: "started" } }])
   const repeated = await summary.call({
     server: "granola-work",
     account: "work",
@@ -1145,9 +1219,10 @@ test("attempts count separately from application when a repeat changes nothing",
     arguments: { meeting_id: "m-01" },
   })
   assert.equal(repeated, '{"meeting_id":"m-01","outcome":"unchanged"}')
-  assert.equal(canonical(summary.state), afterSummary, "the repeated summary leaves state unchanged")
+  assert.equal(canonical(summary.state), canonical(expectedSummary), "the repeated summary leaves the complete state including siblings unchanged")
+  assert.deepEqual(personalStateOf(summary.state), expectedSummary.accounts.personal, "the repeated summary leaves personal untouched")
   assert.equal(summary.attempts.length, 2, "both summary attempts are counted")
-  assert.equal(summary.effects.length, 1, "the repeated summary records no second effect")
+  assert.deepEqual(summary.effects, [{ operation: "generate_summary", target: "m-01", account: "work", detail: { status: "started" } }])
 })
 
 test("missing effects, doubled effects, wrong routing and unrelated state changes fail the independent check", async () => {
