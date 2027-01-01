@@ -138,6 +138,7 @@ class FixtureProvider {
   state: Record<string, unknown>
   effects: StoredEffect[] = []
   attempts: Attempt[] = []
+  private armedFailure: string | undefined
 
   constructor(spec: SyntheticFixtureSpec) {
     this.spec = spec
@@ -148,6 +149,11 @@ class FixtureProvider {
     this.state = structuredClone(this.spec.state) as Record<string, unknown>
     this.effects = []
     this.attempts = []
+    this.armedFailure = undefined
+  }
+
+  armAppliedFailure(toolName: string): void {
+    this.armedFailure = toolName
   }
 
   async invoke(call: SyntheticMcpCall, method: string): Promise<string> {
@@ -164,6 +170,10 @@ class FixtureProvider {
       ),
       recordEffect: (effect) => {
         pending.push(structuredClone(effect))
+        if (this.armedFailure === call.tool) {
+          this.armedFailure = undefined
+          throw new Error("synthetic lost response after applied effect")
+        }
       },
     }
     const attempt: Attempt = { call: structuredClone(call), method, succeeded: false }
@@ -193,7 +203,7 @@ class FixtureProvider {
         input: { type: "object" },
         execute: async (input: unknown): Promise<{ readonly output: string }> => {
           const output = await this.invoke(
-            { server, account: alias, tool: tool.name, arguments: (input ?? {}) as Record<string, unknown> },
+            { server, account: alias, tool: tool.name, arguments: (input === undefined ? {} : input) as Record<string, unknown> },
             `tool:${tool.name}`,
           )
           return { output }
@@ -213,10 +223,24 @@ interface HostOptions {
   readonly exportDirectory: string
   readonly access?: string
   readonly storageWrites?: { readonly key: string; readonly value: unknown }[]
-  readonly mcpServers?: Readonly<Record<string, { readonly type: "remote"; readonly url: string; readonly oauth: false }>>
 }
 
-function vendorProxy(context: Plugin.Context, provider: FixtureProvider, options: HostOptions, servers: Map<string, unknown>): Plugin.Context {
+interface McpRegistration {
+  readonly name: string
+  readonly config: unknown
+}
+
+function vendorProxy(
+  context: Plugin.Context,
+  provider: FixtureProvider,
+  options: HostOptions,
+  routes: FixtureMcpRoutes,
+  registered: Map<string, unknown>,
+): Plugin.Context {
+  const rewrite = (name: string, config: unknown): unknown => {
+    if (typeof config !== "object" || config === null || Array.isArray(config)) return config
+    return { ...(config as Record<string, unknown>), url: routes.urlFor(name) }
+  }
   return new Proxy(context, {
     get(target, property) {
       if (property === "options") {
@@ -226,46 +250,44 @@ function vendorProxy(context: Plugin.Context, provider: FixtureProvider, options
         return new Proxy(target.mcp, {
           get(mcp, field) {
             if (field === "transform") {
-              return async (callback: (editor: unknown) => void | Promise<void>) => {
-                const added = new Set<string>()
-                const editor = {
-                  list: () => [...servers.entries()],
-                  get: (name: string) => servers.get(name),
-                  set: (name: string, config: unknown) => {
-                    servers.set(name, config)
-                    added.add(name)
-                  },
-                  update: (name: string, update: (config: Record<string, unknown>) => void) => {
-                    const current = servers.get(name)
-                    if (current === undefined) return
-                    const copy = structuredClone(current) as Record<string, unknown>
-                    update(copy)
-                    servers.set(name, copy)
-                  },
-                  remove: (name: string) => {
-                    servers.delete(name)
-                    added.delete(name)
-                  },
-                }
-                await callback(editor)
-                return {
-                  dispose: async () => {
-                    for (const name of added) servers.delete(name)
-                  },
-                }
-              }
+              return async (callback: (editor: unknown) => void) =>
+                target.mcp.transform((realEditor: unknown) => {
+                  const real = realEditor as {
+                    list: () => readonly [string, unknown][]
+                    get: (name: string) => unknown
+                    set: (name: string, config: unknown) => void
+                    update: (name: string, update: (config: Record<string, unknown>) => void) => void
+                    remove: (name: string) => void
+                  }
+                  const editor = {
+                    list: () => [...registered.entries()],
+                    get: (name: string) => registered.get(name),
+                    set: (name: string, config: unknown) => {
+                      registered.set(name, structuredClone(config))
+                      real.set(name, rewrite(name, config))
+                    },
+                    update: (name: string, update: (config: Record<string, unknown>) => void) => {
+                      real.update(name, (stored) => {
+                        const current = registered.get(name)
+                        const raw =
+                          typeof current === "object" && current !== null && !Array.isArray(current)
+                            ? (structuredClone(current) as Record<string, unknown>)
+                            : (structuredClone(stored) as Record<string, unknown>)
+                        update(raw)
+                        registered.set(name, raw)
+                        const rewritten = rewrite(name, raw) as Record<string, unknown>
+                        for (const key of Object.keys(stored)) delete stored[key]
+                        Object.assign(stored, rewritten)
+                      })
+                    },
+                    remove: (name: string) => {
+                      registered.delete(name)
+                      real.remove(name)
+                    },
+                  }
+                  callback(editor)
+                })
             }
-            if (field === "list") {
-              return async () => ({
-                data: [...servers.entries()].map(([name, config]) => ({
-                  name,
-                  integrationID: name,
-                  config,
-                  status: { status: "connected" },
-                })),
-              })
-            }
-            if (field === "reload") return async () => undefined
             const value = Reflect.get(mcp, field)
             return typeof value === "function" ? value.bind(mcp) : value
           },
@@ -305,31 +327,40 @@ async function openFixtureHost(project: string, provider: FixtureProvider, optio
   const entry = packedEntry()
   const { OpenCode } = await import("@opencode/sdk")
   const loaded = (await import(entry.url)) as { readonly default: Plugin.Plugin }
-  const servers = new Map<string, unknown>()
+  const routes = await startFixtureMcpRoutes(provider)
+  const registered = new Map<string, unknown>()
   let rawContext: Plugin.Context | undefined
   const plugin: Plugin.Plugin = {
     id: loaded.default.id,
     setup: async (context) => {
       rawContext = context
-      return loaded.default.setup(vendorProxy(context, provider, options, servers))
+      return loaded.default.setup(vendorProxy(context, provider, options, routes, registered))
     },
   }
-  const host = await OpenCode.create({
-    plugins: [plugin],
-    config: {
-      directory: project,
-      ...(options.mcpServers === undefined ? {} : { content: JSON.stringify({ mcp: { servers: options.mcpServers } }) }),
-    },
-    database: { path: join(project, ".opencode-host.db") },
-    app: { name: "opencode", version: "2.6.7" },
-    log: { level: "error", emit: () => undefined },
-  })
+  let host: Awaited<ReturnType<typeof OpenCode.create>>
+  try {
+    host = await OpenCode.create({
+      plugins: [plugin],
+      config: { directory: project },
+      database: { path: join(project, ".opencode-host.db") },
+      app: { name: "opencode", version: "2.6.7" },
+      log: { level: "error", emit: () => undefined },
+    })
+  } catch (error) {
+    await routes.close().catch(() => undefined)
+    throw error
+  }
   return {
     host,
-    servers,
+    routes,
+    registered: (): McpRegistration[] =>
+      [...registered.entries()]
+        .map(([name, config]) => ({ name, config }))
+        .sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0)),
     rawContext: () => rawContext,
     async close() {
-      await host.close()
+      await host.close().catch(() => undefined)
+      await routes.close()
     },
   }
 }
@@ -338,12 +369,13 @@ interface RawDispatch {
   readonly server: string
   readonly account: string
   readonly tool: string
-  readonly arguments: Record<string, unknown>
+  readonly arguments: unknown
 }
 
-interface RawMcpRoute {
-  readonly url: string
+interface FixtureMcpRoutes {
   readonly dispatched: RawDispatch[]
+  urlFor(serverName: string): string
+  call(serverName: string, toolName: string, args: unknown): Promise<string>
   close(): Promise<void>
 }
 
@@ -351,7 +383,7 @@ const RAW_TOOL_SCHEMA = {
   "~standard": {
     version: 1,
     vendor: "synthetic-fixture",
-    validate: (value: unknown) => ({ value: value ?? {} }),
+    validate: (value: unknown) => ({ value: value === undefined ? {} : value }),
     jsonSchema: {
       input: () => ({ type: "object", additionalProperties: true }),
       output: () => ({ type: "object", additionalProperties: true }),
@@ -359,32 +391,61 @@ const RAW_TOOL_SCHEMA = {
   },
 }
 
-/** A loopback MCP server exposing the fixture's tools through the real host's registered SDK raw route. */
-async function rawMcpRoute(provider: FixtureProvider, serverName: string, account: string): Promise<RawMcpRoute> {
+interface RouteEntry {
+  readonly handler: ReturnType<typeof createMcpHandler>
+  readonly serverName: string
+  readonly account: string
+}
+
+/** Loopback MCP servers exposed through the real host's registered SDK raw routes for every plugin alias. */
+async function startFixtureMcpRoutes(provider: FixtureProvider): Promise<FixtureMcpRoutes> {
   const dispatched: RawDispatch[] = []
-  const handler = createMcpHandler(() => {
-    const server = new McpServer({ name: serverName, version: "1.0.0" })
-    const registerTool = server.registerTool.bind(server) as unknown as (
-      name: string,
-      config: Record<string, unknown>,
-      callback: (args: unknown) => Promise<{ content: { type: "text"; text: string }[] }>,
-    ) => unknown
-    for (const tool of provider.spec.mcp?.tools ?? []) {
-      registerTool(tool.name, { description: `${tool.name} synthetic fixture`, inputSchema: RAW_TOOL_SCHEMA }, async (args: unknown) => {
-        const input = (args ?? {}) as Record<string, unknown>
-        dispatched.push({ server: serverName, account, tool: tool.name, arguments: structuredClone(input) })
-        const output = await provider.invoke(
-          { server: serverName, account, tool: tool.name, arguments: structuredClone(input) },
-          `mcp:${tool.name}`,
-        )
-        return { content: [{ type: "text" as const, text: output }] }
-      })
-    }
-    return server
-  })
+  const entries = new Map<string, RouteEntry>()
+  const accountFor = (serverName: string): string =>
+    serverName === `${PLUGIN}-work` ? "work" : serverName === `${PLUGIN}-personal` ? "personal" : serverName.replace(`${PLUGIN}-`, "")
+  const runTool = async (serverName: string, account: string, toolName: string, args: unknown): Promise<string> => {
+    const input = args === undefined ? {} : args
+    dispatched.push({ server: serverName, account, tool: toolName, arguments: structuredClone(input) })
+    return provider.invoke(
+      { server: serverName, account, tool: toolName, arguments: structuredClone(input) as Record<string, unknown> },
+      `mcp:${toolName}`,
+    )
+  }
+  const handlerFor = (serverName: string): RouteEntry => {
+    const existing = entries.get(serverName)
+    if (existing !== undefined) return existing
+    const account = accountFor(serverName)
+    const handler = createMcpHandler(() => {
+      const server = new McpServer({ name: serverName, version: "1.0.0" })
+      const registerTool = server.registerTool.bind(server) as unknown as (
+        name: string,
+        config: Record<string, unknown>,
+        callback: (args: unknown) => Promise<{ content: { type: "text"; text: string }[] }>,
+      ) => unknown
+      for (const tool of provider.spec.mcp?.tools ?? []) {
+        registerTool(tool.name, { description: `${tool.name} synthetic fixture`, inputSchema: RAW_TOOL_SCHEMA }, async (args: unknown) => {
+          const output = await runTool(serverName, account, tool.name, args)
+          return { content: [{ type: "text" as const, text: output }] }
+        })
+      }
+      return server
+    })
+    const entry = { handler, serverName, account }
+    entries.set(serverName, entry)
+    return entry
+  }
   let port = 0
   const server = createServer(async (request, response) => {
     try {
+      const url = request.url ?? "/"
+      const match = /^\/mcp\/([^/?#]+)/.exec(url)
+      if (match?.[1] === undefined) {
+        response.statusCode = 404
+        response.end("unknown synthetic MCP route")
+        return
+      }
+      const serverName = decodeURIComponent(match[1])
+      const entry = handlerFor(serverName)
       const chunks: Buffer[] = []
       for await (const chunk of request) chunks.push(Buffer.from(chunk))
       const headers = new Headers()
@@ -393,12 +454,12 @@ async function rawMcpRoute(provider: FixtureProvider, serverName: string, accoun
         for (const item of Array.isArray(value) ? value : [value]) headers.append(key, item)
       }
       const hasBody = request.method !== "GET" && request.method !== "HEAD"
-      const webRequest = new Request(`http://127.0.0.1:${port}${request.url ?? "/"}`, {
+      const webRequest = new Request(`http://127.0.0.1:${port}${url}`, {
         method: request.method ?? "GET",
         headers,
         ...(hasBody ? { body: Buffer.concat(chunks) } : {}),
       })
-      const webResponse = await handler.fetch(webRequest)
+      const webResponse = await entry.handler.fetch(webRequest)
       response.statusCode = webResponse.status
       for (const [key, value] of webResponse.headers) response.setHeader(key, value)
       if (webResponse.body === null) {
@@ -419,10 +480,11 @@ async function rawMcpRoute(provider: FixtureProvider, serverName: string, accoun
   assert.ok(address !== null && typeof address === "object")
   port = address.port
   return {
-    url: `http://127.0.0.1:${port}/mcp`,
     dispatched,
+    urlFor: (serverName) => `http://127.0.0.1:${port}/mcp/${encodeURIComponent(serverName)}`,
+    call: (serverName, toolName, args) => runTool(serverName, accountFor(serverName), toolName, args),
     close: async () => {
-      await handler.close()
+      for (const entry of entries.values()) await entry.handler.close()
       server.closeAllConnections()
       await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())))
     },
@@ -558,6 +620,7 @@ async function expectAsk(
     readonly resources?: readonly string[]
     readonly required?: boolean
     readonly account?: string
+    readonly input?: Record<string, unknown>
     readonly attempts?: readonly Attempt[]
     readonly attemptsBefore?: number
     readonly label?: string
@@ -575,6 +638,9 @@ async function expectAsk(
   assert.equal(request.save, undefined, `${options.label ?? action} saves no answer`)
   if (options.required === true) assert.equal(request.metadata?.required, true, `${options.label ?? action} asks freshly`)
   if (options.account !== undefined) assert.equal(request.metadata?.input?.["account"], options.account, `${options.label ?? action} names the account`)
+  if (options.input !== undefined) {
+    assert.deepEqual(request.metadata?.input, options.input, `${options.label ?? action} carries the exact permission input metadata`)
+  }
   if (options.attempts !== undefined && options.attemptsBefore !== undefined) {
     assert.equal(options.attempts.length, options.attemptsBefore, `${options.label ?? action} has no provider dispatch before the answer`)
   }
@@ -638,6 +704,171 @@ function canonical(value: unknown): string {
       .join(",")}}`
   }
   return JSON.stringify(value) ?? "undefined"
+}
+
+function xmlEscape(value: string): string {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")
+}
+
+interface FixtureMeeting {
+  readonly id: string
+  readonly title: string
+  readonly meeting_at: string
+  readonly url: string
+  readonly attended: boolean
+  readonly participants: readonly { readonly name?: string; readonly email?: string; readonly role?: string }[]
+  readonly attachments?: readonly { readonly id: string; readonly title: string }[]
+  readonly summary: string
+  readonly private_notes: string
+  readonly transcript: string
+}
+
+interface FixtureAccount {
+  readonly email: string
+  readonly plan: string
+  readonly workspace: { readonly id: string; readonly name: string }
+  readonly meetings: Record<string, FixtureMeeting>
+  readonly folders: Record<string, Record<string, unknown>>
+}
+
+function fixtureAccount(spec: SyntheticFixtureSpec, alias: string): FixtureAccount {
+  const account = (spec.state as unknown as { readonly accounts: Record<string, FixtureAccount | undefined> }).accounts[alias]
+  if (account === undefined) throw new Error(`the fixture state has no account ${alias}`)
+  return account
+}
+
+function expectedParticipantsXml(meeting: FixtureMeeting): string {
+  const items = meeting.participants
+    .map(
+      (person) =>
+        `<participant${person.name === undefined ? "" : ` name="${person.name.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")}"`}${person.email === undefined ? "" : ` email="${person.email.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")}"`}${person.role === undefined ? "" : ` role="${person.role.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")}"`} />`,
+    )
+    .join("")
+  return `<known_participants total="${meeting.participants.length}">${items}</known_participants>`
+}
+
+function expectedMeetingDetails(meeting: FixtureMeeting): string {
+  return [
+    `<meeting id="${xmlEscape(meeting.id)}" title="${xmlEscape(meeting.title)}" meeting_at="${xmlEscape(meeting.meeting_at)}" url="${xmlEscape(meeting.url)}">`,
+    expectedParticipantsXml(meeting),
+    `<summary>${xmlEscape(meeting.summary)}</summary>`,
+    `<private_notes>${xmlEscape(meeting.private_notes)}</private_notes>`,
+    "</meeting>",
+  ].join("\n")
+}
+
+/** An independent expectation for every read tool, computed from the captured fixture state and inputs. */
+function expectedReadOutput(spec: SyntheticFixtureSpec, alias: string, tool: string, args: Record<string, unknown>): string {
+  const account = fixtureAccount(spec, alias)
+  switch (tool) {
+    case "get_account_info":
+      return JSON.stringify({
+        email: account.email,
+        mcp_note_access: { scopes: ["personal", "public"] },
+        mcp_plan: account.plan,
+        workspace: account.workspace,
+      })
+    case "get_agent_brief":
+      return JSON.stringify({ brief: "Synthetic agent brief.", account: alias })
+    case "get_meeting_attachment": {
+      const meetingID = String(args["meeting_id"])
+      const meeting = account.meetings[meetingID]
+      if (meeting === undefined) throw new Error(`the fixture state has no meeting ${meetingID}`)
+      const attachmentID = args["attachment_id"] === undefined ? undefined : String(args["attachment_id"])
+      const selected = (meeting.attachments ?? []).filter((attachment) => attachmentID === undefined || attachment.id === attachmentID)
+      return JSON.stringify({
+        meeting_id: meetingID,
+        attachments: selected.map((attachment) => ({ id: attachment.id, meeting_id: meetingID, title: attachment.title })),
+      })
+    }
+    case "get_meeting_transcript": {
+      const meetingID = String(args["meeting_id"])
+      const meeting = account.meetings[meetingID]
+      if (meeting === undefined) return JSON.stringify({ meeting_id: meetingID, transcript: null, transcript_unavailable: "no_transcript" })
+      const offset = args["offset"] === undefined ? 0 : Number(args["offset"])
+      const maxChars = args["max_chars"] === undefined ? 80_000 : Number(args["max_chars"])
+      const transcript = meeting.transcript.slice(offset, offset + maxChars)
+      const nextOffset = offset + transcript.length
+      const truncated = nextOffset < meeting.transcript.length
+      return JSON.stringify({
+        meeting_id: meetingID,
+        title: meeting.title,
+        offset,
+        transcript,
+        total_chars: meeting.transcript.length,
+        truncated,
+        ...(truncated ? { next_offset: nextOffset } : {}),
+        ends_mid_utterance: false,
+      })
+    }
+    case "get_meetings": {
+      const ids = args["meeting_ids"] as readonly string[]
+      const found = ids.flatMap((id) => {
+        const meeting = account.meetings[id]
+        return meeting === undefined ? [] : [meeting]
+      })
+      return [
+        `<connected_user_email>${xmlEscape(account.email)}</connected_user_email>`,
+        "The connected user is not necessarily the note's creator.",
+        `<meetings_data count="${found.length}">`,
+        ...found.map(expectedMeetingDetails),
+        ...(found.length === 0 ? ["<not_found_hint>No synthetic meeting matched those IDs.</not_found_hint>"] : []),
+        "</meetings_data>",
+      ].join("\n")
+    }
+    case "list_meeting_folders": {
+      const offset = args["offset"] === undefined ? 0 : Number(args["offset"])
+      return JSON.stringify({ folders: offset === 0 ? Object.values(account.folders) : [] })
+    }
+    case "list_templates":
+      return JSON.stringify({ templates: [{ id: "tpl-synthetic-01", title: "Synthetic template" }] })
+    case "query_granola_meetings": {
+      const ids = args["document_ids"] === undefined ? Object.keys(account.meetings) : (args["document_ids"] as readonly string[])
+      return JSON.stringify({ answer: "Synthetic answer.", meeting_ids: ids.filter((id) => Object.hasOwn(account.meetings, id)) })
+    }
+    case "search_meetings": {
+      const from = Date.parse(String(args["from_date"]))
+      const to = Date.parse(String(args["to_date"]))
+      const attendedOnly = args["attended_only"] === true
+      const limit = args["limit"] === undefined ? 100 : Number(args["limit"])
+      const matching = Object.values(account.meetings)
+        .filter((meeting) => {
+          const time = Date.parse(meeting.meeting_at)
+          if (time < from || time > to) return false
+          if (attendedOnly && !meeting.attended) return false
+          return true
+        })
+        .sort((left, right) => Date.parse(right.meeting_at) - Date.parse(left.meeting_at) || (left.id < right.id ? 1 : left.id > right.id ? -1 : 0))
+      const cursor = args["cursor"] === undefined ? 0 : Number(String(args["cursor"]).slice(`search:${alias}:`.length))
+      const pageSize = Math.min(2, limit)
+      const page = matching.slice(cursor, cursor + pageSize)
+      const next = cursor + pageSize < matching.length ? cursor + pageSize : undefined
+      return [
+        `<meetings_data workspace_name="${xmlEscape(account.workspace.name)}" from="${xmlEscape(String(args["from_date"]))}" to="${xmlEscape(String(args["to_date"]))}" count="${page.length}">`,
+        ...page.map((meeting) => {
+          const date = `meeting_at="${xmlEscape(meeting.meeting_at)}"`
+          return `<meeting id="${xmlEscape(meeting.id)}" title="${xmlEscape(meeting.title)}" ${date}>${expectedParticipantsXml(meeting)}<summary>${xmlEscape(meeting.summary)}</summary></meeting>`
+        }),
+        `<pagination has_more="${next !== undefined ? "true" : "false"}" total_count="${matching.length}" completion_status="${next === undefined ? "complete" : "more_available"}"${next === undefined ? "" : ` next_cursor="search:${alias}:${next}"`} />`,
+        "</meetings_data>",
+      ].join("\n")
+    }
+    case "search_transcripts": {
+      const ids = args["meeting_ids"] === undefined ? Object.keys(account.meetings) : (args["meeting_ids"] as readonly string[])
+      const query = args["query"] === undefined ? undefined : String(args["query"]).toLowerCase()
+      const keywords = args["keywords"] === undefined ? undefined : String(args["keywords"]).toLowerCase()
+      const needle = query ?? keywords
+      const results = ids.flatMap((id) => {
+        const meeting = account.meetings[id]
+        if (meeting === undefined) return []
+        if (needle !== undefined && !meeting.transcript.toLowerCase().includes(needle)) return []
+        return [{ meeting_id: id, transcript: meeting.transcript }]
+      })
+      return JSON.stringify({ results })
+    }
+    default:
+      throw new Error(`no independent expected output for ${tool}`)
+  }
 }
 
 function valueAt(root: unknown, path: readonly string[]): { readonly present: boolean; readonly value: unknown } {
@@ -1177,7 +1408,7 @@ const WRITE_TOOL_BY_ACTION: Readonly<Record<string, string>> = {
   "granola.folder-remove": "remove_note_from_folder",
 }
 
-function expectedActionAttempts(action: ActionCase): unknown[] {
+function expectedActionAttempts(action: ActionCase, spec: SyntheticFixtureSpec): unknown[] {
   const previewCalls: { readonly tool: string; readonly arguments: Record<string, unknown> }[] = [
     { tool: "get_account_info", arguments: {} },
     ...(action.id === "granola.folder-add" || action.id === "granola.folder-remove"
@@ -1220,6 +1451,9 @@ function expectedActionAttempts(action: ActionCase): unknown[] {
     arguments: entry.arguments,
     method: `tool:${entry.tool}`,
     succeeded: true,
+    output:
+      RAW_MUTATION_RESPONSE[entry.tool] ??
+      expectedReadOutput(spec, "work", entry.tool, entry.arguments),
   }))
 }
 
@@ -1231,6 +1465,8 @@ function attemptTrace(attempts: readonly Attempt[]): unknown[] {
     arguments: attempt.call.arguments,
     method: attempt.method,
     succeeded: attempt.succeeded,
+    ...(attempt.output === undefined ? {} : { output: attempt.output }),
+    ...(attempt.error === undefined ? {} : { error: attempt.error }),
   }))
 }
 
@@ -1288,7 +1524,7 @@ function assertFullPage(
   return { cursor: record["cursor"] as string, asOf }
 }
 
-function eventAttempt(account: string, tool: string, args: Record<string, unknown>): unknown {
+function eventAttempt(account: string, tool: string, args: Record<string, unknown>, output: string): unknown {
   return {
     server: accountName(PLUGIN, account),
     account,
@@ -1296,6 +1532,7 @@ function eventAttempt(account: string, tool: string, args: Record<string, unknow
     arguments: args,
     method: `tool:${tool}`,
     succeeded: true,
+    output,
   }
 }
 
@@ -1326,6 +1563,7 @@ function expectedSearchWindows(startMs: number, endMs: number): Record<string, u
 }
 
 function assertEventAttempts(
+  spec: SyntheticFixtureSpec,
   attempts: readonly Attempt[],
   account: string,
   startMs: number,
@@ -1334,7 +1572,9 @@ function assertEventAttempts(
 ): void {
   assert.ok(attempts.length >= 2, "events_list probes and searches")
   assert.equal(attempts[0]?.call.tool, "get_account_info")
-  assert.deepEqual(attemptTrace(attempts.slice(0, 1)), [eventAttempt(account, "get_account_info", {})])
+  assert.deepEqual(attemptTrace(attempts.slice(0, 1)), [
+    eventAttempt(account, "get_account_info", {}, expectedReadOutput(spec, account, "get_account_info", {})),
+  ])
   const searchAttempts = attempts.filter((attempt) => attempt.call.tool === "search_meetings")
   assert.ok(searchAttempts.length >= 1, "events_list searches with the time filter")
   const lastSearch = searchAttempts.at(-1)
@@ -1365,9 +1605,20 @@ function assertEventAttempts(
     })
   }
   const expectedTrace = [
-    eventAttempt(account, "get_account_info", {}),
-    ...expectedSearch.map((args) => eventAttempt(account, "search_meetings", args)),
-    ...(expectDetails === undefined ? [] : [eventAttempt(account, "get_meetings", { meeting_ids: expectDetails, max_participants: 20, attachments: "none" })]),
+    eventAttempt(account, "get_account_info", {}, expectedReadOutput(spec, account, "get_account_info", {})),
+    ...expectedSearch.map((args) =>
+      eventAttempt(account, "search_meetings", args, expectedReadOutput(spec, account, "search_meetings", args)),
+    ),
+    ...(expectDetails === undefined
+      ? []
+      : [
+          eventAttempt(
+            account,
+            "get_meetings",
+            { meeting_ids: expectDetails, max_participants: 20, attachments: "none" },
+            expectedReadOutput(spec, account, "get_meetings", { meeting_ids: expectDetails, max_participants: 20, attachments: "none" }),
+          ),
+        ]),
   ]
   assert.deepEqual(attemptTrace(attempts), expectedTrace, "exact ordered events_list attempt trace")
 }
@@ -1495,7 +1746,7 @@ test(
           assert.deepEqual(personalState(provider.state), personalState(initial), `${action.commit} leaves personal isolated`)
           assert.deepEqual(snapshotTree(exportDirectory), treeBefore, `${action.commit} changes no local filesystem entry`)
         }
-        const expectedAttempts = expectedActionAttempts(action)
+        const expectedAttempts = expectedActionAttempts(action, spec)
         assert.deepEqual(attemptTrace(provider.attempts), expectedAttempts, `${action.commit} exact ordered provider attempt trace`)
         assert.equal(
           provider.attempts.some((attempt) => attempt.succeeded !== true || attempt.output === undefined),
@@ -1561,26 +1812,22 @@ test(
       if (!first.ok) return
       const firstPage = (first.value as { readonly output?: unknown }).output
       const firstCursor = assertFullPage(firstPage, expectedWorkEvents.slice(0, 2), true, { before: beforeFirst, after: afterFirst }).cursor
+      const firstSearchArgs = {
+        from_date: "2026-09-28T00:00:00.000Z",
+        to_date: "2026-10-05T00:00:00.000Z",
+        attended_only: true,
+        limit: 100,
+        max_participants: 20,
+      }
+      const secondSearchArgs = { ...firstSearchArgs, cursor: "search:work:2" }
+      const detailsArgs = { meeting_ids: ["m-01", "m-02"], max_participants: 20, attachments: "none" }
       assert.deepEqual(
         attemptTrace(provider.attempts),
         [
-          eventAttempt("work", "get_account_info", {}),
-          eventAttempt("work", "search_meetings", {
-            from_date: "2026-09-28T00:00:00.000Z",
-            to_date: "2026-10-05T00:00:00.000Z",
-            attended_only: true,
-            limit: 100,
-            max_participants: 20,
-          }),
-          eventAttempt("work", "search_meetings", {
-            from_date: "2026-09-28T00:00:00.000Z",
-            to_date: "2026-10-05T00:00:00.000Z",
-            attended_only: true,
-            limit: 100,
-            max_participants: 20,
-            cursor: "search:work:2",
-          }),
-          eventAttempt("work", "get_meetings", { meeting_ids: ["m-01", "m-02"], max_participants: 20, attachments: "none" }),
+          eventAttempt("work", "get_account_info", {}, expectedReadOutput(spec, "work", "get_account_info", {})),
+          eventAttempt("work", "search_meetings", firstSearchArgs, expectedReadOutput(spec, "work", "search_meetings", firstSearchArgs)),
+          eventAttempt("work", "search_meetings", secondSearchArgs, expectedReadOutput(spec, "work", "search_meetings", secondSearchArgs)),
+          eventAttempt("work", "get_meetings", detailsArgs, expectedReadOutput(spec, "work", "get_meetings", detailsArgs)),
         ],
         "first page exact ordered attempts and fixed time filter",
       )
@@ -1601,7 +1848,7 @@ test(
       const secondPage = (second.value as { readonly output?: unknown }).output
       const secondCursor = assertFullPage(secondPage, expectedWorkEvents.slice(2), false, { before: beforeSecond, after: afterSecond }).cursor
       assert.notEqual(secondCursor, firstCursor, "the continuation advances to a distinct cursor")
-      assertEventAttempts(provider.attempts, "work", Date.parse("2026-10-02T14:30:00.000Z"), ["m-03"], { before: beforeSecond, after: afterSecond })
+      assertEventAttempts(spec, provider.attempts, "work", Date.parse("2026-10-02T14:30:00.000Z"), ["m-03"], { before: beforeSecond, after: afterSecond })
       assert.equal(provider.effects.length, 0)
       assert.equal(canonical(provider.state), initialState, "continuation changes no state")
       await host.close()
@@ -1619,7 +1866,7 @@ test(
       const finalPage = (final.value as { readonly output?: unknown }).output
       const finalCursor = assertFullPage(finalPage, [], false, { before: beforeFinal, after: afterFinal }).cursor
       assert.notEqual(finalCursor, secondCursor, "the empty continuation settles at its own final cursor")
-      assertEventAttempts(provider.attempts, "work", Date.parse("2026-10-03T16:00:00.000Z"), undefined, { before: beforeFinal, after: afterFinal })
+      assertEventAttempts(spec, provider.attempts, "work", Date.parse("2026-10-03T16:00:00.000Z"), undefined, { before: beforeFinal, after: afterFinal })
       assert.equal(provider.effects.length, 0)
       assert.equal(canonical(provider.state), initialState, "the empty continuation changes no state")
 
@@ -1628,7 +1875,11 @@ test(
       const crossed = await rpcCall(host, project, session.id, "events_list", { source: "granola", account: "personal", cursor: firstCursor, limit: 2 })
       assert.equal(crossed.ok, false, "another alias cannot use work's cursor")
       if (!crossed.ok) assert.match(String(crossed.error), /CURSOR_INVALID/)
-      assert.deepEqual(attemptTrace(provider.attempts), [eventAttempt("personal", "get_account_info", {})], "wrong-alias refusal probes only its own account")
+      assert.deepEqual(
+        attemptTrace(provider.attempts),
+        [eventAttempt("personal", "get_account_info", {}, expectedReadOutput(spec, "personal", "get_account_info", {}))],
+        "wrong-alias refusal probes only its own account",
+      )
       assert.equal(provider.effects.length, 0)
       assert.equal(canonical(provider.state), initialState, "wrong-alias refusal changes no state")
       await host.close()
@@ -1643,7 +1894,11 @@ test(
       const wrongOwner = await rpcCall(host, project, session.id, "events_list", { source: "granola", account: "work", cursor: firstCursor, limit: 2 })
       assert.equal(wrongOwner.ok, false, "a different provider owner cannot continue the cursor")
       if (!wrongOwner.ok) assert.match(String(wrongOwner.error), /CURSOR_INVALID/)
-      assert.deepEqual(attemptTrace(provider.attempts), [eventAttempt("work", "get_account_info", {})], "wrong-owner refusal stops after the fresh owner probe")
+      assert.deepEqual(
+        attemptTrace(provider.attempts),
+        [eventAttempt("work", "get_account_info", {}, expectedReadOutput({ ...spec, state: provider.state } as SyntheticFixtureSpec, "work", "get_account_info", {}))],
+        "wrong-owner refusal stops after the fresh owner probe",
+      )
       assert.equal(provider.effects.length, 0)
       assert.equal(canonical(provider.state), canonical(swappedState), "wrong-owner refusal changes no state")
     } finally {
@@ -1678,9 +1933,7 @@ async function rawMutationTool(host: FixtureHost, toolName: string): Promise<Raw
   const action = toolAction("granola-work", toolName)
   for (const deadline = Date.now() + 30_000; Date.now() < deadline; ) {
     const tools = (await raw.tool.list()) as readonly RawTool[]
-    const found = tools.find(
-      (entry) => entry.id === action || entry.id === `granola-work_${toolName}` || (entry.name === toolName && entry.id?.includes("granola") === true),
-    )
+    const found = tools.find((entry) => entry.id === action || entry.id === `granola-work_${toolName}`)
     if (found?.execute !== undefined) return found
     await sleep(50)
   }
@@ -1691,7 +1944,7 @@ function rawExecute(
   tool: RawTool,
   sessionID: string,
   callID: string,
-  args: Record<string, unknown>,
+  args: unknown,
 ): Promise<{ readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly error: unknown }> {
   let pending: Promise<unknown>
   try {
@@ -1726,13 +1979,62 @@ function expectedRegisterConfig(alias: string): { readonly name: string; readonl
   return { name: accountName(PLUGIN, alias), config: EXPECTED_REMOTE_CONFIG }
 }
 
-function assertRegistrations(servers: ReadonlyMap<string, unknown>, aliases: readonly string[]): void {
+function expectedIntegrationID(host: FixtureHost, serverName: string): string {
+  return `mcp_${createHash("sha1").update(`${serverName}\0${host.routes.urlFor(serverName)}`).digest("hex").slice(0, 16)}`
+}
+
+interface HostMcpEntry {
+  readonly name: string
+  readonly integrationID?: string
+  readonly status?: { readonly status?: string; readonly error?: string }
+}
+
+async function waitMcpConnected(host: FixtureHost, project: string, aliases: readonly string[]): Promise<readonly HostMcpEntry[]> {
+  const expectedNames = aliases.map((alias) => accountName(PLUGIN, alias)).sort()
+  for (const deadline = Date.now() + 60_000; Date.now() < deadline; ) {
+    const listed = (await host.host.mcp.list({ location: { directory: project } })) as { readonly data: readonly HostMcpEntry[] }
+    const entries = listed.data.filter((entry) => entry.name === PLUGIN || entry.name.startsWith(`${PLUGIN}-`))
+    if (
+      entries.length === expectedNames.length &&
+      entries.every((entry, index) => entry.name === expectedNames[index] && entry.status?.status === "connected")
+    ) {
+      return entries
+    }
+    await sleep(50)
+  }
+  throw new Error(`the real host did not connect the expected MCP servers ${expectedNames.join(", ")}`)
+}
+
+async function assertRegistrations(host: FixtureHost, project: string, aliases: readonly string[]): Promise<void> {
   const expected = aliases.map(expectedRegisterConfig).sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0))
   assert.deepEqual(
-    [...servers.entries()].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
-    expected.map((entry) => [entry.name, entry.config]),
-    "the complete set of MCP server registrations is exact",
+    host.registered(),
+    expected,
+    "the complete set of raw MCP server registrations and configs is exact",
   )
+  const listed = await waitMcpConnected(host, project, aliases)
+  assert.deepEqual(
+    listed.map((entry) => entry.name),
+    expected.map((entry) => entry.name),
+    "the real SDK reports the full set of registered Granola server identities",
+  )
+  for (const entry of listed) {
+    assert.equal(entry.status?.status, "connected", `${entry.name} is connected over its real registration`)
+    assert.equal(entry.integrationID, expectedIntegrationID(host, entry.name), `${entry.name} has the exact real host integration identity`)
+  }
+}
+
+function expectedAccountsAnswer(
+  host: FixtureHost,
+  aliases: readonly string[],
+): { readonly accounts: readonly Record<string, unknown>[]; readonly trust: "untrusted" } {
+  return {
+    accounts: aliases.map((alias) => {
+      const server = accountName(PLUGIN, alias)
+      return { account: alias, server, integrationID: expectedIntegrationID(host, server), active: true }
+    }),
+    trust: "untrusted",
+  }
 }
 
 test(
@@ -1744,18 +2046,16 @@ test(
     const provider = new FixtureProvider(spec)
     const exportDirectory = join(realpathSync(project), "granola-export")
     const storageWrites: { readonly key: string; readonly value: unknown }[] = []
-    const route = await rawMcpRoute(provider, "granola-work", "work")
     const seen: SeenAsks = { ids: new Set() }
     let host = await openFixtureHost(project, provider, {
       exportDirectory,
       storageWrites,
-      mcpServers: { "granola-work": { type: "remote", url: route.url, oauth: false } },
     })
     try {
       await waitActive(host, project)
       for (const tool of (spec.mcp?.tools ?? []).filter((entry) => entry.mutating === true)) {
         provider.reset()
-        route.dispatched.length = 0
+        host.routes.dispatched.length = 0
         const initial = structuredClone(provider.state)
         const action = toolAction("granola-work", tool.name)
         const personalAction = toolAction("granola-personal", tool.name)
@@ -1772,13 +2072,13 @@ test(
           attemptsBefore: 0,
           label: `${tool.name} declined`,
         })
-        assert.equal(route.dispatched.length, 0, `${tool.name} asks before any raw dispatch`)
+        assert.equal(host.routes.dispatched.length, 0, `${tool.name} asks before any raw dispatch`)
         await host.host.permission.reply({ sessionID: session.id, requestID: deniedAsk.id, decision: "reject" })
         const denied = await deniedPending
         assert.equal(denied.ok, false, `${tool.name} denial refuses`)
         if (!denied.ok) assert.match(String(denied.error), /Tool\.Error|PERMISSION_DENIED|Declined|denied|reject/i)
         assert.equal(provider.attempts.length, 0, `${tool.name} denial reaches no provider call`)
-        assert.equal(route.dispatched.length, 0, `${tool.name} denial reaches no raw dispatch`)
+        assert.equal(host.routes.dispatched.length, 0, `${tool.name} denial reaches no raw dispatch`)
         assert.equal(provider.effects.length, 0, `${tool.name} denial records no effect`)
         assert.equal(canonical(provider.state), canonical(initial), `${tool.name} denial changes no state`)
 
@@ -1789,7 +2089,7 @@ test(
           attemptsBefore: 0,
           label: `${tool.name} approval`,
         })
-        assert.equal(route.dispatched.length, 0, `${tool.name} approval waits before any dispatch`)
+        assert.equal(host.routes.dispatched.length, 0, `${tool.name} approval waits before any dispatch`)
         await host.host.permission.reply({ sessionID: session.id, requestID: approvedAsk.id, decision: "once" })
         const approved = await approvedPending
         assert.equal(approved.ok, true, `${tool.name} approved raw route succeeds`)
@@ -1801,10 +2101,20 @@ test(
           { output: JSON.parse(expectedOutput), content: [{ type: "text", text: expectedOutput }] },
           `${tool.name} exact evaluated raw output`,
         )
-        assert.deepEqual(route.dispatched, [{ server: "granola-work", account: "work", tool: tool.name, arguments: args }], `${tool.name} dispatches exactly once with caller arguments`)
+        assert.deepEqual(host.routes.dispatched, [{ server: "granola-work", account: "work", tool: tool.name, arguments: args }], `${tool.name} dispatches exactly once with caller arguments`)
         assert.deepEqual(
           attemptTrace(provider.attempts),
-          [{ server: "granola-work", account: "work", tool: tool.name, arguments: args, method: `mcp:${tool.name}`, succeeded: true }],
+          [
+            {
+              server: "granola-work",
+              account: "work",
+              tool: tool.name,
+              arguments: args,
+              method: `mcp:${tool.name}`,
+              succeeded: true,
+              output: expectedOutput,
+            },
+          ],
           `${tool.name} provider boundary trace is exact`,
         )
         assert.equal(provider.effects.length, 1, `${tool.name} records one effect`)
@@ -1828,21 +2138,71 @@ test(
           attemptsBefore: 1,
           label: `${tool.name} denied replay`,
         })
-        assert.equal(route.dispatched.length, 1, `${tool.name} replay waits before any second dispatch`)
+        assert.equal(host.routes.dispatched.length, 1, `${tool.name} replay waits before any second dispatch`)
         await host.host.permission.reply({ sessionID: session.id, requestID: replayAsk.id, decision: "reject" })
         const replayed = await replayPending
         assert.equal(replayed.ok, false, `${tool.name} denied replay refuses`)
         if (!replayed.ok) assert.match(String(replayed.error), /Tool\.Error|PERMISSION_DENIED|Declined|denied|reject/i)
         assert.equal(provider.attempts.length, 1, `${tool.name} denied replay makes no second provider attempt`)
-        assert.equal(route.dispatched.length, 1, `${tool.name} denied replay makes no second raw dispatch`)
+        assert.equal(host.routes.dispatched.length, 1, `${tool.name} denied replay makes no second raw dispatch`)
         assert.equal(provider.effects.length, 1, `${tool.name} denied replay records no second effect`)
         assert.equal(canonical(provider.state), canonical(afterApply), `${tool.name} denied replay changes no state`)
+      }
+
+      const readTools = (spec.mcp?.tools ?? []).filter((entry) => entry.mutating === false)
+      assert.equal(readTools.length, 10, "the fixture declares all ten read tools")
+      for (const tool of readTools) {
+        provider.reset()
+        host.routes.dispatched.length = 0
+        const initial = structuredClone(provider.state)
+        const action = toolAction("granola-work", tool.name)
+        const args = structuredClone(tool.arguments ?? {}) as Record<string, unknown>
+        const session = await openSession(host, project)
+        const rawTool = await rawMutationTool(host, tool.name)
+        assert.ok(rawTool.id === action || rawTool.id === `granola-work_${tool.name}`, `${tool.name} uses the registered granola-work read route`)
+        const expectedOutput = expectedReadOutput(spec, "work", tool.name, args)
+        const result = await rawExecute(rawTool, session.id, `call_read_${tool.name}`, args)
+        assert.equal(result.ok, true, `${tool.name} positive read route succeeds`)
+        if (!result.ok) continue
+        let evaluatedOutput: unknown
+        try {
+          evaluatedOutput = JSON.parse(expectedOutput)
+        } catch {
+          evaluatedOutput = expectedOutput
+        }
+        assert.deepEqual(
+          result.value,
+          { output: evaluatedOutput, content: [{ type: "text", text: expectedOutput }] },
+          `${tool.name} exact evaluated read output`,
+        )
+        assert.deepEqual(
+          host.routes.dispatched,
+          [{ server: "granola-work", account: "work", tool: tool.name, arguments: args }],
+          `${tool.name} read dispatches exactly once with caller arguments`,
+        )
+        assert.deepEqual(
+          attemptTrace(provider.attempts),
+          [
+            {
+              server: "granola-work",
+              account: "work",
+              tool: tool.name,
+              arguments: args,
+              method: `mcp:${tool.name}`,
+              succeeded: true,
+              output: expectedOutput,
+            },
+          ],
+          `${tool.name} read provider boundary trace is exact`,
+        )
+        assert.equal(provider.effects.length, 0, `${tool.name} read records no effect`)
+        assert.equal(canonical(provider.state), canonical(initial), `${tool.name} read changes no state`)
       }
 
       provider.reset()
       provider.attempts = []
       provider.effects = []
-      route.dispatched.length = 0
+      host.routes.dispatched.length = 0
       const mutationSession = await openSession(host, project)
       const titleTool = await rawMutationTool(host, "update_meeting_title")
       const attachmentTool = await rawMutationTool(host, "get_meeting_attachment")
@@ -1869,7 +2229,7 @@ test(
         attemptsBefore: 1,
         label: "title applied after refusal",
       })
-      assert.equal(route.dispatched.length, 1, "the failed attempt dispatched once and nothing else before approval")
+      assert.equal(host.routes.dispatched.length, 1, "the failed attempt dispatched once and nothing else before approval")
       await host.host.permission.reply({ sessionID: mutationSession.id, requestID: appliedAsk.id, decision: "once" })
       const appliedResult = await appliedPending
       assert.equal(appliedResult.ok, true, "the applied title route succeeds")
@@ -1957,7 +2317,7 @@ test(
         ],
         "the full boundary request trace keeps refusals before and after the applied write plus the unchanged repeat",
       )
-      assert.deepEqual(route.dispatched, [
+      assert.deepEqual(host.routes.dispatched, [
         { server: "granola-work", account: "work", tool: "update_meeting_title", arguments: { meeting_id: "m-01", title: null } },
         { server: "granola-work", account: "work", tool: "update_meeting_title", arguments: appliedTitle },
         { server: "granola-work", account: "work", tool: "update_meeting_title", arguments: { meeting_id: "m-01", title: "Kickoff, renamed", extra: true } },
@@ -1968,49 +2328,73 @@ test(
       provider.reset()
       provider.attempts = []
       provider.effects = []
-      const session = await openSession(host, project)
-      const raw = host.rawContext()
+      host.routes.dispatched.length = 0
+      let session = await openSession(host, project)
+      let raw = host.rawContext()
       assert.ok(raw !== undefined, "the real host context is captured")
-      const baseAccountsAnswer = {
-        accounts: [
-          { account: "work", server: "granola-work", integrationID: "granola-work", active: true },
-          { account: "personal", server: "granola-personal", integrationID: "granola-personal", active: true },
-        ],
-        trust: "untrusted",
+      const staticAliases = ["work", "personal"] as const
+      const dynamicAliases = ["work", "personal", "dynamic"] as const
+      const assertSnapshot = async (aliases: readonly string[], stored: unknown, label: string): Promise<void> => {
+        const currentRaw = host.rawContext()
+        assert.ok(currentRaw !== undefined, `${label}: real host raw context exists`)
+        assert.deepEqual(await currentRaw.storage.get(DYNAMIC_ACCOUNTS_STORAGE_KEY), stored, `${label}: persisted storage is exact`)
+        await assertRegistrations(host, project, aliases)
+        const listed = await rpcCall(host, project, session.id, "accounts_list", {})
+        assert.equal(listed.ok, true, `${label}: accounts_list succeeds`)
+        if (listed.ok) {
+          assert.deepEqual(
+            (listed.value as { readonly output?: unknown }).output,
+            expectedAccountsAnswer(host, aliases),
+            `${label}: complete alias list is exact`,
+          )
+        }
+        assert.equal(provider.attempts.length, 0, `${label}: no provider tool was called`)
+        assert.equal(provider.effects.length, 0, `${label}: no provider effect was recorded`)
+        assert.deepEqual(host.routes.dispatched, [], `${label}: no raw MCP route was dispatched`)
       }
-      const beforeList = await rpcCall(host, project, session.id, "accounts_list", {})
-      assert.equal(beforeList.ok, true)
-      if (!beforeList.ok) return
-      assert.deepEqual((beforeList.value as { readonly output?: unknown }).output, baseAccountsAnswer, "complete initial alias list")
-      const storedBefore = await raw.storage.get(DYNAMIC_ACCOUNTS_STORAGE_KEY)
-      assert.equal(storedBefore, undefined, "no dynamic account storage exists initially")
-      assertRegistrations(host.servers, ["work", "personal"])
+      await assertSnapshot(staticAliases, undefined, "initial accounts")
+      assert.equal(storageWrites.filter((write) => write.key === DYNAMIC_ACCOUNTS_STORAGE_KEY).length, 0)
 
       const addDeclined = rpcCall(host, project, session.id, "accounts_add", { alias: "dynamic", label: "Synthetic extra account" })
       const addDeniedAsk = await expectAsk(host, project, session.id, "granola.accounts_add", addDeclined, seen, {
         resources: ["default:*"],
+        required: true,
+        account: "default",
+        input: { account: "default", alias: "dynamic", label: "Synthetic extra account" },
         attempts: provider.attempts,
         attemptsBefore: 0,
         label: "accounts_add declined",
       })
+      assert.equal(addDeniedAsk.metadata?.input?.["alias"], "dynamic")
+      await assertSnapshot(staticAliases, undefined, "accounts_add declined before approval")
       await host.host.permission.reply({ sessionID: session.id, requestID: addDeniedAsk.id, decision: "reject" })
       const addDenied = await addDeclined
       assert.equal(addDenied.ok, false, "declined accounts_add changes nothing")
       if (!addDenied.ok) assert.match(String(addDenied.error), /PERMISSION_DENIED|Declined|denied|reject/i)
-      assert.equal(await raw.storage.get(DYNAMIC_ACCOUNTS_STORAGE_KEY), undefined, "declined add writes no storage")
-      const afterDeclinedList = await rpcCall(host, project, session.id, "accounts_list", {})
-      assert.equal(afterDeclinedList.ok, true)
-      if (afterDeclinedList.ok) assert.deepEqual((afterDeclinedList.value as { readonly output?: unknown }).output, baseAccountsAnswer)
-      assertRegistrations(host.servers, ["work", "personal"])
+      await assertSnapshot(staticAliases, undefined, "accounts_add declined after refusal")
+      assert.equal(storageWrites.filter((write) => write.key === DYNAMIC_ACCOUNTS_STORAGE_KEY).length, 0)
+
+      await host.close()
+      host = await openFixtureHost(project, provider, { exportDirectory, storageWrites })
+      await waitActive(host, project)
+      session = await openSession(host, project)
+      raw = host.rawContext()
+      assert.ok(raw !== undefined)
+      await assertSnapshot(staticAliases, undefined, "accounts_add refusal after reopening")
       assert.equal(storageWrites.filter((write) => write.key === DYNAMIC_ACCOUNTS_STORAGE_KEY).length, 0)
 
       const addPending = rpcCall(host, project, session.id, "accounts_add", { alias: "dynamic", label: "Synthetic extra account" })
       const addAsk = await expectAsk(host, project, session.id, "granola.accounts_add", addPending, seen, {
         resources: ["default:*"],
+        required: true,
+        account: "default",
+        input: { account: "default", alias: "dynamic", label: "Synthetic extra account" },
         attempts: provider.attempts,
         attemptsBefore: 0,
         label: "accounts_add approved",
       })
+      assert.equal(addAsk.metadata?.input?.["alias"], "dynamic")
+      await assertSnapshot(staticAliases, undefined, "accounts_add approved before approval")
       await host.host.permission.reply({ sessionID: session.id, requestID: addAsk.id, decision: "once" })
       const added = await addPending
       assert.equal(added.ok, true, added.ok ? "" : String(added.error))
@@ -2026,67 +2410,63 @@ test(
       assert.ok(Number.isFinite(Date.parse(String(addOutput["addedAt"]))))
       const storedAfterAdd = [{ alias: "dynamic", label: "Synthetic extra account", addedAt: addOutput["addedAt"] }]
       assert.deepEqual(await raw.storage.get(DYNAMIC_ACCOUNTS_STORAGE_KEY), storedAfterAdd, "persisted dynamic account shape is exact")
-      assertRegistrations(host.servers, ["work", "personal", "dynamic"])
-      const dynamicAccountsAnswer = {
-        accounts: [
-          ...baseAccountsAnswer.accounts,
-          { account: "dynamic", server: "granola-dynamic", integrationID: "granola-dynamic", active: true },
-        ],
-        trust: "untrusted",
-      }
-      const duringList = await rpcCall(host, project, session.id, "accounts_list", {})
-      assert.equal(duringList.ok, true)
-      if (!duringList.ok) return
-      assert.deepEqual((duringList.value as { readonly output?: unknown }).output, dynamicAccountsAnswer, "complete alias list includes the exact extra alias")
+      await assertSnapshot(dynamicAliases, storedAfterAdd, "accounts_add approved")
       assert.deepEqual(storageWrites.filter((write) => write.key === DYNAMIC_ACCOUNTS_STORAGE_KEY), [
         { key: DYNAMIC_ACCOUNTS_STORAGE_KEY, value: storedAfterAdd },
       ])
-      assert.equal(provider.attempts.length, 0, "approved accounts_add makes no provider call")
-      assert.equal(provider.effects.length, 0)
 
       await host.close()
-      host = await openFixtureHost(project, provider, {
-        exportDirectory,
-        storageWrites,
-        mcpServers: { "granola-work": { type: "remote", url: route.url, oauth: false } },
-      })
+      host = await openFixtureHost(project, provider, { exportDirectory, storageWrites })
       await waitActive(host, project)
-      const afterRestartRaw = host.rawContext()
-      assert.ok(afterRestartRaw !== undefined)
-      assert.deepEqual(await afterRestartRaw.storage.get(DYNAMIC_ACCOUNTS_STORAGE_KEY), storedAfterAdd, "storage survives restart exactly")
-      assertRegistrations(host.servers, ["work", "personal", "dynamic"])
-      const restartedSession = await openSession(host, project)
-      const restartedList = await rpcCall(host, project, restartedSession.id, "accounts_list", {})
-      assert.equal(restartedList.ok, true)
-      if (!restartedList.ok) return
-      assert.deepEqual((restartedList.value as { readonly output?: unknown }).output, dynamicAccountsAnswer, "complete alias list survives restart with the extra alias")
+      session = await openSession(host, project)
+      raw = host.rawContext()
+      assert.ok(raw !== undefined)
+      await assertSnapshot(dynamicAliases, storedAfterAdd, "accounts_add after reopening")
+      assert.deepEqual(storageWrites.filter((write) => write.key === DYNAMIC_ACCOUNTS_STORAGE_KEY), [
+        { key: DYNAMIC_ACCOUNTS_STORAGE_KEY, value: storedAfterAdd },
+      ])
 
-      const removeDeclined = rpcCall(host, project, restartedSession.id, "accounts_remove", { alias: "dynamic" })
-      const removeDeniedAsk = await expectAsk(host, project, restartedSession.id, "granola.accounts_remove", removeDeclined, seen, {
+      const removeDeclined = rpcCall(host, project, session.id, "accounts_remove", { alias: "dynamic" })
+      const removeDeniedAsk = await expectAsk(host, project, session.id, "granola.accounts_remove", removeDeclined, seen, {
         resources: ["default:*"],
+        required: true,
+        account: "default",
+        input: { account: "default", alias: "dynamic" },
         attempts: provider.attempts,
         attemptsBefore: 0,
         label: "accounts_remove declined",
       })
-      await host.host.permission.reply({ sessionID: restartedSession.id, requestID: removeDeniedAsk.id, decision: "reject" })
+      assert.equal(removeDeniedAsk.metadata?.input?.["alias"], "dynamic")
+      await assertSnapshot(dynamicAliases, storedAfterAdd, "accounts_remove declined before approval")
+      await host.host.permission.reply({ sessionID: session.id, requestID: removeDeniedAsk.id, decision: "reject" })
       const removeDenied = await removeDeclined
       assert.equal(removeDenied.ok, false, "declined accounts_remove keeps the dynamic account")
       if (!removeDenied.ok) assert.match(String(removeDenied.error), /PERMISSION_DENIED|Declined|denied|reject/i)
-      assert.deepEqual(await afterRestartRaw.storage.get(DYNAMIC_ACCOUNTS_STORAGE_KEY), storedAfterAdd)
-      assertRegistrations(host.servers, ["work", "personal", "dynamic"])
-      const afterRemoveDeclinedList = await rpcCall(host, project, restartedSession.id, "accounts_list", {})
-      assert.equal(afterRemoveDeclinedList.ok, true)
-      if (afterRemoveDeclinedList.ok) assert.deepEqual((afterRemoveDeclinedList.value as { readonly output?: unknown }).output, dynamicAccountsAnswer)
+      await assertSnapshot(dynamicAliases, storedAfterAdd, "accounts_remove declined after refusal")
       assert.equal(storageWrites.filter((write) => write.key === DYNAMIC_ACCOUNTS_STORAGE_KEY).length, 1, "declined removal writes no storage")
 
-      const removePending = rpcCall(host, project, restartedSession.id, "accounts_remove", { alias: "dynamic" })
-      const removeAsk = await expectAsk(host, project, restartedSession.id, "granola.accounts_remove", removePending, seen, {
+      await host.close()
+      host = await openFixtureHost(project, provider, { exportDirectory, storageWrites })
+      await waitActive(host, project)
+      session = await openSession(host, project)
+      raw = host.rawContext()
+      assert.ok(raw !== undefined)
+      await assertSnapshot(dynamicAliases, storedAfterAdd, "accounts_remove refusal after reopening")
+      assert.equal(storageWrites.filter((write) => write.key === DYNAMIC_ACCOUNTS_STORAGE_KEY).length, 1, "reopened declined removal still wrote no storage")
+
+      const removePending = rpcCall(host, project, session.id, "accounts_remove", { alias: "dynamic" })
+      const removeAsk = await expectAsk(host, project, session.id, "granola.accounts_remove", removePending, seen, {
         resources: ["default:*"],
+        required: true,
+        account: "default",
+        input: { account: "default", alias: "dynamic" },
         attempts: provider.attempts,
         attemptsBefore: 0,
         label: "accounts_remove approved",
       })
-      await host.host.permission.reply({ sessionID: restartedSession.id, requestID: removeAsk.id, decision: "once" })
+      assert.equal(removeAsk.metadata?.input?.["alias"], "dynamic")
+      await assertSnapshot(dynamicAliases, storedAfterAdd, "accounts_remove approved before approval")
+      await host.host.permission.reply({ sessionID: session.id, requestID: removeAsk.id, decision: "once" })
       const removed = await removePending
       assert.equal(removed.ok, true, removed.ok ? "" : String(removed.error))
       if (!removed.ok) return
@@ -2097,22 +2477,198 @@ test(
       assert.equal(removeOutput["name"], "granola-dynamic")
       assert.equal(removeOutput["removed"], true)
       assert.deepEqual(removeOutput["problems"], [])
-      assert.deepEqual(await afterRestartRaw.storage.get(DYNAMIC_ACCOUNTS_STORAGE_KEY), [], "storage becomes an exact empty array after removal")
-      assertRegistrations(host.servers, ["work", "personal"])
-      const afterList = await rpcCall(host, project, restartedSession.id, "accounts_list", {})
-      assert.equal(afterList.ok, true)
-      if (!afterList.ok) return
-      assert.deepEqual((afterList.value as { readonly output?: unknown }).output, baseAccountsAnswer, "complete alias list returns exactly after removal")
+      assert.deepEqual(await raw.storage.get(DYNAMIC_ACCOUNTS_STORAGE_KEY), [], "storage becomes an exact empty array after removal")
+      await assertSnapshot(staticAliases, [], "accounts_remove approved")
       assert.deepEqual(storageWrites.filter((write) => write.key === DYNAMIC_ACCOUNTS_STORAGE_KEY), [
         { key: DYNAMIC_ACCOUNTS_STORAGE_KEY, value: storedAfterAdd },
         { key: DYNAMIC_ACCOUNTS_STORAGE_KEY, value: [] },
       ])
-      assert.equal(provider.attempts.length, 0, "no dynamic account operation called a provider tool")
-      assert.equal(provider.effects.length, 0, "no dynamic account operation recorded a provider effect")
+
+      await host.close()
+      host = await openFixtureHost(project, provider, { exportDirectory, storageWrites })
+      await waitActive(host, project)
+      session = await openSession(host, project)
+      raw = host.rawContext()
+      assert.ok(raw !== undefined)
+      await assertSnapshot(staticAliases, [], "accounts_remove after reopening")
+      assert.deepEqual(storageWrites.filter((write) => write.key === DYNAMIC_ACCOUNTS_STORAGE_KEY), [
+        { key: DYNAMIC_ACCOUNTS_STORAGE_KEY, value: storedAfterAdd },
+        { key: DYNAMIC_ACCOUNTS_STORAGE_KEY, value: [] },
+      ])
     } finally {
       await host.close().catch(() => undefined)
-      await route.close()
       await rm(project, { recursive: true, force: true })
     }
   },
 )
+
+test(
+  "packed entry applies an uncertain provider write then fails closed on replay without a second dispatch",
+  { timeout: 180_000 },
+  async () => {
+    const project = await mkdtemp(join(tmpdir(), "granola-fixture-uncertain-"))
+    const { spec } = captureFixture()
+    const provider = new FixtureProvider(spec)
+    const exportDirectory = join(realpathSync(project), "granola-export")
+    const host = await openFixtureHost(project, provider, { exportDirectory })
+    const seen: SeenAsks = { ids: new Set() }
+    try {
+      await waitActive(host, project)
+      const session = await openSession(host, project)
+      provider.reset()
+      const planned = await rpcCall(host, project, session.id, "plan_title_update", {
+        account: "work",
+        meeting_id: "m-01",
+        title: "Kickoff, renamed",
+      })
+      assert.equal(planned.ok, true, planned.ok ? "" : String(planned.error))
+      if (!planned.ok) return
+      const preview = (planned.value as { readonly output?: Record<string, unknown> }).output
+      assert.ok(preview !== undefined)
+      const planId = String(preview["planId"])
+      assert.equal(provider.attempts.length, 1, "preview probes the account once")
+      assert.equal(provider.effects.length, 0)
+      const initialState = structuredClone(provider.state)
+
+      provider.armAppliedFailure("update_meeting_title")
+      const commitPending = rpcCall(host, project, session.id, "commit_title_update", { planId })
+      const commitAsk = await expectAsk(host, project, session.id, "granola.commit_title_update", commitPending, seen, {
+        resources: expectedResources("commit_title_update", "work"),
+        required: true,
+        account: "work",
+        attempts: provider.attempts,
+        attemptsBefore: 1,
+        label: "uncertain title commit",
+      })
+      await host.host.permission.reply({ sessionID: session.id, requestID: commitAsk.id, decision: "once" })
+      const committed = await commitPending
+      assert.equal(committed.ok, false, "a write that throws after applying its effect is refused")
+      if (!committed.ok) assert.match(String(committed.error), /PLAN_USED|uncertain/i)
+
+      const appliedState = structuredClone(provider.state)
+      assert.equal(
+        (appliedState as { readonly accounts: { readonly work: { readonly meetings: Record<string, { readonly title: string }> } } }).accounts.work
+          .meetings["m-01"]?.title,
+        "Kickoff, renamed",
+        "the provider applied the title before the lost response",
+      )
+      assert.notEqual(canonical(appliedState), canonical(initialState))
+      assert.equal(provider.effects.length, 1, "exactly one provider effect was recorded")
+      assert.deepEqual(provider.effects[0], {
+        operation: "update_meeting_title",
+        target: "m-01",
+        account: "work",
+        detail: { title: "Kickoff, renamed" },
+        method: "tool:update_meeting_title",
+      })
+      const expectedAttempts = [
+        {
+          server: "granola-work",
+          account: "work",
+          tool: "get_account_info",
+          arguments: {},
+          method: "tool:get_account_info",
+          succeeded: true,
+          output: expectedReadOutput(spec, "work", "get_account_info", {}),
+        },
+        {
+          server: "granola-work",
+          account: "work",
+          tool: "get_account_info",
+          arguments: {},
+          method: "tool:get_account_info",
+          succeeded: true,
+          output: expectedReadOutput(spec, "work", "get_account_info", {}),
+        },
+        {
+          server: "granola-work",
+          account: "work",
+          tool: "update_meeting_title",
+          arguments: { meeting_id: "m-01", title: "Kickoff, renamed" },
+          method: "tool:update_meeting_title",
+          succeeded: false,
+          error: "synthetic lost response after applied effect",
+        },
+      ]
+      assert.deepEqual(attemptTrace(provider.attempts), expectedAttempts, "the commit attempt trace records the exact lost response")
+
+      const replayPending = rpcCall(host, project, session.id, "commit_title_update", { planId })
+      const replayAsk = await waitAsk(host, project, session.id, "granola.commit_title_update", replayPending)
+      if (replayAsk !== undefined) {
+        assert.equal(seen.ids.has(replayAsk.id), false, "a replay ask, if made, has a fresh identity")
+        seen.ids.add(replayAsk.id)
+        assert.equal(replayAsk.metadata?.required, true)
+        assert.equal(replayAsk.metadata?.input?.["account"], "work")
+        await host.host.permission.reply({ sessionID: session.id, requestID: replayAsk.id, decision: "once" })
+      }
+      const replayed = await replayPending
+      assert.equal(replayed.ok, false, "replaying the uncertain plan fails closed")
+      if (!replayed.ok) assert.match(String(replayed.error), /PLAN_USED/, "the replay refusal names PLAN_USED")
+      assert.deepEqual(attemptTrace(provider.attempts), expectedAttempts, "the replay makes no second provider attempt")
+      assert.equal(provider.attempts.length, 3)
+      assert.equal(provider.effects.length, 1, "the replay records no second effect")
+      assert.equal(canonical(provider.state), canonical(appliedState), "the replay changes no provider state")
+      assert.deepEqual(snapshotTree(exportDirectory), [], "the replay writes no local filesystem entry")
+    } finally {
+      await host.close().catch(() => undefined)
+      await rm(project, { recursive: true, force: true })
+    }
+  },
+)
+
+test("fixture provider and raw route boundaries preserve explicit null arguments instead of coercing them", async () => {
+  const { spec } = captureFixture()
+  const provider = new FixtureProvider(spec)
+  const expectedError =
+    "SYNTHETIC_PROVIDER_REJECTED: call.arguments must be an object. Next step: call the declared Granola tool with its exact positive payload for a known alias."
+
+  provider.reset()
+  const providerTool = provider.toolList().find((entry) => entry.id === "granola-work_update_meeting_title")
+  assert.ok(providerTool !== undefined, "the provider tool boundary exposes the registered work tool")
+  await assert.rejects(() => providerTool.execute(null), /SYNTHETIC_PROVIDER_REJECTED: call\.arguments must be an object/)
+  assert.deepEqual(
+    attemptTrace(provider.attempts),
+    [
+      {
+        server: "granola-work",
+        account: "work",
+        tool: "update_meeting_title",
+        arguments: null,
+        method: "tool:update_meeting_title",
+        succeeded: false,
+        error: expectedError,
+      },
+    ],
+    "the provider tool boundary records the explicit null argument without coercing it",
+  )
+  assert.deepEqual(provider.effects, [])
+
+  provider.reset()
+  const routes = await startFixtureMcpRoutes(provider)
+  try {
+    await assert.rejects(() => routes.call("granola-work", "update_meeting_title", null), /SYNTHETIC_PROVIDER_REJECTED: call\.arguments must be an object/)
+    assert.deepEqual(
+      routes.dispatched,
+      [{ server: "granola-work", account: "work", tool: "update_meeting_title", arguments: null }],
+      "the raw MCP route boundary records the explicit null argument without coercing it",
+    )
+    assert.deepEqual(
+      attemptTrace(provider.attempts),
+      [
+        {
+          server: "granola-work",
+          account: "work",
+          tool: "update_meeting_title",
+          arguments: null,
+          method: "mcp:update_meeting_title",
+          succeeded: false,
+          error: expectedError,
+        },
+      ],
+      "the raw MCP route boundary preserves null through to the provider attempt trace",
+    )
+    assert.deepEqual(provider.effects, [])
+  } finally {
+    await routes.close()
+  }
+})

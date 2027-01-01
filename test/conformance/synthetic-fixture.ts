@@ -264,7 +264,7 @@ const READ_ARGS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
     limit: 100,
     max_participants: 20,
   },
-  search_transcripts: { meeting_ids: ["m-01"], query: "synthetic" },
+  search_transcripts: { meeting_ids: ["m-01"], query: "weekly" },
 }
 
 /** Every pass-through MCP tool the manifest declares, split by whether it can change provider state. */
@@ -633,6 +633,10 @@ function accountOf(state: ProviderState, alias: Alias): AccountState {
   return state.accounts[alias] as AccountState
 }
 
+function ownEntry<T>(record: Record<string, T>, key: string): T | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined
+}
+
 function xmlEscape(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")
 }
@@ -647,13 +651,13 @@ function participantsXml(meeting: MeetingState): string {
 }
 
 function meetingFolder(account: AccountState, folderID: string, where: string): FolderState {
-  const folder = account.folders[folderID]
+  const folder = ownEntry(account.folders, folderID)
   if (folder === undefined) rejected(`${where} names folder ${JSON.stringify(folderID)}, which is not in the account's state`)
   return folder
 }
 
 function meetingNote(account: AccountState, meetingID: string, where: string): MeetingState {
-  const meeting = account.meetings[meetingID]
+  const meeting = ownEntry(account.meetings, meetingID)
   if (meeting === undefined) rejected(`${where} names meeting ${JSON.stringify(meetingID)}, which is not in the account's state`)
   return meeting
 }
@@ -766,7 +770,9 @@ function searchMeetings(alias: Alias, account: AccountState, args: Record<string
     const cursor = textOf(args["cursor"], "cursor", { max: 100, singleLine: true })
     const prefix = `search:${alias}:`
     if (!cursor.startsWith(prefix)) rejected("cursor does not belong to this account")
-    offset = integerOf(Number(cursor.slice(prefix.length)), "cursor offset", { min: 0, max: 10_000 })
+    const suffix = cursor.slice(prefix.length)
+    if (!/^(?:0|[1-9][0-9]*)$/.test(suffix)) rejected("cursor offset is malformed")
+    offset = integerOf(Number(suffix), "cursor offset", { min: 0, max: 10_000 })
   }
   const matching = Object.values(account.meetings)
     .filter((meeting) => {
@@ -803,7 +809,10 @@ function getMeetings(account: AccountState, args: Record<string, unknown>): stri
   const ids = stringArrayOf(args["meeting_ids"], "meeting_ids", { min: 1, max: 10 })
   if (args["max_participants"] !== undefined) integerOf(args["max_participants"], "max_participants", { min: 0, max: 100 })
   if (args["attachments"] !== undefined && args["attachments"] !== "none") rejected("attachments must be none in this synthetic fixture")
-  const found = ids.flatMap((id) => (account.meetings[id] === undefined ? [] : [account.meetings[id] as MeetingState]))
+  const found = ids.flatMap((id) => {
+    const meeting = ownEntry(account.meetings, id)
+    return meeting === undefined ? [] : [meeting]
+  })
   const body = found.map((meeting) =>
     [
       `<meeting id="${xmlEscape(meeting.id)}" title="${xmlEscape(meeting.title)}" meeting_at="${xmlEscape(meeting.meeting_at)}" url="${xmlEscape(meeting.url)}">`,
@@ -828,7 +837,7 @@ function getTranscript(account: AccountState, args: Record<string, unknown>): st
   const meetingID = textOf(args["meeting_id"], "meeting_id", { max: 200, singleLine: true })
   const offset = args["offset"] === undefined ? 0 : integerOf(args["offset"], "offset", { min: 0, max: 1_000_000 })
   const maxChars = args["max_chars"] === undefined ? 80_000 : integerOf(args["max_chars"], "max_chars", { min: 1, max: 80_000 })
-  const meeting = account.meetings[meetingID]
+  const meeting = ownEntry(account.meetings, meetingID)
   if (meeting === undefined) return JSON.stringify({ meeting_id: meetingID, transcript: null, transcript_unavailable: "no_transcript" })
   const transcript = meeting.transcript.slice(offset, offset + maxChars)
   const nextOffset = offset + transcript.length
@@ -856,7 +865,7 @@ function searchTranscripts(account: AccountState, args: Record<string, unknown>)
         ? textOf(args["keywords"], "keywords", { max: 200 }).toLowerCase()
         : undefined
   const matches = ids.flatMap((id) => {
-    const meeting = account.meetings[id]
+    const meeting = ownEntry(account.meetings, id)
     if (meeting === undefined) return []
     if (query !== undefined && !meeting.transcript.toLowerCase().includes(query)) return []
     return [{ meeting_id: id, transcript: meeting.transcript }]
@@ -868,7 +877,7 @@ function queryMeetings(account: AccountState, args: Record<string, unknown>): st
   exactKeys(args, "query_granola_meetings", [], ["document_ids", "query"])
   const ids = args["document_ids"] === undefined ? Object.keys(account.meetings) : stringArrayOf(args["document_ids"], "document_ids", { min: 1, max: 20 })
   if (args["query"] !== undefined) textOf(args["query"], "query", { max: 1000 })
-  const existing = ids.filter((id) => account.meetings[id] !== undefined)
+  const existing = ids.filter((id) => Object.hasOwn(account.meetings, id))
   return JSON.stringify({ answer: "Synthetic answer.", meeting_ids: existing })
 }
 
@@ -957,7 +966,7 @@ function providerCall(call: SyntheticMcpCall, context: SyntheticProviderContext)
     }
     case "create_meeting_note_from_transcript": {
       const payload = createNotePayload(args)
-      const existing = account.meetings[payload.meeting.id]
+      const existing = ownEntry(account.meetings, payload.meeting.id)
       if (existing !== undefined) return JSON.stringify({ outcome: "already_imported", meeting_id: existing.id, url: existing.url })
       ;(account.meetings as Record<string, MeetingState>)[payload.meeting.id] = payload.meeting
       recordEffect(context, alias, tool, payload.meeting.id, {
@@ -996,7 +1005,7 @@ function providerCall(call: SyntheticMcpCall, context: SyntheticProviderContext)
       const title = textOf(args["title"], "title", { max: 100, singleLine: true })
       const description = args["description"] === undefined ? undefined : textOf(args["description"], "description", { max: 500 })
       const visibility = args["visibility"] === undefined ? "private" : textOf(args["visibility"], "visibility", { max: 16, singleLine: true, pattern: /^(?:private|workspace)$/ })
-      const existing = account.folders[CREATED_FOLDER.id]
+      const existing = ownEntry(account.folders, CREATED_FOLDER.id)
       if (existing !== undefined) return JSON.stringify({ outcome: "already_exists", id: existing.id, folder_id: existing.id })
       const folder: FolderState = {
         id: CREATED_FOLDER.id,
@@ -1095,7 +1104,7 @@ function providerCall(call: SyntheticMcpCall, context: SyntheticProviderContext)
   }
 }
 
-function deepFreeze(value: unknown, seen = new WeakSet<object>()): unknown {
+function deepFreeze<T>(value: T, seen = new WeakSet<object>()): T {
   if (typeof value !== "object" || value === null) return value
   if (seen.has(value)) return value
   seen.add(value)
@@ -1115,8 +1124,115 @@ function canonical(value: unknown): string {
   return JSON.stringify(value) ?? "undefined"
 }
 
+function invalidFixture(what: string): never {
+  throw new Error(`SYNTHETIC_FIXTURE_INVALID: ${what}. Next step: fix the syntheticFixture call or the injected factory.`)
+}
+
 function referenceMismatch(what: string): never {
   throw new Error(`SYNTHETIC_FIXTURE_MISMATCH: the injected factory returned a fixture whose ${what} differs from the captured fixture reference. Next step: pass the matching syntheticProviderFixture factory and return its value unchanged.`)
+}
+
+const FORBIDDEN_OPTION_KEYS = new Set(["__proto__", "constructor", "prototype", "toJSON", "access", "accounts", "allowUntestedHost", "execution"])
+
+function checkOptionValue(value: unknown, where: string): void {
+  if (value === null) return
+  if (typeof value === "string" || typeof value === "boolean") return
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) invalidFixture(`${where} must be a finite JSON number`)
+    return
+  }
+  if (Array.isArray(value)) {
+    for (const [index, entry] of value.entries()) checkOptionValue(entry, `${where}[${index}]`)
+    return
+  }
+  if (!isPlain(value)) invalidFixture(`${where} must be JSON data`)
+  for (const [key, entry] of Object.entries(value)) {
+    if (FORBIDDEN_OPTION_KEYS.has(key)) invalidFixture(`${where}.${key} is reserved and cannot be supplied by the fixture`)
+    checkOptionValue(entry, `${where}.${key}`)
+  }
+}
+
+function checkMcpStatus(value: unknown): void {
+  if (!isPlain(value)) invalidFixture("mcpStatus must be an object")
+  for (const [server, status] of Object.entries(value)) {
+    if (!Object.hasOwn(SERVER_ALIAS, server)) invalidFixture(`mcpStatus.${server} is not a configured Granola server`)
+    if (!isPlain(status)) invalidFixture(`mcpStatus.${server} must be an object`)
+    for (const key of Object.keys(status)) {
+      if (key !== "status" && key !== "error") invalidFixture(`mcpStatus.${server} carries unexpected field ${key}`)
+    }
+    const kind = status["status"]
+    if (kind !== "connected" && kind !== "pending" && kind !== "disabled" && kind !== "failed" && kind !== "needs_auth") {
+      invalidFixture(`mcpStatus.${server}.status is invalid`)
+    }
+    if (kind === "failed" || kind === "needs_auth") {
+      if (typeof status["error"] !== "string" || status["error"].trim() === "") invalidFixture(`mcpStatus.${server}.error is required`)
+    } else if (Object.keys(status).length !== 1) {
+      invalidFixture(`mcpStatus.${server} must carry only status`)
+    }
+  }
+}
+
+function checkExtras(extras: unknown): {
+  readonly options: Readonly<Record<string, unknown>>
+  readonly mcpStatus: Readonly<Record<string, ControlledMcpStatus>>
+} {
+  if (!isPlain(extras)) invalidFixture("the fixture extras must be an object")
+  for (const key of Object.keys(extras)) {
+    if (key !== "options" && key !== "mcpStatus") invalidFixture(`extras has unknown field ${key}`)
+  }
+  const rawOptions = extras["options"]
+  if (rawOptions !== undefined) {
+    if (!isPlain(rawOptions)) invalidFixture("options must be an object")
+    checkOptionValue(rawOptions, "options")
+  }
+  const rawMcpStatus = extras["mcpStatus"]
+  if (rawMcpStatus !== undefined) checkMcpStatus(rawMcpStatus)
+  const options = rawOptions === undefined ? {} : (structuredClone(rawOptions) as Record<string, unknown>)
+  const mcpStatus =
+    rawMcpStatus === undefined ? {} : (structuredClone(rawMcpStatus) as Record<string, ControlledMcpStatus>)
+  return { options: deepFreeze(options), mcpStatus: deepFreeze(mcpStatus) }
+}
+
+function frozenPublicProblem(value: unknown, where: string, active = new Set<object>()): string | undefined {
+  if (typeof value !== "object" || value === null) {
+    if (typeof value === "number" && !Number.isFinite(value)) return `${where} is not a JSON number`
+    if (typeof value === "function" || typeof value === "symbol" || typeof value === "bigint" || typeof value === "undefined") {
+      return `${where} is not JSON data`
+    }
+    return undefined
+  }
+  if (active.has(value)) return `${where} repeats a shared object`
+  const array = Array.isArray(value)
+  const prototype = Object.getPrototypeOf(value) as unknown
+  if (array ? prototype !== Array.prototype : prototype !== Object.prototype && prototype !== null) {
+    return `${where} is not a plain object or array`
+  }
+  if (!Object.isFrozen(value)) return `${where} is not frozen`
+  const keys = Reflect.ownKeys(value)
+  if (array && keys.length !== value.length + 1) return `${where} must hold only its array elements`
+  active.add(value)
+  for (const key of keys) {
+    if (array && key === "length") {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key)
+      if (descriptor === undefined || descriptor.enumerable || descriptor.writable !== false || descriptor.configurable !== false) {
+        return `${where}.length is not a frozen non-enumerable array length`
+      }
+      continue
+    }
+    if (typeof key !== "string") return `${where} carries a symbol key`
+    if (array && !/^(?:0|[1-9][0-9]*)$/.test(key)) return `${where} carries a non-index array key`
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    if (descriptor === undefined || !descriptor.enumerable || !("value" in descriptor)) {
+      return `${where}.${key} is not an enumerable data property`
+    }
+    if (descriptor.writable !== false || descriptor.configurable !== false) return `${where}.${key} is not frozen`
+    const childProblem = frozenPublicProblem(descriptor.value, `${where}.${key}`, active)
+    active.delete(value)
+    if (childProblem !== undefined) return childProblem
+    active.add(value)
+  }
+  active.delete(value)
+  return undefined
 }
 
 function checkFixtureReference(
@@ -1126,6 +1242,20 @@ function checkFixtureReference(
   callback: typeof providerCall,
 ): SyntheticProviderFixture {
   if (!isPlain(fixture)) referenceMismatch("shape")
+  const ownKeys = Reflect.ownKeys(fixture)
+  if (ownKeys.some((key) => typeof key !== "string")) referenceMismatch("symbol properties")
+  const keys = ownKeys as string[]
+  const keySet = new Set(keys)
+  const base = ["kind", "plugin", "accounts", "state", "inputs", "expectedEffects"] as const
+  for (const key of base) if (!keySet.has(key)) referenceMismatch(`missing ${key}`)
+  const hasOptions = keySet.has("options")
+  const hasMcpStatus = keySet.has("mcpStatus")
+  if (hasOptions !== hasMcpStatus) referenceMismatch("options and mcpStatus must be present together or both absent")
+  const allowed = new Set<string>([...base, ...(hasOptions ? ["options", "mcpStatus"] : [])])
+  const unexpected = keys.filter((key) => !allowed.has(key))
+  if (unexpected.length > 0) referenceMismatch(`unexpected field(s) ${unexpected.join(", ")}`)
+  const frozenProblem = frozenPublicProblem(fixture, "fixture")
+  if (frozenProblem !== undefined) referenceMismatch(frozenProblem)
   if (fixture["kind"] !== "synthetic-provider-fixture") referenceMismatch("kind")
   if (fixture["plugin"] !== reference["plugin"]) {
     throw new Error(
@@ -1136,33 +1266,50 @@ function checkFixtureReference(
   if (canonical(fixture["state"]) !== canonical(reference["state"])) referenceMismatch("state")
   if (canonical(fixture["inputs"]) !== canonical(reference["inputs"])) referenceMismatch("inputs")
   if (canonical(fixture["expectedEffects"]) !== canonical(reference["expectedEffects"])) referenceMismatch("expectedEffects")
-  for (const field of ["options", "mcpStatus"] as const) {
-    const supplied = reference[field]
-    if (supplied === undefined) continue
-    if (Object.hasOwn(fixture, field) && canonical(fixture[field]) !== canonical(supplied)) referenceMismatch(field)
+  if (hasOptions) {
+    if (canonical(fixture["options"]) !== canonical(reference["options"])) referenceMismatch("options")
+    if (canonical(fixture["mcpStatus"]) !== canonical(reference["mcpStatus"])) referenceMismatch("mcpStatus")
   }
+  const specRecord = spec as unknown as Record<string, unknown>
+  const specKeys = Object.keys(specRecord).sort()
+  const expectedSpecKeys = [
+    "plugin",
+    "accounts",
+    "state",
+    "inputs",
+    "expectedEffects",
+    "mcp",
+    ...(Object.hasOwn(spec, "options") ? ["options"] : []),
+    ...(Object.hasOwn(spec, "mcpStatus") ? ["mcpStatus"] : []),
+  ].sort()
+  if (canonical(specKeys) !== canonical(expectedSpecKeys)) referenceMismatch("captured spec fields")
   if (canonical(spec.accounts) !== canonical(reference["accounts"])) referenceMismatch("captured accounts")
   if (canonical(spec.state) !== canonical(reference["state"])) referenceMismatch("captured state")
   if (canonical(spec.inputs) !== canonical(reference["inputs"])) referenceMismatch("captured inputs")
   if (canonical(spec.expectedEffects) !== canonical(reference["expectedEffects"])) referenceMismatch("captured expectedEffects")
   if (spec.mcp?.call !== callback) referenceMismatch("captured callback")
   if (canonical(spec.mcp?.tools) !== canonical(reference["mcpTools"])) referenceMismatch("captured mcp tools")
+  if (Object.hasOwn(specRecord, "options") && canonical(specRecord["options"]) !== canonical(reference["options"])) referenceMismatch("captured options")
+  if (Object.hasOwn(specRecord, "mcpStatus") && canonical(specRecord["mcpStatus"]) !== canonical(reference["mcpStatus"])) referenceMismatch("captured mcpStatus")
   return fixture as unknown as SyntheticProviderFixture
 }
 
 /**
  * Create the trusted Granola fixture through the caller's matching public factory.
  *
- * Pass the same `syntheticProviderFixture` export that the conformance runner uses. The factory returns its value
- * unchanged, so trusted fixture identity stays with that factory's private brand. `extras` are opt-in newer-kit
- * options and status controls and are passed through only when supplied. An immutable reference of the plugin
- * identity, payloads and state is captured before the factory runs, and the returned fixture and the received spec are
- * compared with it.
+ * Pass the same `syntheticProviderFixture` export that the conformance runner uses, as the sole factory argument and
+ * once. The factory returns its value unchanged, so trusted fixture identity stays with that factory's private brand;
+ * the caller checks trust with its matching public verifier. `extras` are opt-in newer-kit options and status controls
+ * and are passed through only when supplied. An immutable reference of the plugin identity, payloads, state, options
+ * and status defaults is captured before the factory runs, and the returned fixture and received spec are compared
+ * with it.
  */
 export function createFixture(
   factory: SyntheticFixtureFactory = syntheticProviderFixture,
   extras: SyntheticFixtureExtras = {},
 ): SyntheticProviderFixture {
+  if (typeof factory !== "function") invalidFixture("the fixture factory must be a function")
+  const controls = checkExtras(extras)
   const accounts = ACCOUNTS.map((account) => ({
     alias: account.alias,
     ...(account.profile === undefined ? {} : { profile: { ...account.profile } }),
@@ -1184,8 +1331,8 @@ export function createFixture(
       inputs,
       expectedEffects,
       mcpTools,
-      ...(extras.options === undefined ? {} : { options: extras.options }),
-      ...(extras.mcpStatus === undefined ? {} : { mcpStatus: extras.mcpStatus }),
+      options: controls.options,
+      mcpStatus: controls.mcpStatus,
     }),
   ) as Readonly<Record<string, unknown>>
   const callback = providerCall
@@ -1199,8 +1346,8 @@ export function createFixture(
       tools: structuredClone(mcpTools),
       call: callback,
     },
-    ...(extras.options === undefined ? {} : { options: structuredClone(extras.options) }),
-    ...(extras.mcpStatus === undefined ? {} : { mcpStatus: structuredClone(extras.mcpStatus) }),
+    ...(extras.options === undefined ? {} : { options: structuredClone(controls.options) }),
+    ...(extras.mcpStatus === undefined ? {} : { mcpStatus: structuredClone(controls.mcpStatus) }),
   }
   const fixture = factory(spec)
   return checkFixtureReference(reference, fixture, spec, callback)

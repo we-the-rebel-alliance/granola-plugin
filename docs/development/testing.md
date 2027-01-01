@@ -75,37 +75,67 @@ RPC cursor and export answers in the embedded host against a synthetic provider'
 
 ## Programmatic synthetic provider fixture
 
-`test/conformance/synthetic-fixture.ts` exports `createFixture(factory = syntheticProviderFixture)` and the compatible
-factory and spec types. Pass the same public `syntheticProviderFixture` export that the conformance runner uses, so the
-returned value keeps that factory's private trusted identity. The fixture builds invented profiles and credentials for
+`test/conformance/synthetic-fixture.ts` exports `createFixture(factory = syntheticProviderFixture, extras = {})` and
+the compatible factory and spec types. Callers pass the same public `syntheticProviderFixture` export that the
+conformance runner uses as the factory's sole argument; the factory is called once, its return value is not copied,
+and the caller verifies trust with its matching public `isTrustedSyntheticFixture`. Before the call, `createFixture`
+captures an immutable reference of the plugin identity, accounts, state, inputs, expected effects, MCP tools, and the
+expected `options`/`mcpStatus` controls. It then checks the returned fixture's exact own data descriptors, recursively
+frozen public contents, closed field set, frozen arrays, plugin identity and payloads, rejecting extra, accessor,
+symbol, non-enumerable, `uncertain` or mutable fields; newer-kit `options` and `mcpStatus` must match the controlled
+values (default `{}`), while the pinned factory may omit them. The fixture builds invented profiles and credentials for
 `work` and `personal`, independent meetings, private notes, transcripts, folders, membership lists and feedback lists,
 positive inputs for every preview and account lifecycle method, all twenty declared pass-through tools, and explicit
-expected effects for the seven provider commits and ten MCP mutations. The optional `options` and `mcpStatus` extras are
-passed to an injected factory only when supplied, so the pinned v0.8.3 factory keeps working and a newer factory can
-receive its controlled plugin options and MCP status values.
+expected effects for the seven provider commits and ten MCP mutations. The optional `options` and `mcpStatus` extras
+are passed to an injected factory only when supplied, so the pinned v0.8.3 factory keeps working and a newer factory
+can receive its controlled plugin options and MCP status values.
 
 The fixture's `mcp.call` adapter validates every call against its closed server, alias, tool and argument schema. It
-rejects foreign servers, wrong aliases, unknown fields and malformed payloads, preserves caller values, mutates only the
-named account's state, and records the measured operation, account and target from the actual call and transition. It
-never reads the expected effects table. Reads derive their answers from the current fixture state, so a plugin can read
-account information, search and read meetings, read transcripts, list folders, export notes and transcribe a two-page
-event cursor.
+rejects foreign servers, wrong aliases, unknown fields and malformed payloads, inherited prototype keys such as
+`constructor` or `__proto__` for meetings and folders, and malformed or empty cursor offsets. It preserves caller
+values, mutates only the named account's state, and records the measured operation, account and target from the actual
+call and transition. It never reads the expected effects table. Reads derive their answers from the current fixture
+state, so a plugin can read account information, search and read meetings, read transcripts, list folders, export notes
+and transcribe a two-page event cursor.
 
 `test/conformance/synthetic-fixture.test.ts` proves the fixture shape, factory identity, optional newer-kit extras, all
-seventeen provider effects, sibling isolation, exact responses, rejected attempts without state changes, attempt versus
-application counts and negative controls for missing, doubled, misrouted or unrelated effects.
+seventeen provider effects, sibling isolation, exact responses, rejected attempts without state changes, inherited-key
+and malformed-cursor refusals, attempt versus application counts and negative controls for missing, doubled, misrouted
+or unrelated effects. It also loads two disposable copies of the exact installed conformance distribution: one clean
+copy and one instrumented only with a test-only export of its own `serializeSyntheticFixture`. It checks that each copy
+keeps its own trust identity, that the public fixture equals the independent reference, that the instrumented copy
+reports the exact retained `mcpCall` adapter identity and 20 tool declarations, and that the original callback works
+and refuses unrelated calls without state changes. Control cases mutate plugin identity, state, inputs, expected
+effects, accounts, uncertainty, callbacks, tool declarations, descriptors and ownership, and confirm that factory
+controls reject public substitutions, the owning instrumented boundary fails the combined check for hidden callback or
+tool substitutions, the caller rejects copied or foreign-module fixtures, and the original spec stays intact.
+
+Check responsibilities are split explicitly: `createFixture` validates the public reference, closed own descriptors,
+recursive freezing and received spec; the matching public `isTrustedSyntheticFixture` owns trust; and the disposable
+instrumented copy in the test observes the retained adapters and tool declarations kept behind the owning module's
+private WeakMap. The fixture does not claim to validate inaccessible retained state or interrogate the factory with
+extra invalid calls.
 
 `test/conformance/synthetic-fixture-host.test.ts` compares `dist/index.js` bytes with a freshly packed tarball and loads
-that entry in the embedded OpenCode 2.6.7 host. It drives every action pair through the real permission question with
-fresh question identities, exact method resources, alias metadata, no dispatch before each decision, explicit decline,
-approval and plan replay, complete preview and commit answers, and the full ordered provider attempt trace. It checks
-the exact local export bytes, paths, modes and complete filesystem snapshot before refusal, after approval and after
-replay. It continues a nonempty event cursor with complete event output, exact time windows and attempt traces across
-host restarts, then proves the final cursor returns an exact empty page after another restart while another alias or
-owner is refused with unchanged state. It exercises all ten MCP mutation actions through the real host's registered SDK
-raw routes with exact evaluated dispatch, output and provider traces, including refused payloads before and after an
-applied write, and validates dynamic account additions and removals against exact persisted storage, complete MCP
-registrations, and full alias lists before and after reopening the host. No model turn is queued, and every provider,
+that entry in the embedded OpenCode 2.6.7 host. Its registration harness uses the real SDK `ctx.mcp.transform` and
+`ctx.mcp.list`: it records each raw remote config the plugin supplies, rewrites only the transport URL to a synthetic
+loopback MCP route so no live service is contacted, and proves both the exact raw config ledger and the real host's
+registered server identities, connection status and integration IDs. It drives every action pair through the real
+permission question with fresh question identities, exact method resources, alias metadata, no dispatch before each
+decision, explicit decline, approval and plan replay, complete preview and commit answers, and the full ordered provider
+attempt trace including actual outputs and errors. It checks the exact local export bytes, paths, modes and complete
+filesystem snapshot before refusal, after approval and after replay. It continues a nonempty event cursor with complete
+event output, exact time windows and output-bearing attempt traces across host restarts, then proves the final cursor
+returns an exact empty page after another restart while another alias or owner is refused with unchanged state. It
+exercises all twenty registered raw MCP routes through the real host tool registry: all ten mutating tools with exact
+evaluated dispatch, output and provider traces, and all ten read tools positive with exact evaluated outputs and
+dispatch, plus refused payloads before and after an applied write. The fixture provider and raw route callback preserve
+explicit `null` arguments at their own boundaries without `?? {}` coercion and record them in the provider trace. It
+also simulates a provider write that applies its effect and then loses its response, proving the commit fails closed and
+replaying the plan returns `PLAN_USED` with exact state, effect and attempt trace and no second dispatch. Dynamic
+account additions and removals are checked against exact permission metadata (including the exact alias), fresh
+required approval, and snapshots of persisted storage, complete registrations and alias lists before approval, after
+refusal and after reopening the host following each refusal and removal. No model turn is queued, and every provider,
 account and file destination is synthetic or disposable.
 
 Checks that still need shared host support:
@@ -122,6 +152,9 @@ Checks that still need shared host support:
 - The pinned v0.8.3 generic mutation check expects an uncertain provider fault to answer `UNAVAILABLE`, while this
   plugin deliberately answers `PLAN_USED` for a spent uncertain plan so a person checks Granola before retrying. Shared
   kit support must accept that coded refusal before a generic run can pass the uncertain paths.
+- The embedded OpenCode 2.6.7 host core normalizes a top-level `null` raw tool argument to `{}` before its own MCP
+  dispatch. The fixture's provider-tool and raw-route boundaries preserve explicit `null` inputs and nested `null`
+  payload fields without coercion, and the tests assert those boundaries directly and through the host.
 
 These tests are synthetic evidence only. They are not a real Granola account, provider, stock host or release proof, and
 they do not populate `capabilities.plugin.host.tested`.

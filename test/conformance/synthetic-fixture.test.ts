@@ -4,10 +4,11 @@
  * MCP mutation effects, sibling isolation and negative controls for missing or doubled effects.
  */
 import assert from "node:assert/strict"
-import { cpSync, mkdtempSync, rmSync } from "node:fs"
+import { appendFileSync, cpSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
+import { isDeepStrictEqual } from "node:util"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import {
   isTrustedSyntheticFixture,
@@ -45,6 +46,58 @@ function capture(extras?: SyntheticFixtureExtras): {
   const fixture = createFixture(factory, extras)
   assert.ok(captured, "the injected public factory received the spec")
   return { fixture, spec: captured }
+}
+
+function recursivelyFrozen(value: unknown, active = new Set<object>()): boolean {
+  if (value === null || typeof value !== "object") {
+    return value === null || typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))
+  }
+  if (!Object.isFrozen(value) || active.has(value)) return false
+  const array = Array.isArray(value)
+  const keys = Reflect.ownKeys(value)
+  if (array ? Object.getPrototypeOf(value) !== Array.prototype || keys.length !== value.length + 1 : ![Object.prototype, null].includes(Object.getPrototypeOf(value))) {
+    return false
+  }
+  active.add(value)
+  const ok = keys.every((key) => {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    if (descriptor === undefined || descriptor.configurable || !("value" in descriptor) || descriptor.writable) return false
+    if (array && key === "length") return !descriptor.enumerable
+    return typeof key === "string" && descriptor.enumerable && recursivelyFrozen(descriptor.value, active)
+  })
+  active.delete(value)
+  return ok
+}
+
+interface CopiedConformanceModule {
+  readonly syntheticProviderFixture: SyntheticFixtureFactory
+  readonly isTrustedSyntheticFixture: (value: unknown) => boolean
+}
+
+async function loadDistributionCopy(root: string, name: string, instrument: boolean): Promise<{
+  readonly mod: CopiedConformanceModule
+  readonly observe?: (fixture: SyntheticProviderFixture) => {
+    readonly serialized: Record<string, unknown>
+    readonly adapters: Record<string, unknown>
+  }
+}> {
+  const source = fileURLToPath(new URL("../../node_modules/@we-the-rebel-alliance/plugin-contract/dist", import.meta.url))
+  const directory = join(root, name)
+  cpSync(source, directory, { recursive: true })
+  const chunks = join(directory, "chunks")
+  const entries = readdirSync(chunks)
+    .filter((file) => file.endsWith(".js"))
+    .map((file) => join(chunks, file))
+    .filter((file) => readFileSync(file, "utf8").includes("function serializeSyntheticFixture("))
+  assert.equal(entries.length, 1, "one distribution chunk owns serializeSyntheticFixture")
+  const entry = entries[0]
+  assert.ok(entry !== undefined)
+  if (instrument) appendFileSync(entry, "\nexport {serializeSyntheticFixture as observeRealFixture}\n")
+  const mod = (await import(pathToFileURL(join(directory, "conformance.js")).href)) as unknown as CopiedConformanceModule
+  const observe = instrument
+    ? ((await import(pathToFileURL(entry).href)) as { readonly observeRealFixture: (fixture: SyntheticProviderFixture) => { readonly serialized: Record<string, unknown>; readonly adapters: Record<string, unknown> } }).observeRealFixture
+    : undefined
+  return { mod, ...(observe === undefined ? {} : { observe }) }
 }
 
 function canonical(value: unknown): string {
@@ -440,6 +493,354 @@ test("a separately loaded public factory keeps its own trust identity and its ca
   }
 })
 
+test("newer-kit factory results default options and mcpStatus to empty and allow only the controlled values", async () => {
+  const root = mkdtempSync(join(tmpdir(), "granola-newer-fixture-"))
+  try {
+    const probe = await loadDistributionCopy(root, "probe", true)
+    const freezeAll = (value: unknown): unknown => {
+      if (typeof value !== "object" || value === null) return value
+      for (const child of Object.values(value as Record<string, unknown>)) freezeAll(child)
+      return Object.freeze(value)
+    }
+    const factory: SyntheticFixtureFactory = (spec) => {
+      const base = probe.mod.syntheticProviderFixture(spec) as unknown as Record<string, unknown>
+      const record = spec as unknown as Record<string, unknown>
+      return Object.freeze({
+        ...base,
+        options: freezeAll(structuredClone(record["options"] ?? {})),
+        mcpStatus: freezeAll(structuredClone(record["mcpStatus"] ?? {})),
+      }) as unknown as SyntheticProviderFixture
+    }
+    const defaultFixture = createFixture(factory)
+    assert.equal(recursivelyFrozen(defaultFixture), true)
+    assert.deepEqual((defaultFixture as unknown as Record<string, unknown>)["options"], {})
+    assert.deepEqual((defaultFixture as unknown as Record<string, unknown>)["mcpStatus"], {})
+
+    const extras: SyntheticFixtureExtras = {
+      options: { exportDirectory: "~/Granola" },
+      mcpStatus: { "granola-work": { status: "connected" } },
+    }
+    const extended = createFixture(factory, extras)
+    assert.equal(recursivelyFrozen(extended), true)
+    assert.deepEqual((extended as unknown as Record<string, unknown>)["options"], extras.options)
+    assert.deepEqual((extended as unknown as Record<string, unknown>)["mcpStatus"], extras.mcpStatus)
+
+    assert.throws(
+      () =>
+        createFixture((spec) => {
+          const base = probe.mod.syntheticProviderFixture(spec) as unknown as Record<string, unknown>
+          return Object.freeze({
+            ...base,
+            options: freezeAll({ unrelated: true }),
+            mcpStatus: freezeAll({}),
+          }) as unknown as SyntheticProviderFixture
+        }),
+      /options differs/,
+      "unexpected newer-kit options are refused even when both newer fields are present and frozen",
+    )
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test("separate clean and instrumented factories keep their own trust, exact public descriptors and observable adapters", async () => {
+  const root = mkdtempSync(join(tmpdir(), "granola-factory-proof-"))
+  try {
+    const clean = await loadDistributionCopy(root, "clean", false)
+    const probe = await loadDistributionCopy(root, "probe", true)
+    assert.notEqual(clean.mod.syntheticProviderFixture, syntheticProviderFixture)
+    assert.notEqual(probe.mod.syntheticProviderFixture, syntheticProviderFixture)
+    assert.notEqual(clean.mod.syntheticProviderFixture, probe.mod.syntheticProviderFixture)
+    const observe = probe.observe
+    assert.ok(observe !== undefined)
+
+    const { fixture: reference, spec: referenceSpec } = capture()
+    assert.equal(isTrustedSyntheticFixture(reference), true)
+    assert.equal(reference.plugin, "granola")
+    assert.equal(recursivelyFrozen(reference), true, "the reference fixture is recursively frozen with exact data descriptors")
+    const expectedSerialized = {
+      plugin: reference.plugin,
+      accounts: reference.accounts,
+      state: reference.state,
+      inputs: reference.inputs,
+      expectedEffects: reference.expectedEffects,
+      mcpTools: structuredClone(referenceSpec.mcp?.tools ?? []),
+      hasFetch: false,
+      hasAnswerAsk: false,
+      hasMcp: true,
+      hasMcpCall: true,
+    }
+
+    for (const [name, copied] of [["clean", clean], ["probe", probe]] as const) {
+      let called = 0
+      let arity = 0
+      const factory: SyntheticFixtureFactory = function (this: unknown, spec: SyntheticFixtureSpec, ...extra: unknown[]) {
+        called += 1
+        arity = 1 + extra.length
+        return copied.mod.syntheticProviderFixture(spec)
+      }
+      const fixture = createFixture(factory)
+      assert.equal(called, 1, `${name} foreign factory is called once`)
+      assert.equal(arity, 1, `${name} foreign factory receives the spec as its sole argument`)
+      assert.equal(copied.mod.isTrustedSyntheticFixture(fixture), true, `${name} factory owns trust`)
+      assert.equal(isTrustedSyntheticFixture(fixture), false, `${name} fixture is not trusted by the local module`)
+      assert.equal(recursivelyFrozen(fixture), true, `${name} public fixture is recursively frozen`)
+      assert.equal(isDeepStrictEqual(fixture, reference), true, `${name} public fixture equals the independent reference`)
+    }
+
+    let capturedCall: unknown
+    let capturedSpec: SyntheticFixtureSpec | undefined
+    let factoryCalls = 0
+    let factoryArity = 0
+    const fixture = createFixture(function (this: unknown, spec: SyntheticFixtureSpec, ...extra: unknown[]) {
+      factoryCalls += 1
+      factoryArity = 1 + extra.length
+      capturedCall = spec.mcp?.call
+      capturedSpec = spec
+      return probe.mod.syntheticProviderFixture(spec)
+    })
+    assert.equal(factoryCalls, 1)
+    assert.equal(factoryArity, 1)
+    assert.ok(capturedSpec !== undefined)
+    assert.equal(probe.mod.isTrustedSyntheticFixture(fixture), true)
+    assert.equal(isTrustedSyntheticFixture(fixture), false)
+    assert.equal(clean.mod.isTrustedSyntheticFixture(fixture), false)
+    assert.equal(recursivelyFrozen(fixture), true)
+    assert.equal(isDeepStrictEqual(fixture, reference), true)
+    const observed = observe(fixture)
+    assert.equal(isDeepStrictEqual(observed.serialized, expectedSerialized), true, "instrumented serialized data equals the reference fields")
+    assert.deepEqual(Object.keys(observed.adapters).sort(), ["mcpCall"], "only the retained mcp callback is present")
+    assert.equal(observed.adapters["mcpCall"], capturedCall, "the retained adapter is the original callback passed in the spec")
+    assert.equal(capturedCall, capturedSpec.mcp?.call, "the spec still carries the original callback")
+
+    const adapter = observed.adapters["mcpCall"] as (call: SyntheticMcpCall, context: SyntheticProviderContext) => Promise<string>
+    const state = structuredClone(reference.state) as Record<string, unknown>
+    const stateBefore = canonical(state)
+    const effects: SyntheticEffectInput[] = []
+    const context: SyntheticProviderContext = {
+      state,
+      method: "mcp:unknown_probe",
+      account: "work",
+      credentials: { work: "synthetic-granola-work-token" },
+      recordEffect: (effect) => effects.push(effect),
+    }
+    await assert.rejects(
+      async () => adapter({ server: "unrelated-synthetic-server", account: "work", tool: "unknown_probe", arguments: {} }, context),
+      /SYNTHETIC_PROVIDER_REJECTED/,
+      "the actual returned callback refuses an unrelated server",
+    )
+    assert.equal(canonical(state), stateBefore)
+    assert.deepEqual(effects, [])
+    const readContext: SyntheticProviderContext = { ...context, method: "mcp:get_account_info" }
+    const output = await adapter({ server: "granola-work", account: "work", tool: "get_account_info", arguments: {} }, readContext)
+    assert.equal(
+      output,
+      '{"email":"ada@example.test","mcp_note_access":{"scopes":["personal","public"]},"mcp_plan":"business","workspace":{"id":"ws-work","name":"Example Workspace"}}',
+      "the actual returned callback performs a positive read",
+    )
+    assert.equal(canonical(state), stateBefore)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test("factory controls reject public substitutions and expose hidden ones only at the owning module boundary", async () => {
+  const root = mkdtempSync(join(tmpdir(), "granola-factory-controls-"))
+  try {
+    const clean = await loadDistributionCopy(root, "clean", false)
+    const probe = await loadDistributionCopy(root, "probe", true)
+    const observe = probe.observe
+    assert.ok(observe !== undefined)
+    const { fixture: reference } = capture()
+    const plugin = reference.plugin
+    const publicMutations: Record<string, (spec: SyntheticFixtureSpec) => SyntheticFixtureSpec> = {
+      identity: (spec) => ({ ...spec, plugin: "wrong-fixture-name" }),
+      state: (spec) => ({ ...spec, state: { ...(spec.state as Record<string, unknown>), unexpected: true } }),
+      inputs: (spec) => ({ ...spec, inputs: { ...(spec.inputs ?? {}), extra_method: {} } }),
+      uncertain: (spec) => ({ ...spec, uncertain: { method: "unexpected_method" } }),
+      accounts: (spec) => ({ ...spec, accounts: [{ alias: "unrelated" }] }),
+      effects: (spec) => ({
+        ...spec,
+        expectedEffects: {
+          ...(spec.expectedEffects ?? {}),
+          extra_method: { operation: "unrelated", account: "work", target: "wrong", state: { path: ["value"], after: 1 } },
+        },
+      }),
+    }
+    for (const [trial, mutate] of Object.entries(publicMutations)) {
+      let called = 0
+      let arity = 0
+      let before: string | undefined
+      let seenSpec: SyntheticFixtureSpec | undefined
+      assert.throws(
+        () =>
+          createFixture(function (this: unknown, spec: SyntheticFixtureSpec, ...extra: unknown[]) {
+            called += 1
+            arity = 1 + extra.length
+            seenSpec = spec
+            before = canonical(spec as unknown as Record<string, unknown>)
+            return probe.mod.syntheticProviderFixture(mutate(spec))
+          }),
+        Error,
+        `${trial} public substitution is rejected`,
+      )
+      assert.equal(called, 1, `${trial} factory called once`)
+      assert.equal(arity, 1, `${trial} factory gets one argument`)
+      assert.ok(before !== undefined)
+      assert.equal(canonical(seenSpec as unknown as Record<string, unknown>), before, `${trial} leaves the original spec intact`)
+    }
+
+    const privateMutations: Record<string, (spec: SyntheticFixtureSpec) => Record<string, unknown>> = {
+      answerAsk: (spec) => ({ ...spec, answerAsk: () => "approve" }),
+      fetch: (spec) => ({ ...spec, fetch: () => ({ status: 200, body: {} }) }),
+      mcpCall: (spec) => ({ ...spec, mcp: { tools: spec.mcp?.tools ?? [], call: () => null } }),
+      tools: (spec) => ({ ...spec, mcp: { ...spec.mcp, tools: spec.mcp?.tools?.length ? [] : [{ name: "unknown_probe" }] } }),
+    }
+    for (const [trial, mutate] of Object.entries(privateMutations)) {
+      let called = 0
+      let arity = 0
+      let original: Record<string, unknown> | undefined
+      let specBefore: string | undefined
+      let seenSpec: SyntheticFixtureSpec | undefined
+      const factory: SyntheticFixtureFactory = function (this: unknown, spec: SyntheticFixtureSpec, ...extra: unknown[]) {
+        called += 1
+        arity = 1 + extra.length
+        seenSpec = spec
+        original = {
+          mcpTools: structuredClone(spec.mcp?.tools ?? []),
+          callback: spec.mcp?.call,
+          fetch: (spec as unknown as Record<string, unknown>)["fetch"],
+          answerAsk: (spec as unknown as Record<string, unknown>)["answerAsk"],
+        }
+        specBefore = canonical(spec as unknown as Record<string, unknown>)
+        return probe.mod.syntheticProviderFixture(mutate(spec) as never)
+      }
+      const fixture = createFixture(factory)
+      assert.equal(called, 1, `${trial} factory called once`)
+      assert.equal(arity, 1, `${trial} factory gets one argument`)
+      assert.ok(specBefore !== undefined)
+      assert.equal(canonical(seenSpec as unknown as Record<string, unknown>), specBefore, `${trial} leaves the original spec intact`)
+      assert.equal(probe.mod.isTrustedSyntheticFixture(fixture), true, `${trial} probe owns the returned object`)
+      assert.equal(isTrustedSyntheticFixture(fixture), false)
+      assert.equal(clean.mod.isTrustedSyntheticFixture(fixture), false)
+      assert.equal(recursivelyFrozen(fixture), true, `${trial} public object stays frozen`)
+      assert.equal(isDeepStrictEqual(fixture, reference), true, `${trial} public fields equal the reference`)
+      const observed = observe(fixture)
+      const expectedSerialized = {
+        plugin: reference.plugin,
+        accounts: reference.accounts,
+        state: reference.state,
+        inputs: reference.inputs,
+        expectedEffects: reference.expectedEffects,
+        mcpTools: original?.mcpTools,
+        hasFetch: original?.fetch !== undefined,
+        hasAnswerAsk: original?.answerAsk !== undefined,
+        hasMcp: true,
+        hasMcpCall: true,
+      }
+      const dataOK = isDeepStrictEqual(observed.serialized, expectedSerialized)
+      const callbacksOK = isDeepStrictEqual(observed.adapters, { mcpCall: original?.callback })
+      assert.equal(dataOK && callbacksOK, false, `${trial} hidden substitution fails the caller-side combined check`)
+      if (trial === "answerAsk") assert.equal(dataOK, false)
+      if (trial === "fetch") assert.equal(dataOK, false)
+      if (trial === "mcpCall") {
+        assert.equal(dataOK, true)
+        assert.equal(callbacksOK, false, "substituted callback identity is detected")
+      }
+      if (trial === "tools") {
+        assert.equal(dataOK, false, "substituted tool declaration is detected")
+        assert.equal(callbacksOK, true)
+      }
+    }
+
+    const own = [
+      "null-accounts",
+      "hidden-uncertain",
+      "extra-field",
+      "hidden-symbol",
+      "extra-undefined",
+      "mutable-state",
+      "nested-undefined",
+      "accessor",
+      "kind",
+      "options",
+      "mcpStatus",
+      "clone",
+      "other-module",
+    ] as const
+    for (const trial of own) {
+      let called = 0
+      let arity = 0
+      let produced = false
+      let returned = false
+      let getters = 0
+      let before: string | undefined
+      let seenSpec: SyntheticFixtureSpec | undefined
+      let result: SyntheticProviderFixture | undefined
+      let error: unknown
+      try {
+        result = createFixture(function (this: unknown, spec: SyntheticFixtureSpec, ...extra: unknown[]) {
+          called += 1
+          arity = 1 + extra.length
+          seenSpec = spec
+          before = canonical(spec as unknown as Record<string, unknown>)
+          const kit = trial === "other-module" ? clean : probe
+          const raw = kit.mod.syntheticProviderFixture(spec) as unknown as Record<string, unknown>
+          produced = true
+          if (trial === "other-module") return raw as unknown as SyntheticProviderFixture
+          const copy = { ...raw }
+          if (trial === "null-accounts") copy["accounts"] = null
+          if (trial === "hidden-uncertain") Object.defineProperty(copy, "uncertain", { value: Object.freeze({ method: "extra" }) })
+          if (trial === "extra-field") copy["extra"] = null
+          if (trial === "hidden-symbol") Object.defineProperty(copy, Symbol("extra"), { value: true })
+          if (trial === "extra-undefined") copy["uncertain"] = undefined
+          if (trial === "mutable-state") copy["state"] = { ...(raw["state"] as Record<string, unknown>) }
+          if (trial === "nested-undefined") copy["inputs"] = Object.freeze({ ...(raw["inputs"] as Record<string, unknown>), extra: undefined })
+          if (trial === "accessor") {
+            Object.defineProperty(copy, "plugin", {
+              get() {
+                getters += 1
+                return plugin
+              },
+              enumerable: true,
+            })
+          }
+          if (trial === "kind") copy["kind"] = "replacement"
+          if (trial === "options" || trial === "mcpStatus") copy[trial] = Object.freeze({ unrelated: true })
+          return Object.freeze(copy) as unknown as SyntheticProviderFixture
+        })
+        returned = true
+      } catch (caught) {
+        error = caught
+      }
+      assert.equal(called, 1, `${trial} factory called once`)
+      assert.equal(arity, 1, `${trial} factory receives one argument`)
+      assert.ok(before !== undefined)
+      assert.equal(canonical(seenSpec as unknown as Record<string, unknown>), before, `${trial} leaves the original spec intact`)
+      assert.equal(getters, 0, `${trial} never invokes an accessor`)
+      if (trial === "clone" || trial === "other-module") {
+        assert.equal(returned, true, `${trial} is returned as an untrusted public copy`)
+        assert.ok(result !== undefined)
+        assert.equal(isTrustedSyntheticFixture(result), false, `${trial} is not trusted by the local caller`)
+        if (trial === "clone") {
+          assert.equal(clean.mod.isTrustedSyntheticFixture(result), false)
+          assert.equal(probe.mod.isTrustedSyntheticFixture(result), false)
+        } else {
+          assert.equal(clean.mod.isTrustedSyntheticFixture(result), true)
+          assert.equal(probe.mod.isTrustedSyntheticFixture(result), false)
+        }
+      } else {
+        assert.equal(returned, false, `${trial} public corruption is refused by createFixture`)
+        assert.ok(error instanceof Error)
+        assert.match(error.message, /SYNTHETIC_FIXTURE_MISMATCH/)
+        assert.equal(produced, true)
+      }
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test("every provider commit and MCP mutation records one exact effect and its independent state transition", async () => {
   const { spec } = capture()
   for (const [method, expected] of Object.entries(spec.expectedEffects ?? {})) {
@@ -527,7 +928,16 @@ test("unknown, malformed, foreign-server and wrong-alias calls are rejected with
     ["bad visibility enum", { ...base, tool: "create_folder", arguments: { title: "X", visibility: "public" } }],
     ["empty update_folder", { ...base, tool: "update_folder", arguments: { folder_id: "fol-workspace-01" } }],
     ["missing target folder", { ...base, tool: "update_folder", arguments: { folder_id: "fol-missing-01", title: "X" } }],
+    ["inherited constructor meeting on read", { ...base, tool: "get_meeting_attachment", arguments: { meeting_id: "constructor" } }],
+    ["inherited constructor meeting on write", { ...base, tool: "update_meeting_title", arguments: { meeting_id: "constructor", title: "Applied through prototype" } }],
+    ["inherited prototype meeting on summary", { ...base, tool: "update_summary", arguments: { meeting_id: "__proto__", summary: "Prototype summary" } }],
+    ["inherited constructor folder on write", { ...base, tool: "update_folder", arguments: { folder_id: "constructor", title: "Prototype folder" } }],
+    ["inherited constructor folder membership", { ...base, tool: "add_note_to_folder", arguments: { note_id: "m-02", folder_id: "constructor" } }],
+    ["empty cursor offset", { ...base, tool: "search_meetings", arguments: { from_date: "2026-09-01T00:00:00.000Z", to_date: "2026-12-01T00:00:00.000Z", cursor: "search:work:" } }],
+    ["whitespace cursor offset", { ...base, tool: "search_meetings", arguments: { from_date: "2026-09-01T00:00:00.000Z", to_date: "2026-12-01T00:00:00.000Z", cursor: "search:work: " } }],
+    ["padded cursor offset", { ...base, tool: "search_meetings", arguments: { from_date: "2026-09-01T00:00:00.000Z", to_date: "2026-12-01T00:00:00.000Z", cursor: "search:work:01" } }],
     ["arguments not an object", { ...base, arguments: [] as unknown as Record<string, unknown> }],
+    ["arguments null", { ...base, arguments: null as unknown as Record<string, unknown> }],
   ]
   for (const [name, call] of cases) {
     const adapter = new FixtureAdapter(spec)
