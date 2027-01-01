@@ -73,6 +73,53 @@ a host restart against independent folder and membership destinations, keep tran
 speaker and time across verified overlapping transcript pages and cursor recovery after a host restart, and run packed
 RPC cursor and export answers in the embedded host against a synthetic provider's own state.
 
+## Programmatic synthetic provider fixture
+
+`test/conformance/synthetic-fixture.ts` exports `createFixture(factory = syntheticProviderFixture)` and the compatible
+factory and spec types. Pass the same public `syntheticProviderFixture` export that the conformance runner uses, so the
+returned value keeps that factory's private trusted identity. The fixture builds invented profiles and credentials for
+`work` and `personal`, independent meetings, private notes, transcripts, folders, membership lists and feedback lists,
+positive inputs for every preview and account lifecycle method, all twenty declared pass-through tools, and explicit
+expected effects for the seven provider commits and ten MCP mutations. The optional `options` and `mcpStatus` extras are
+passed to an injected factory only when supplied, so the pinned v0.8.3 factory keeps working and a newer factory can
+receive its controlled plugin options and MCP status values.
+
+The fixture's `mcp.call` adapter validates every call against its closed server, alias, tool and argument schema. It
+rejects foreign servers, wrong aliases, unknown fields and malformed payloads, preserves caller values, mutates only the
+named account's state, and records the measured operation, account and target from the actual call and transition. It
+never reads the expected effects table. Reads derive their answers from the current fixture state, so a plugin can read
+account information, search and read meetings, read transcripts, list folders, export notes and transcribe a two-page
+event cursor.
+
+`test/conformance/synthetic-fixture.test.ts` proves the fixture shape, factory identity, optional newer-kit extras, all
+seventeen provider effects, sibling isolation, exact responses, rejected attempts without state changes, attempt versus
+application counts and negative controls for missing, doubled, misrouted or unrelated effects.
+
+`test/conformance/synthetic-fixture-host.test.ts` compares `dist/index.js` bytes with a freshly packed tarball and loads
+that entry in the embedded OpenCode 2.6.7 host. It drives every action pair through the real permission question with
+explicit decline, approval and plan replay, checks the local export tree delta, continues a nonempty event cursor across
+a host restart while rejecting another alias or owner, exercises the ten MCP mutation actions through the host gate and
+validates dynamic account additions and removals against the real host storage, complete alias lists and sibling
+identities. No model turn is queued, and every provider, account and file destination is synthetic or disposable.
+
+Checks that still need shared host support:
+
+- `export_markdown` is a local file write, not a provider mutation. The fixture declares no expected provider effect for
+  it. Generic conformance needs shared destination tree delta inspection before it can model this commit.
+- `accounts_add` and `accounts_remove` change host storage, not provider state. The fixture supplies their positive
+  inputs and declares no expected provider effect. Generic conformance still treats `admin` methods as direct provider
+  mutations until a shared check validates host storage, complete alias lists and sibling identities for them.
+- The pinned v0.8.3 synthetic host has no controlled bridge from the fixture's mock MCP backend into the plugin's
+  `ctx.tool.list()` provider tools. The fixture supplies complete provider responses for a future bridge, while the
+  embedded-host tests attach its `mcp.call` adapter directly as the fixture provider. A generic run of the pinned kit
+  therefore cannot qualify Granola provider plans or commits until that shared host support exists.
+- The pinned v0.8.3 generic mutation check expects an uncertain provider fault to answer `UNAVAILABLE`, while this
+  plugin deliberately answers `PLAN_USED` for a spent uncertain plan so a person checks Granola before retrying. Shared
+  kit support must accept that coded refusal before a generic run can pass the uncertain paths.
+
+These tests are synthetic evidence only. They are not a real Granola account, provider, stock host or release proof, and
+they do not populate `capabilities.plugin.host.tested`.
+
 ## More
 
 [CONTRIBUTING.md](https://github.com/we-the-rebel-alliance/granola-plugin/blob/master/CONTRIBUTING.md) has the commit
