@@ -97,10 +97,16 @@ application counts and negative controls for missing, doubled, misrouted or unre
 
 `test/conformance/synthetic-fixture-host.test.ts` compares `dist/index.js` bytes with a freshly packed tarball and loads
 that entry in the embedded OpenCode 2.6.7 host. It drives every action pair through the real permission question with
-explicit decline, approval and plan replay, checks the local export tree delta, continues a nonempty event cursor across
-a host restart while rejecting another alias or owner, exercises the ten MCP mutation actions through the host gate and
-validates dynamic account additions and removals against the real host storage, complete alias lists and sibling
-identities. No model turn is queued, and every provider, account and file destination is synthetic or disposable.
+fresh question identities, exact method resources, alias metadata, no dispatch before each decision, explicit decline,
+approval and plan replay, complete preview and commit answers, and the full ordered provider attempt trace. It checks
+the exact local export bytes, paths, modes and complete filesystem snapshot before refusal, after approval and after
+replay. It continues a nonempty event cursor with complete event output, exact time windows and attempt traces across
+host restarts, then proves the final cursor returns an exact empty page after another restart while another alias or
+owner is refused with unchanged state. It exercises all ten MCP mutation actions through the real host's registered SDK
+raw routes with exact evaluated dispatch, output and provider traces, including refused payloads before and after an
+applied write, and validates dynamic account additions and removals against exact persisted storage, complete MCP
+registrations, and full alias lists before and after reopening the host. No model turn is queued, and every provider,
+account and file destination is synthetic or disposable.
 
 Checks that still need shared host support:
 

@@ -4,7 +4,11 @@
  * MCP mutation effects, sibling isolation and negative controls for missing or doubled effects.
  */
 import assert from "node:assert/strict"
+import { cpSync, mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { test } from "node:test"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import {
   isTrustedSyntheticFixture,
   syntheticProviderFixture,
@@ -305,7 +309,7 @@ test("the fixture exposes two synthetic aliases, all declared tools, explicit ex
   }
 })
 
-test("the injected public factory owns trusted identity and newer-kit extras stay opt-in", () => {
+test("the injected public factory result is compared with an immutable reference before return", async () => {
   let calls = 0
   let seen: SyntheticFixtureSpec | undefined
   const sentinel = { kind: "plain-sentinel" }
@@ -317,8 +321,35 @@ test("the injected public factory owns trusted identity and newer-kit extras sta
   const fixture = createFixture(factory)
   assert.equal(calls, 1)
   assert.equal(isTrustedSyntheticFixture(fixture), true)
-  assert.equal(Object.hasOwn(seen ?? {}, "options"), false)
-  assert.equal(Object.hasOwn(seen ?? {}, "mcpStatus"), false)
+  assert.ok(seen !== undefined)
+  assert.deepEqual(fixture.accounts, seen.accounts)
+  assert.deepEqual(fixture.state, seen.state)
+  assert.deepEqual(fixture.inputs, seen.inputs)
+  assert.deepEqual(fixture.expectedEffects, seen.expectedEffects)
+  const callback = seen.mcp?.call
+  assert.ok(callback !== undefined, "the captured spec carries the actual provider callback")
+  const callbackState = structuredClone(seen.state) as Record<string, unknown>
+  const callbackEffects: SyntheticEffectInput[] = []
+  const readOutput = await callback(
+    { server: "granola-work", account: "work", tool: "get_account_info", arguments: {} },
+    {
+      state: callbackState,
+      method: "mcp:get_account_info",
+      account: "work",
+      credentials: { work: "synthetic-granola-work-token" },
+      recordEffect: (effect) => callbackEffects.push(effect),
+    },
+  )
+  assert.equal(typeof readOutput, "string")
+  assert.deepEqual(JSON.parse(readOutput as string), {
+    email: "ada@example.test",
+    mcp_note_access: { scopes: ["personal", "public"] },
+    mcp_plan: "business",
+    workspace: { id: "ws-work", name: "Example Workspace" },
+  })
+  assert.deepEqual(callbackEffects, [])
+  assert.equal(Object.hasOwn(seen, "options"), false)
+  assert.equal(Object.hasOwn(seen, "mcpStatus"), false)
 
   const extras: SyntheticFixtureExtras = {
     options: { exportDirectory: "~/Granola" },
@@ -333,11 +364,80 @@ test("the injected public factory owns trusted identity and newer-kit extras sta
   assert.deepEqual(seen?.options, extras.options)
   assert.deepEqual(seen?.mcpStatus, extras.mcpStatus)
 
-  const plain = createFixture(() => sentinel as unknown as SyntheticProviderFixture)
-  assert.equal(plain, sentinel, "createFixture does not wrap or brand the injected factory's result")
-  assert.equal(isTrustedSyntheticFixture(plain), false)
-  assert.deepEqual(Object.keys(plain), ["kind"], "no trust marker was attached")
+  assert.throws(
+    () => createFixture(() => syntheticProviderFixture({ plugin: "another-provider", accounts: [], state: {}, inputs: {}, expectedEffects: {} })),
+    /fixture for plugin "another-provider" instead of "granola"/,
+    "a factory result for another plugin is refused",
+  )
+  assert.throws(
+    () => createFixture(() => sentinel as unknown as SyntheticProviderFixture),
+    /SYNTHETIC_FIXTURE_MISMATCH/,
+    "an arbitrary sentinel is refused rather than returned",
+  )
+  assert.throws(
+    () =>
+      createFixture((spec) => {
+        ;(spec.state as { accounts: { work: { email: string } } }).accounts.work.email = "tampered@example.test"
+        return syntheticProviderFixture(spec)
+      }),
+    /state differs|captured state/,
+    "a factory that mutates the captured state reference is refused",
+  )
+  assert.throws(
+    () =>
+      createFixture((spec) => {
+        ;(spec.state as { accounts: { work: { email: string } } }).accounts.work.email = "tampered@example.test"
+        return syntheticProviderFixture({ ...spec, state: structuredClone({ ...spec.state, accounts: { ...(spec.state as { accounts: object }).accounts } }) })
+      }),
+    /state differs|captured state/,
+  )
   assert.equal(isTrustedSyntheticFixture({ ...fixture }), false, "a copied fixture is not trusted")
+})
+
+test("a separately loaded public factory keeps its own trust identity and its callbacks work", async () => {
+  const source = fileURLToPath(new URL("../../node_modules/@we-the-rebel-alliance/plugin-contract/dist", import.meta.url))
+  const root = mkdtempSync(join(tmpdir(), "granola-separate-contract-"))
+  try {
+    cpSync(source, join(root, "dist"), { recursive: true })
+    const loaded = (await import(pathToFileURL(join(root, "dist", "conformance.js")).href)) as {
+      readonly syntheticProviderFixture: SyntheticFixtureFactory
+      readonly isTrustedSyntheticFixture: (value: unknown) => boolean
+    }
+    let captured: SyntheticFixtureSpec | undefined
+    const fixture = createFixture((spec) => {
+      captured = spec
+      return loaded.syntheticProviderFixture(spec)
+    })
+    assert.ok(captured !== undefined)
+    assert.equal(loaded.isTrustedSyntheticFixture(fixture), true, "the separate module's factory owns trust")
+    assert.equal(isTrustedSyntheticFixture(fixture), false, "the local module's brand does not trust it")
+    assert.equal(fixture.plugin, "granola")
+    assert.deepEqual(fixture.state, captured.state)
+    const callback = captured.mcp?.call
+    assert.ok(callback !== undefined, "the separate factory spec carries the provider callback")
+    const state = structuredClone(captured.state) as Record<string, unknown>
+    const effects: SyntheticEffectInput[] = []
+    const output = await callback(
+      {
+        server: "granola-work",
+        account: "work",
+        tool: "update_meeting_title",
+        arguments: { meeting_id: "m-01", title: "Kickoff, renamed" },
+      },
+      {
+        state,
+        method: "mcp:update_meeting_title",
+        account: "work",
+        credentials: { work: "synthetic-granola-work-token" },
+        recordEffect: (effect) => effects.push(effect),
+      },
+    )
+    assert.equal(output, '{"meeting_id":"m-01","outcome":"updated","title":"Kickoff, renamed"}')
+    assert.deepEqual(effects, [{ operation: "update_meeting_title", target: "m-01", account: "work", detail: { title: "Kickoff, renamed" } }])
+    assert.equal((state as { accounts: { work: { meetings: Record<string, { title: string }> } } }).accounts.work.meetings["m-01"]?.title, "Kickoff, renamed")
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })
 
 test("every provider commit and MCP mutation records one exact effect and its independent state transition", async () => {
@@ -414,6 +514,9 @@ test("unknown, malformed, foreign-server and wrong-alias calls are rejected with
   const cases: ReadonlyArray<readonly [string, SyntheticMcpCall]> = [
     ["foreign plugin server", { ...base, server: "granola", account: "default" }],
     ["foreign server", { ...base, server: "github", account: "work" }],
+    ["array-valued server", { ...base, server: ["granola-work"] as unknown as string, tool: "update_meeting_title", arguments: { meeting_id: "m-01", title: "Array server" } }],
+    ["null transcript query", { ...base, tool: "search_transcripts", arguments: { query: null } }],
+    ["unknown attachment ID", { ...base, tool: "get_meeting_attachment", arguments: { meeting_id: "m-01", attachment_id: "att-missing" } }],
     ["wrong account alias", { ...base, tool: "update_meeting_title", account: "personal", arguments: { meeting_id: "m-01", title: "Wrong alias" } }],
     ["crossed server and account", { ...base, server: "granola-personal", account: "work", tool: "update_meeting_title", arguments: { meeting_id: "m-01", title: "Wrong" } }],
     ["unknown tool", { ...base, tool: "delete_everything", arguments: {} }],
@@ -578,4 +681,76 @@ test("missing effects, doubled effects, wrong routing and unrelated state change
   const addExpected = spec.expectedEffects?.["mcp:add_note_to_folder"]
   assert.ok(addExpected !== undefined)
   assert.match(effectProblem(laterEffects, addExpected, existingBefore, existing.state) ?? "", /0 effects, not 1/)
+})
+
+test("the full ordered request trace retains refused calls before and after an applied write", async () => {
+  const { spec } = capture()
+  const adapter = new FixtureAdapter(spec)
+  const before = structuredClone(adapter.state)
+  const refusedBefore = {
+    server: ["granola-work"] as unknown as string,
+    account: "work",
+    tool: "update_meeting_title",
+    arguments: { meeting_id: "m-01", title: "Array server must not apply" },
+  }
+  await assert.rejects(
+    () => adapter.call(refusedBefore),
+    /SYNTHETIC_PROVIDER_REJECTED: server \["granola-work"\] is not one of this fixture's Granola servers/,
+  )
+  assert.equal((adapter.state as { accounts: { work: { meetings: Record<string, { title: string }> } } }).accounts.work.meetings["m-01"]?.title, "Kickoff")
+
+  const applied = {
+    server: "granola-work",
+    account: "work",
+    tool: "update_meeting_title",
+    arguments: { meeting_id: "m-01", title: "Kickoff, renamed" },
+  }
+  const appliedOutput = await adapter.call(applied)
+  assert.equal(appliedOutput, '{"meeting_id":"m-01","outcome":"updated","title":"Kickoff, renamed"}')
+  const afterApplied = structuredClone(adapter.state)
+
+  const refusedNull = { server: "granola-work", account: "work", tool: "search_transcripts", arguments: { query: null } }
+  await assert.rejects(() => adapter.call(refusedNull), /SYNTHETIC_PROVIDER_REJECTED: query must be a string/)
+  const refusedAttachment = {
+    server: "granola-work",
+    account: "work",
+    tool: "get_meeting_attachment",
+    arguments: { meeting_id: "m-01", attachment_id: "att-missing" },
+  }
+  await assert.rejects(
+    () => adapter.call(refusedAttachment),
+    /SYNTHETIC_PROVIDER_REJECTED: get_meeting_attachment names unknown attachment "att-missing" for meeting "m-01"/,
+  )
+  const unchanged = {
+    server: "granola-work",
+    account: "work",
+    tool: "update_meeting_title",
+    arguments: { meeting_id: "m-01", title: "Kickoff, renamed" },
+  }
+  const unchangedOutput = await adapter.call(unchanged)
+  assert.equal(unchangedOutput, '{"meeting_id":"m-01","outcome":"unchanged","title":"Kickoff, renamed"}')
+
+  assert.deepEqual(adapter.attempts, [
+    {
+      call: refusedBefore,
+      outcome: "rejected",
+      error: "SYNTHETIC_PROVIDER_REJECTED: server [\"granola-work\"] is not one of this fixture's Granola servers. Next step: call the declared Granola tool with its exact positive payload for a known alias.",
+    },
+    { call: applied, outcome: "returned", output: appliedOutput },
+    {
+      call: refusedNull,
+      outcome: "rejected",
+      error: "SYNTHETIC_PROVIDER_REJECTED: query must be a string. Next step: call the declared Granola tool with its exact positive payload for a known alias.",
+    },
+    {
+      call: refusedAttachment,
+      outcome: "rejected",
+      error:
+        'SYNTHETIC_PROVIDER_REJECTED: get_meeting_attachment names unknown attachment "att-missing" for meeting "m-01". Next step: call the declared Granola tool with its exact positive payload for a known alias.',
+    },
+    { call: unchanged, outcome: "returned", output: unchangedOutput },
+  ])
+  assert.equal(adapter.effects.length, 1, "only the applied write recorded an effect")
+  assert.equal(canonical(adapter.state), canonical(afterApplied), "refusals and the unchanged repeat leave state unchanged")
+  assert.notEqual(canonical(adapter.state), canonical(before), "the applied write changed state")
 })

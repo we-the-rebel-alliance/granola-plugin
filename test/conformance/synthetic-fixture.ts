@@ -51,6 +51,11 @@ interface Participant {
   readonly role?: string
 }
 
+interface Attachment {
+  readonly id: string
+  readonly title: string
+}
+
 interface MeetingState {
   readonly id: string
   readonly title: string
@@ -58,6 +63,7 @@ interface MeetingState {
   readonly url: string
   readonly attended: boolean
   readonly participants: readonly Participant[]
+  readonly attachments?: readonly Attachment[]
   readonly summary: string
   readonly private_notes: string
   readonly transcript: string
@@ -123,6 +129,7 @@ function initialState(): ProviderState {
               { name: "Ada Example", email: "ada@example.test", role: "creator" },
               { name: "Lin Sample" },
             ],
+            attachments: [{ id: "att-synthetic-01", title: "Synthetic attachment" }],
             summary: "### Decisions\n- Start the pilot.",
             private_notes: "Private notes before.",
             transcript: "Speaker A [00:00:00]: Welcome to the weekly sync.\nSpeaker B [00:00:05]: The export ships this week.",
@@ -550,6 +557,18 @@ function validateAccount(alias: string, value: unknown): AccountState {
       if (participant["email"] !== undefined) textOf(participant["email"], `participant.email`, { max: 320, singleLine: true })
       if (participant["role"] !== undefined) textOf(participant["role"], `participant.role`, { max: 64, singleLine: true })
     }
+    if (raw["attachments"] !== undefined) {
+      if (!Array.isArray(raw["attachments"])) rejected(`state.accounts.${alias}.meetings.${id}.attachments must be an array`)
+      const attachmentIDs = new Set<string>()
+      for (const [index, attachment] of raw["attachments"].entries()) {
+        if (!isPlain(attachment)) rejected(`attachment ${index} must be an object`)
+        exactKeys(attachment, `attachment ${index}`, ["id", "title"])
+        const attachmentID = textOf(attachment["id"], `attachment ${index}.id`, { max: 200, singleLine: true })
+        textOf(attachment["title"], `attachment ${index}.title`, { max: 1000, singleLine: true })
+        if (attachmentIDs.has(attachmentID)) rejected(`attachment ${attachmentID} repeats`)
+        attachmentIDs.add(attachmentID)
+      }
+    }
     textOf(raw["summary"], `state.accounts.${alias}.meetings.${id}.summary`, { min: 0, max: 200_000 })
     textOf(raw["private_notes"], `state.accounts.${alias}.meetings.${id}.private_notes`, { min: 0, max: 200_000 })
     textOf(raw["transcript"], `state.accounts.${alias}.meetings.${id}.transcript`, { min: 0, max: 200_000 })
@@ -829,8 +848,13 @@ function getTranscript(account: AccountState, args: Record<string, unknown>): st
 function searchTranscripts(account: AccountState, args: Record<string, unknown>): string {
   exactKeys(args, "search_transcripts", [], ["meeting_ids", "query", "keywords"])
   const ids = args["meeting_ids"] === undefined ? Object.keys(account.meetings) : stringArrayOf(args["meeting_ids"], "meeting_ids", { min: 1, max: 20 })
-  const rawQuery = args["query"] ?? args["keywords"]
-  const query = rawQuery === undefined ? undefined : textOf(rawQuery, "query", { max: 200 }).toLowerCase()
+  if (args["query"] !== undefined && args["keywords"] !== undefined) rejected("search_transcripts takes query or keywords, not both")
+  const query =
+    args["query"] !== undefined
+      ? textOf(args["query"], "query", { max: 200 }).toLowerCase()
+      : args["keywords"] !== undefined
+        ? textOf(args["keywords"], "keywords", { max: 200 }).toLowerCase()
+        : undefined
   const matches = ids.flatMap((id) => {
     const meeting = account.meetings[id]
     if (meeting === undefined) return []
@@ -854,8 +878,10 @@ function providerCall(call: SyntheticMcpCall, context: SyntheticProviderContext)
   if (!isPlain(call)) rejected("the MCP call must be an object")
   exactKeys(call as unknown as Record<string, unknown>, "the MCP call", ["server", "tool", "arguments"], ["account"])
   const server = call.server
-  const alias = SERVER_ALIAS[server]
-  if (alias === undefined) rejected(`server ${JSON.stringify(server)} is not one of this fixture's Granola servers`)
+  if (typeof server !== "string" || !Object.hasOwn(SERVER_ALIAS, server)) {
+    rejected(`server ${JSON.stringify(server)} is not one of this fixture's Granola servers`)
+  }
+  const alias = SERVER_ALIAS[server] as Alias
   if (call.account !== undefined && call.account !== alias) rejected(`call.account ${JSON.stringify(call.account)} does not match server ${JSON.stringify(server)}`)
   if (context.account !== undefined && context.account !== alias) rejected(`context.account ${JSON.stringify(context.account)} does not match server ${JSON.stringify(server)}`)
   if (call.account === undefined && context.account === undefined) rejected("the MCP call names no account")
@@ -884,11 +910,19 @@ function providerCall(call: SyntheticMcpCall, context: SyntheticProviderContext)
     case "get_meeting_attachment": {
       exactKeys(args, tool, ["meeting_id"], ["attachment_id"])
       const meetingID = textOf(args["meeting_id"], "meeting_id", { max: 200, singleLine: true })
-      meetingNote(account, meetingID, tool)
+      const meeting = meetingNote(account, meetingID, tool)
       const attachmentID = args["attachment_id"] === undefined ? undefined : textOf(args["attachment_id"], "attachment_id", { max: 200, singleLine: true })
+      const attachments = meeting.attachments ?? []
+      const selected =
+        attachmentID === undefined
+          ? attachments
+          : attachments.filter((attachment) => attachment.id === attachmentID)
+      if (attachmentID !== undefined && selected.length === 0) {
+        rejected(`get_meeting_attachment names unknown attachment ${JSON.stringify(attachmentID)} for meeting ${JSON.stringify(meetingID)}`)
+      }
       return JSON.stringify({
         meeting_id: meetingID,
-        attachments: attachmentID === undefined ? [] : [{ id: attachmentID, meeting_id: meetingID, title: "Synthetic attachment" }],
+        attachments: selected.map((attachment) => ({ id: attachment.id, meeting_id: meetingID, title: attachment.title })),
       })
     }
     case "get_meeting_transcript":
@@ -1061,37 +1095,113 @@ function providerCall(call: SyntheticMcpCall, context: SyntheticProviderContext)
   }
 }
 
+function deepFreeze(value: unknown, seen = new WeakSet<object>()): unknown {
+  if (typeof value !== "object" || value === null) return value
+  if (seen.has(value)) return value
+  seen.add(value)
+  for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child, seen)
+  return Object.freeze(value)
+}
+
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`
+  if (typeof value === "object" && value !== null) {
+    const record = value as Record<string, unknown>
+    return `{${Object.keys(record)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonical(record[key])}`)
+      .join(",")}}`
+  }
+  return JSON.stringify(value) ?? "undefined"
+}
+
+function referenceMismatch(what: string): never {
+  throw new Error(`SYNTHETIC_FIXTURE_MISMATCH: the injected factory returned a fixture whose ${what} differs from the captured fixture reference. Next step: pass the matching syntheticProviderFixture factory and return its value unchanged.`)
+}
+
+function checkFixtureReference(
+  reference: Readonly<Record<string, unknown>>,
+  fixture: unknown,
+  spec: SyntheticFixtureSpec,
+  callback: typeof providerCall,
+): SyntheticProviderFixture {
+  if (!isPlain(fixture)) referenceMismatch("shape")
+  if (fixture["kind"] !== "synthetic-provider-fixture") referenceMismatch("kind")
+  if (fixture["plugin"] !== reference["plugin"]) {
+    throw new Error(
+      `SYNTHETIC_FIXTURE_MISMATCH: the injected factory returned a fixture for plugin ${JSON.stringify(fixture["plugin"])} instead of ${JSON.stringify(reference["plugin"])}. Next step: build this fixture through the matching public factory for granola.`,
+    )
+  }
+  if (canonical(fixture["accounts"]) !== canonical(reference["accounts"])) referenceMismatch("accounts")
+  if (canonical(fixture["state"]) !== canonical(reference["state"])) referenceMismatch("state")
+  if (canonical(fixture["inputs"]) !== canonical(reference["inputs"])) referenceMismatch("inputs")
+  if (canonical(fixture["expectedEffects"]) !== canonical(reference["expectedEffects"])) referenceMismatch("expectedEffects")
+  for (const field of ["options", "mcpStatus"] as const) {
+    const supplied = reference[field]
+    if (supplied === undefined) continue
+    if (Object.hasOwn(fixture, field) && canonical(fixture[field]) !== canonical(supplied)) referenceMismatch(field)
+  }
+  if (canonical(spec.accounts) !== canonical(reference["accounts"])) referenceMismatch("captured accounts")
+  if (canonical(spec.state) !== canonical(reference["state"])) referenceMismatch("captured state")
+  if (canonical(spec.inputs) !== canonical(reference["inputs"])) referenceMismatch("captured inputs")
+  if (canonical(spec.expectedEffects) !== canonical(reference["expectedEffects"])) referenceMismatch("captured expectedEffects")
+  if (spec.mcp?.call !== callback) referenceMismatch("captured callback")
+  if (canonical(spec.mcp?.tools) !== canonical(reference["mcpTools"])) referenceMismatch("captured mcp tools")
+  return fixture as unknown as SyntheticProviderFixture
+}
+
 /**
  * Create the trusted Granola fixture through the caller's matching public factory.
  *
  * Pass the same `syntheticProviderFixture` export that the conformance runner uses. The factory returns its value
  * unchanged, so trusted fixture identity stays with that factory's private brand. `extras` are opt-in newer-kit
- * options and status controls and are passed through only when supplied.
+ * options and status controls and are passed through only when supplied. An immutable reference of the plugin
+ * identity, payloads and state is captured before the factory runs, and the returned fixture and the received spec are
+ * compared with it.
  */
 export function createFixture(
   factory: SyntheticFixtureFactory = syntheticProviderFixture,
   extras: SyntheticFixtureExtras = {},
 ): SyntheticProviderFixture {
+  const accounts = ACCOUNTS.map((account) => ({
+    alias: account.alias,
+    ...(account.profile === undefined ? {} : { profile: { ...account.profile } }),
+    ...(account.credential === undefined ? {} : { credential: account.credential }),
+  }))
+  const state = initialState() as unknown as Readonly<Record<string, unknown>>
+  const inputs = Object.fromEntries(Object.entries(POSITIVE_INPUTS).map(([method, input]) => [method, structuredClone(input)]))
+  const expectedEffects = structuredClone(EXPECTED_EFFECTS) as Readonly<Record<string, SyntheticExpectedEffect>>
+  const mcpTools = MCP_TOOLS.map((tool) => ({
+    name: tool.name,
+    ...(tool.mutating === undefined ? {} : { mutating: tool.mutating }),
+    ...(tool.arguments === undefined ? {} : { arguments: structuredClone(tool.arguments) }),
+  }))
+  const reference = deepFreeze(
+    structuredClone({
+      plugin: PLUGIN,
+      accounts,
+      state,
+      inputs,
+      expectedEffects,
+      mcpTools,
+      ...(extras.options === undefined ? {} : { options: extras.options }),
+      ...(extras.mcpStatus === undefined ? {} : { mcpStatus: extras.mcpStatus }),
+    }),
+  ) as Readonly<Record<string, unknown>>
+  const callback = providerCall
   const spec: SyntheticFixtureSpec = {
     plugin: PLUGIN,
-    accounts: ACCOUNTS.map((account) => ({ ...account, profile: account.profile === undefined ? undefined : { ...account.profile } })).map((account) => ({
-      alias: account.alias,
-      ...(account.profile === undefined ? {} : { profile: account.profile }),
-      ...(account.credential === undefined ? {} : { credential: account.credential }),
-    })),
-    state: initialState() as unknown as Readonly<Record<string, unknown>>,
-    inputs: Object.fromEntries(Object.entries(POSITIVE_INPUTS).map(([method, input]) => [method, structuredClone(input)])),
-    expectedEffects: structuredClone(EXPECTED_EFFECTS) as Readonly<Record<string, SyntheticExpectedEffect>>,
+    accounts: structuredClone(accounts),
+    state: structuredClone(state),
+    inputs: structuredClone(inputs),
+    expectedEffects: structuredClone(expectedEffects),
     mcp: {
-      tools: MCP_TOOLS.map((tool) => ({
-        name: tool.name,
-        ...(tool.mutating === undefined ? {} : { mutating: tool.mutating }),
-        ...(tool.arguments === undefined ? {} : { arguments: structuredClone(tool.arguments) }),
-      })),
-      call: providerCall,
+      tools: structuredClone(mcpTools),
+      call: callback,
     },
     ...(extras.options === undefined ? {} : { options: structuredClone(extras.options) }),
     ...(extras.mcpStatus === undefined ? {} : { mcpStatus: structuredClone(extras.mcpStatus) }),
   }
-  return factory(spec)
+  const fixture = factory(spec)
+  return checkFixtureReference(reference, fixture, spec, callback)
 }
