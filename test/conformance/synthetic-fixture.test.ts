@@ -429,6 +429,16 @@ test("the injected public factory result is compared with an immutable reference
   )
   assert.throws(
     () =>
+      createFixture((factorySpec) => {
+        const value = syntheticProviderFixture(factorySpec)
+        ;(factorySpec as { plugin: string }).plugin = "mutated-after-construction"
+        return value
+      }),
+    /captured plugin/,
+    "a factory that mutates the captured spec plugin after construction is refused",
+  )
+  assert.throws(
+    () =>
       createFixture((spec) => {
         ;(spec.state as { accounts: { work: { email: string } } }).accounts.work.email = "tampered@example.test"
         return syntheticProviderFixture(spec)
@@ -938,6 +948,30 @@ test("unknown, malformed, foreign-server and wrong-alias calls are rejected with
     ["padded cursor offset", { ...base, tool: "search_meetings", arguments: { from_date: "2026-09-01T00:00:00.000Z", to_date: "2026-12-01T00:00:00.000Z", cursor: "search:work:01" } }],
     ["arguments not an object", { ...base, arguments: [] as unknown as Record<string, unknown> }],
     ["arguments null", { ...base, arguments: null as unknown as Record<string, unknown> }],
+    ["malformed alias trailing space", { ...base, account: "work ", tool: "update_meeting_title", arguments: { meeting_id: "m-01", title: "Trailing alias" } }],
+    ["malformed alias empty", { ...base, account: "", tool: "update_meeting_title", arguments: { meeting_id: "m-01", title: "Empty alias" } }],
+    ["malformed alias numeric", { ...base, account: 7 as unknown as string, tool: "update_meeting_title", arguments: { meeting_id: "m-01", title: "Numeric alias" } }],
+    ["malformed server trailing space", { ...base, server: "granola-work ", tool: "update_meeting_title", arguments: { meeting_id: "m-01", title: "Trailing server" } }],
+    ["empty meeting id", { ...base, tool: "update_meeting_title", arguments: { meeting_id: "", title: "Empty id" } }],
+    ["meeting id control character", { ...base, tool: "get_meeting_attachment", arguments: { meeting_id: "m-01\n" } }],
+    ["padded meeting id", { ...base, tool: "update_meeting_title", arguments: { meeting_id: " m-01", title: "Padded id" } }],
+    ["inherited toString meeting", { ...base, tool: "get_meeting_attachment", arguments: { meeting_id: "toString" } }],
+    ["inherited hasOwnProperty meeting", { ...base, tool: "update_private_notes", arguments: { meeting_id: "hasOwnProperty", operations: [{ op: "append", text: "X" }] } }],
+    ["inherited toString folder", { ...base, tool: "update_folder", arguments: { folder_id: "toString", title: "X" } }],
+    ["cursor wrong alias", { ...base, tool: "search_meetings", arguments: { from_date: "2026-09-01T00:00:00.000Z", to_date: "2026-12-01T00:00:00.000Z", cursor: "search:personal:2" } }],
+    ["cursor nonnumeric", { ...base, tool: "search_meetings", arguments: { from_date: "2026-09-01T00:00:00.000Z", to_date: "2026-12-01T00:00:00.000Z", cursor: "search:work:abc" } }],
+    ["cursor negative", { ...base, tool: "search_meetings", arguments: { from_date: "2026-09-01T00:00:00.000Z", to_date: "2026-12-01T00:00:00.000Z", cursor: "search:work:-1" } }],
+    ["cursor fractional", { ...base, tool: "search_meetings", arguments: { from_date: "2026-09-01T00:00:00.000Z", to_date: "2026-12-01T00:00:00.000Z", cursor: "search:work:1.5" } }],
+    ["cursor out of range", { ...base, tool: "search_meetings", arguments: { from_date: "2026-09-01T00:00:00.000Z", to_date: "2026-12-01T00:00:00.000Z", cursor: "search:work:10001" } }],
+    ["missing arguments object", { server: "granola-work", account: "work", tool: "get_account_info" } as unknown as SyntheticMcpCall],
+    ["extra call field", { ...base, extra: true } as unknown as SyntheticMcpCall],
+    ["backwards search range", { ...base, tool: "search_meetings", arguments: { from_date: "2026-12-01T00:00:00.000Z", to_date: "2026-09-01T00:00:00.000Z" } }],
+    ["missing search date", { ...base, tool: "search_meetings", arguments: { from_date: "2026-09-01T00:00:00.000Z" } }],
+    ["date-only note start", { ...base, tool: "create_meeting_note_from_transcript", arguments: { title: "Weekly sync", meeting_started_at: "2026-11-05", transcript: "Speaker A [00:00:00]: Hello." } }],
+    ["no-zone note start", { ...base, tool: "create_meeting_note_from_transcript", arguments: { title: "Weekly sync", meeting_started_at: "2026-11-05T09:30:00", transcript: "Speaker A [00:00:00]: Hello." } }],
+    ["malformed calendar note start", { ...base, tool: "create_meeting_note_from_transcript", arguments: { title: "Weekly sync", meeting_started_at: "2026-13-01T09:30:00Z", transcript: "Speaker A [00:00:00]: Hello." } }],
+    ["backwards note times", { ...base, tool: "create_meeting_note_from_transcript", arguments: { title: "Weekly sync", meeting_started_at: "2026-11-05T09:30:00Z", meeting_ended_at: "2026-11-05T09:00:00Z", transcript: "Speaker A [00:00:00]: Hello." } }],
+    ["equal note times", { ...base, tool: "create_meeting_note_from_transcript", arguments: { title: "Weekly sync", meeting_started_at: "2026-11-05T09:30:00Z", meeting_ended_at: "2026-11-05T09:30:00Z", transcript: "Speaker A [00:00:00]: Hello." } }],
   ]
   for (const [name, call] of cases) {
     const adapter = new FixtureAdapter(spec)
@@ -1000,6 +1034,52 @@ test("a malformed or incomplete provider state is rejected before any mutation",
   )
   assert.equal(canonical(adapter.state), before)
   assert.equal(adapter.effects.length, 0)
+
+  const malformedStates: ReadonlyArray<readonly [string, (state: Record<string, unknown>) => void, RegExp]> = [
+    [
+      "malformed meeting id",
+      (state) => {
+        const meetings = (state as { accounts: { work: { meetings: Record<string, unknown> } } }).accounts.work.meetings
+        meetings["bad id"] = structuredClone(meetings["m-01"])
+      },
+      /meetings key .*valid non-prototype meeting id/,
+    ],
+    [
+      "prototype folder id",
+      (state) => {
+        const folders = (state as { accounts: { work: { folders: Record<string, unknown> } } }).accounts.work.folders
+        folders["constructor"] = structuredClone(folders["fol-synthetic-01"])
+      },
+      /folders key .*valid non-prototype folder id/,
+    ],
+    [
+      "extra malformed account alias",
+      (state) => {
+        const accounts = (state as { accounts: Record<string, unknown> }).accounts
+        accounts["constructor"] = structuredClone(accounts["personal"])
+      },
+      /exactly the accounts/,
+    ],
+  ]
+  for (const [name, mutate, pattern] of malformedStates) {
+    const badSpec = { ...spec, state: structuredClone(spec.state) as Record<string, unknown> } as SyntheticFixtureSpec
+    mutate(badSpec.state as Record<string, unknown>)
+    const badAdapter = new FixtureAdapter(badSpec)
+    const badBefore = canonical(badAdapter.state)
+    await assert.rejects(
+      () =>
+        badAdapter.call({
+          server: "granola-work",
+          account: "work",
+          tool: "update_meeting_title",
+          arguments: { meeting_id: "m-01", title: "Kickoff, renamed" },
+        }),
+      pattern,
+      name,
+    )
+    assert.equal(canonical(badAdapter.state), badBefore, `${name}: state unchanged`)
+    assert.equal(badAdapter.effects.length, 0, `${name}: no effect`)
+  }
 })
 
 test("attempts count separately from application when a repeat changes nothing", async () => {
@@ -1041,6 +1121,27 @@ test("attempts count separately from application when a repeat changes nothing",
   assert.equal(duplicate, '{"outcome":"already_imported","meeting_id":"m-created-01","url":"https://notes.granola.ai/d/m-created-01"}')
   assert.equal(adapter.attempts.length, 4)
   assert.equal(adapter.effects.length, 2, "the duplicate create adds no second effect")
+
+  const summary = new FixtureAdapter(spec)
+  const started = await summary.call({
+    server: "granola-work",
+    account: "work",
+    tool: "generate_summary",
+    arguments: { meeting_id: "m-01" },
+  })
+  assert.equal(started, '{"meeting_id":"m-01","outcome":"started"}')
+  const afterSummary = canonical(summary.state)
+  assert.equal(summary.effects.length, 1)
+  const repeated = await summary.call({
+    server: "granola-work",
+    account: "work",
+    tool: "generate_summary",
+    arguments: { meeting_id: "m-01" },
+  })
+  assert.equal(repeated, '{"meeting_id":"m-01","outcome":"unchanged"}')
+  assert.equal(canonical(summary.state), afterSummary, "the repeated summary leaves state unchanged")
+  assert.equal(summary.attempts.length, 2, "both summary attempts are counted")
+  assert.equal(summary.effects.length, 1, "the repeated summary records no second effect")
 })
 
 test("missing effects, doubled effects, wrong routing and unrelated state changes fail the independent check", async () => {

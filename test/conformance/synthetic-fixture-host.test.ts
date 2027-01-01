@@ -17,7 +17,7 @@ import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import { setTimeout as sleep } from "node:timers/promises"
 import { fileURLToPath, pathToFileURL } from "node:url"
-import { after, before, test } from "node:test"
+import { after, before, mock, test } from "node:test"
 import type { Plugin } from "@opencode/plugin"
 import { McpServer, createMcpHandler } from "@modelcontextprotocol/server"
 import { toolAction } from "@we-the-rebel-alliance/plugin-contract/access"
@@ -1408,7 +1408,10 @@ const WRITE_TOOL_BY_ACTION: Readonly<Record<string, string>> = {
   "granola.folder-remove": "remove_note_from_folder",
 }
 
-function expectedActionAttempts(action: ActionCase, spec: SyntheticFixtureSpec): unknown[] {
+function expectedActionCallEntries(action: ActionCase): {
+  readonly previewCalls: readonly { readonly tool: string; readonly arguments: Record<string, unknown> }[]
+  readonly commitCalls: readonly { readonly tool: string; readonly arguments: Record<string, unknown> }[]
+} {
   const previewCalls: { readonly tool: string; readonly arguments: Record<string, unknown> }[] = [
     { tool: "get_account_info", arguments: {} },
     ...(action.id === "granola.folder-add" || action.id === "granola.folder-remove"
@@ -1444,7 +1447,14 @@ function expectedActionAttempts(action: ActionCase, spec: SyntheticFixtureSpec):
             : []),
           { tool: writeTool ?? "", arguments: writeArguments },
         ]
-  return [...previewCalls, ...previewCalls, ...commitCalls].map((entry) => ({
+  return { previewCalls, commitCalls }
+}
+
+function expectedCallAttempts(
+  entries: readonly { readonly tool: string; readonly arguments: Record<string, unknown> }[],
+  spec: SyntheticFixtureSpec,
+): unknown[] {
+  return entries.map((entry) => ({
     server: "granola-work",
     account: "work",
     tool: entry.tool,
@@ -1455,6 +1465,16 @@ function expectedActionAttempts(action: ActionCase, spec: SyntheticFixtureSpec):
       RAW_MUTATION_RESPONSE[entry.tool] ??
       expectedReadOutput(spec, "work", entry.tool, entry.arguments),
   }))
+}
+
+function expectedActionPreviewAttempts(action: ActionCase, spec: SyntheticFixtureSpec, rounds = 1): unknown[] {
+  const { previewCalls } = expectedActionCallEntries(action)
+  return expectedCallAttempts(Array.from({ length: rounds }, () => previewCalls).flat(), spec)
+}
+
+function expectedActionAttempts(action: ActionCase, spec: SyntheticFixtureSpec): unknown[] {
+  const { previewCalls, commitCalls } = expectedActionCallEntries(action)
+  return expectedCallAttempts([...previewCalls, ...previewCalls, ...commitCalls], spec)
 }
 
 function attemptTrace(attempts: readonly Attempt[]): unknown[] {
@@ -1648,6 +1668,8 @@ test(
         assert.ok(preview !== undefined, `${action.preview} answers a plan`)
         const planId = String(preview["planId"])
         assert.deepEqual(preview, expectedPreviewAnswer(action, planId, exportDirectory), `${action.preview} full answer`)
+        const previewAttempts = expectedActionPreviewAttempts(action, spec)
+        assert.deepEqual(attemptTrace(provider.attempts), previewAttempts, `${action.preview} exact preview-only trace`)
         assert.equal(provider.effects.length, 0, `${action.preview} records no provider effect`)
         assert.equal(canonical(provider.state), canonical(initial), `${action.preview} changes no provider state`)
         assert.deepEqual(snapshotTree(exportDirectory), treeBefore, `${action.preview} writes no local filesystem entry`)
@@ -1663,11 +1685,16 @@ test(
           label: `${action.commit} decline`,
         })
         assert.equal(declineAsk.metadata?.input?.["account"], "work")
+        assert.deepEqual(attemptTrace(provider.attempts), previewAttempts, `${action.commit} decline has no dispatch before approval`)
+        assert.equal(provider.effects.length, 0, `${action.commit} decline has no effect before approval`)
+        assert.equal(canonical(provider.state), canonical(initial), `${action.commit} decline keeps state unchanged before approval`)
+        assert.deepEqual(snapshotTree(exportDirectory), treeBefore, `${action.commit} decline keeps the export tree unchanged before approval`)
         await host.host.permission.reply({ sessionID: session.id, requestID: declineAsk.id, decision: "reject" })
         const denied = await declined
         assert.equal(denied.ok, false, `${action.commit} refuses when declined`)
         if (!denied.ok) assert.match(String(denied.error), /Tool\.Error|PERMISSION_DENIED|Declined|denied|reject/i)
         assert.equal(provider.attempts.length, attemptsAfterPreview, `${action.commit} decline makes no provider call`)
+        assert.deepEqual(attemptTrace(provider.attempts), previewAttempts, `${action.commit} decline keeps the exact preview-only trace`)
         assert.equal(provider.effects.length, 0, `${action.commit} decline records no effect`)
         assert.equal(canonical(provider.state), canonical(initial), `${action.commit} decline changes no provider state`)
         assert.deepEqual(snapshotTree(exportDirectory), treeBefore, `${action.commit} decline changes no local filesystem entry`)
@@ -1680,6 +1707,11 @@ test(
         const freshPlanId = String(replannedPreview["planId"])
         assert.notEqual(freshPlanId, planId, "a fresh preview mints a fresh planId")
         assert.deepEqual(replannedPreview, expectedPreviewAnswer(action, freshPlanId, exportDirectory), `${action.preview} replay answer`)
+        const twoPreviewAttempts = expectedActionPreviewAttempts(action, spec, 2)
+        assert.deepEqual(attemptTrace(provider.attempts), twoPreviewAttempts, `${action.preview} replay keeps only the two preview traces`)
+        assert.equal(provider.effects.length, 0, `${action.preview} replay records no provider effect`)
+        assert.equal(canonical(provider.state), canonical(initial), `${action.preview} replay changes no provider state`)
+        assert.deepEqual(snapshotTree(exportDirectory), treeBefore, `${action.preview} replay writes no local filesystem entry`)
         const attemptsBeforeApprove = provider.attempts.length
 
         const approved = rpcCall(host, project, session.id, action.commit, { planId: freshPlanId })
@@ -1691,6 +1723,10 @@ test(
           attemptsBefore: attemptsBeforeApprove,
           label: `${action.commit} approval`,
         })
+        assert.deepEqual(attemptTrace(provider.attempts), twoPreviewAttempts, `${action.commit} approval has no dispatch before approval`)
+        assert.equal(provider.effects.length, 0, `${action.commit} approval has no effect before approval`)
+        assert.equal(canonical(provider.state), canonical(initial), `${action.commit} approval keeps state unchanged before approval`)
+        assert.deepEqual(snapshotTree(exportDirectory), treeBefore, `${action.commit} approval keeps the export tree unchanged before approval`)
         await host.host.permission.reply({ sessionID: session.id, requestID: approveAsk.id, decision: "once" })
         const committed = await approved
         assert.equal(committed.ok, true, committed.ok ? "" : `${action.commit} failed: ${String(committed.error)}`)
@@ -1793,6 +1829,8 @@ test(
   { timeout: 240_000 },
   async () => {
     const project = await mkdtemp(join(tmpdir(), "granola-fixture-cursor-"))
+    const fixedNow = Date.parse("2026-10-06T00:00:00.000Z")
+    mock.timers.enable({ apis: ["Date"], now: fixedNow })
     const { spec } = captureFixture()
     const provider = new FixtureProvider(spec)
     const exportDirectory = join(realpathSync(project), "granola-export")
@@ -1870,18 +1908,23 @@ test(
       assert.equal(provider.effects.length, 0)
       assert.equal(canonical(provider.state), initialState, "the empty continuation changes no state")
 
-      provider.attempts = []
-      provider.effects = []
-      const crossed = await rpcCall(host, project, session.id, "events_list", { source: "granola", account: "personal", cursor: firstCursor, limit: 2 })
-      assert.equal(crossed.ok, false, "another alias cannot use work's cursor")
-      if (!crossed.ok) assert.match(String(crossed.error), /CURSOR_INVALID/)
-      assert.deepEqual(
-        attemptTrace(provider.attempts),
-        [eventAttempt("personal", "get_account_info", {}, expectedReadOutput(spec, "personal", "get_account_info", {}))],
-        "wrong-alias refusal probes only its own account",
-      )
-      assert.equal(provider.effects.length, 0)
-      assert.equal(canonical(provider.state), initialState, "wrong-alias refusal changes no state")
+      for (const [label, cursor] of [
+        ["first", firstCursor],
+        ["final", finalCursor],
+      ] as const) {
+        provider.attempts = []
+        provider.effects = []
+        const crossed = await rpcCall(host, project, session.id, "events_list", { source: "granola", account: "personal", cursor, limit: 2 })
+        assert.equal(crossed.ok, false, `another alias cannot use work's ${label} cursor`)
+        if (!crossed.ok) assert.match(String(crossed.error), /CURSOR_INVALID/)
+        assert.deepEqual(
+          attemptTrace(provider.attempts),
+          [eventAttempt("personal", "get_account_info", {}, expectedReadOutput(spec, "personal", "get_account_info", {}))],
+          `wrong-alias ${label}-cursor refusal probes only its own account`,
+        )
+        assert.equal(provider.effects.length, 0)
+        assert.equal(canonical(provider.state), initialState, `wrong-alias ${label}-cursor refusal changes no state`)
+      }
       await host.close()
 
       provider.setEmail("work", "ada.swapped@example.test")
@@ -1889,19 +1932,25 @@ test(
       host = await openFixtureHost(project, provider, options)
       await waitActive(host, project)
       session = await openSession(host, project)
-      provider.attempts = []
-      provider.effects = []
-      const wrongOwner = await rpcCall(host, project, session.id, "events_list", { source: "granola", account: "work", cursor: firstCursor, limit: 2 })
-      assert.equal(wrongOwner.ok, false, "a different provider owner cannot continue the cursor")
-      if (!wrongOwner.ok) assert.match(String(wrongOwner.error), /CURSOR_INVALID/)
-      assert.deepEqual(
-        attemptTrace(provider.attempts),
-        [eventAttempt("work", "get_account_info", {}, expectedReadOutput({ ...spec, state: provider.state } as SyntheticFixtureSpec, "work", "get_account_info", {}))],
-        "wrong-owner refusal stops after the fresh owner probe",
-      )
-      assert.equal(provider.effects.length, 0)
-      assert.equal(canonical(provider.state), canonical(swappedState), "wrong-owner refusal changes no state")
+      for (const [label, cursor] of [
+        ["first", firstCursor],
+        ["final", finalCursor],
+      ] as const) {
+        provider.attempts = []
+        provider.effects = []
+        const wrongOwner = await rpcCall(host, project, session.id, "events_list", { source: "granola", account: "work", cursor, limit: 2 })
+        assert.equal(wrongOwner.ok, false, `a different provider owner cannot continue the ${label} cursor`)
+        if (!wrongOwner.ok) assert.match(String(wrongOwner.error), /CURSOR_INVALID/)
+        assert.deepEqual(
+          attemptTrace(provider.attempts),
+          [eventAttempt("work", "get_account_info", {}, expectedReadOutput({ ...spec, state: provider.state } as SyntheticFixtureSpec, "work", "get_account_info", {}))],
+          `wrong-owner ${label}-cursor refusal stops after the fresh owner probe`,
+        )
+        assert.equal(provider.effects.length, 0)
+        assert.equal(canonical(provider.state), canonical(swappedState), `wrong-owner ${label}-cursor refusal changes no state`)
+      }
     } finally {
+      mock.timers.reset()
       await host.close().catch(() => undefined)
       await rm(project, { recursive: true, force: true })
     }
@@ -2545,14 +2594,18 @@ test(
       assert.equal(committed.ok, false, "a write that throws after applying its effect is refused")
       if (!committed.ok) assert.match(String(committed.error), /PLAN_USED|uncertain/i)
 
-      const appliedState = structuredClone(provider.state)
+      const expectedAfterLossState = structuredClone(initialState) as {
+        accounts: { work: { meetings: Record<string, { title: string }> }; personal: unknown }
+      }
+      const expectedMeeting = expectedAfterLossState.accounts.work.meetings["m-01"]
+      if (expectedMeeting === undefined) throw new Error("the fixture has no m-01 meeting")
+      expectedMeeting.title = "Kickoff, renamed"
       assert.equal(
-        (appliedState as { readonly accounts: { readonly work: { readonly meetings: Record<string, { readonly title: string }> } } }).accounts.work
-          .meetings["m-01"]?.title,
-        "Kickoff, renamed",
-        "the provider applied the title before the lost response",
+        canonical(provider.state),
+        canonical(expectedAfterLossState),
+        "the full independent after-loss state including work siblings and personal is exact",
       )
-      assert.notEqual(canonical(appliedState), canonical(initialState))
+      assert.deepEqual(personalState(provider.state), personalState(initialState), "the work lost response leaves the personal sibling untouched")
       assert.equal(provider.effects.length, 1, "exactly one provider effect was recorded")
       assert.deepEqual(provider.effects[0], {
         operation: "update_meeting_title",
@@ -2594,20 +2647,19 @@ test(
 
       const replayPending = rpcCall(host, project, session.id, "commit_title_update", { planId })
       const replayAsk = await waitAsk(host, project, session.id, "granola.commit_title_update", replayPending)
-      if (replayAsk !== undefined) {
-        assert.equal(seen.ids.has(replayAsk.id), false, "a replay ask, if made, has a fresh identity")
-        seen.ids.add(replayAsk.id)
-        assert.equal(replayAsk.metadata?.required, true)
-        assert.equal(replayAsk.metadata?.input?.["account"], "work")
-        await host.host.permission.reply({ sessionID: session.id, requestID: replayAsk.id, decision: "once" })
-      }
+      assert.equal(replayAsk, undefined, "the spent plan fails closed without a new permission ask")
       const replayed = await replayPending
       assert.equal(replayed.ok, false, "replaying the uncertain plan fails closed")
       if (!replayed.ok) assert.match(String(replayed.error), /PLAN_USED/, "the replay refusal names PLAN_USED")
       assert.deepEqual(attemptTrace(provider.attempts), expectedAttempts, "the replay makes no second provider attempt")
       assert.equal(provider.attempts.length, 3)
       assert.equal(provider.effects.length, 1, "the replay records no second effect")
-      assert.equal(canonical(provider.state), canonical(appliedState), "the replay changes no provider state")
+      assert.equal(
+        canonical(provider.state),
+        canonical(expectedAfterLossState),
+        "the replay leaves the full independent after-loss state including siblings unchanged",
+      )
+      assert.deepEqual(personalState(provider.state), personalState(initialState), "the replay leaves the personal sibling untouched")
       assert.deepEqual(snapshotTree(exportDirectory), [], "the replay writes no local filesystem entry")
     } finally {
       await host.close().catch(() => undefined)

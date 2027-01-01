@@ -152,7 +152,7 @@ Checks that still need shared host support:
 - The pinned v0.8.3 generic mutation check expects an uncertain provider fault to answer `UNAVAILABLE`, while this
   plugin deliberately answers `PLAN_USED` for a spent uncertain plan so a person checks Granola before retrying. Shared
   kit support must accept that coded refusal before a generic run can pass the uncertain paths.
-- The embedded OpenCode 2.6.7 host core normalizes a top-level `null` raw tool argument to `{}` before its own MCP
+- The embedded OpenCode 2.6.7 host core normalises a top-level `null` raw tool argument to `{}` before its own MCP
   dispatch. The fixture's provider-tool and raw-route boundaries preserve explicit `null` inputs and nested `null`
   payload fields without coercion, and the tests assert those boundaries directly and through the host.
 

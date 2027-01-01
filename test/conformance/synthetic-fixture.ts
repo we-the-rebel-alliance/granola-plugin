@@ -110,6 +110,7 @@ const ACCOUNTS: readonly SyntheticAccountSpec[] = [
 ]
 
 const TRANSCRIPT = "Speaker A [00:00:00]: Welcome to the weekly sync."
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/
 
 function initialState(): ProviderState {
   return {
@@ -541,6 +542,9 @@ function validateAccount(alias: string, value: unknown): AccountState {
   const meetings = value["meetings"]
   if (!isPlain(meetings)) rejected(`state.accounts.${alias}.meetings must be an object`)
   for (const [id, raw] of Object.entries(meetings)) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/.test(id) || id === "__proto__" || id === "constructor" || id === "prototype") {
+      rejected(`state.accounts.${alias}.meetings key ${JSON.stringify(id)} must be a valid non-prototype meeting id`)
+    }
     if (!isPlain(raw)) rejected(`state.accounts.${alias}.meetings.${id} must be an object`)
     if (raw["id"] !== id) rejected(`state.accounts.${alias}.meetings.${id}.id must equal its key`)
     textOf(raw["title"], `state.accounts.${alias}.meetings.${id}.title`, { max: 1000, singleLine: true })
@@ -579,6 +583,9 @@ function validateAccount(alias: string, value: unknown): AccountState {
   const folders = value["folders"]
   if (!isPlain(folders)) rejected(`state.accounts.${alias}.folders must be an object`)
   for (const [id, raw] of Object.entries(folders)) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/.test(id) || id === "__proto__" || id === "constructor" || id === "prototype") {
+      rejected(`state.accounts.${alias}.folders key ${JSON.stringify(id)} must be a valid non-prototype folder id`)
+    }
     if (!isPlain(raw)) rejected(`state.accounts.${alias}.folders.${id} must be an object`)
     for (const key of Object.keys(raw)) {
       if (!["id", "title", "description", "visibility", "audience", "role"].includes(key)) rejected(`folder ${id} has unknown field ${key}`)
@@ -705,13 +712,20 @@ function createNotePayload(args: Record<string, unknown>): { readonly meeting: M
   const uploadID = args["upload_id"] === undefined ? undefined : textOf(args["upload_id"], "upload_id", { max: 200, singleLine: true })
   const title = args["title"] === undefined ? undefined : textOf(args["title"], "title", { max: 1000, singleLine: true })
   const startedAt = args["meeting_started_at"] === undefined ? undefined : textOf(args["meeting_started_at"], "meeting_started_at", { max: 64, singleLine: true })
+  if (startedAt !== undefined && (!ISO_DATE.test(startedAt) || !Number.isFinite(Date.parse(startedAt)))) {
+    rejected("meeting_started_at must be an ISO date-time with a zone")
+  }
   if (uploadID === undefined) {
     if (title === undefined) rejected("create_meeting_note_from_transcript needs title for a first part")
-    if (startedAt === undefined || !Number.isFinite(Date.parse(startedAt))) rejected("create_meeting_note_from_transcript needs an ISO meeting_started_at for a first part")
+    if (startedAt === undefined) rejected("create_meeting_note_from_transcript needs an ISO meeting_started_at for a first part")
   }
+  let endedAt: string | undefined
   if (args["meeting_ended_at"] !== undefined) {
-    const ended = textOf(args["meeting_ended_at"], "meeting_ended_at", { max: 64, singleLine: true })
-    if (!Number.isFinite(Date.parse(ended))) rejected("meeting_ended_at must be a date")
+    endedAt = textOf(args["meeting_ended_at"], "meeting_ended_at", { max: 64, singleLine: true })
+    if (!ISO_DATE.test(endedAt) || !Number.isFinite(Date.parse(endedAt))) rejected("meeting_ended_at must be an ISO date-time with a zone")
+    if (startedAt !== undefined && Date.parse(endedAt) <= Date.parse(startedAt)) {
+      rejected("meeting_ended_at must be after meeting_started_at")
+    }
   }
   const moreParts = args["more_parts"] === undefined ? false : booleanOf(args["more_parts"], "more_parts")
   if (!moreParts && uploadID !== undefined) rejected("later parts must say more_parts: true")
@@ -996,6 +1010,9 @@ function providerCall(call: SyntheticMcpCall, context: SyntheticProviderContext)
       const templateID = args["template_id"] === undefined ? undefined : textOf(args["template_id"], "template_id", { max: 200, singleLine: true })
       const meeting = meetingNote(account, meetingID, tool)
       const generation = { status: "started", ...(templateID === undefined ? {} : { template_id: templateID }) }
+      if (canonical(meeting.summary_generation) === canonical(generation)) {
+        return JSON.stringify({ meeting_id: meetingID, ...(templateID === undefined ? {} : { template_id: templateID }), outcome: "unchanged" })
+      }
       ;(meeting as { summary_generation?: Readonly<Record<string, unknown>> }).summary_generation = generation
       recordEffect(context, alias, tool, meetingID, generation)
       return JSON.stringify({ meeting_id: meetingID, ...(templateID === undefined ? {} : { template_id: templateID }), outcome: "started" })
@@ -1283,6 +1300,7 @@ function checkFixtureReference(
     ...(Object.hasOwn(spec, "mcpStatus") ? ["mcpStatus"] : []),
   ].sort()
   if (canonical(specKeys) !== canonical(expectedSpecKeys)) referenceMismatch("captured spec fields")
+  if (spec.plugin !== reference["plugin"]) referenceMismatch("captured plugin")
   if (canonical(spec.accounts) !== canonical(reference["accounts"])) referenceMismatch("captured accounts")
   if (canonical(spec.state) !== canonical(reference["state"])) referenceMismatch("captured state")
   if (canonical(spec.inputs) !== canonical(reference["inputs"])) referenceMismatch("captured inputs")
