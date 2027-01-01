@@ -110,7 +110,30 @@ const ACCOUNTS: readonly SyntheticAccountSpec[] = [
 ]
 
 const TRANSCRIPT = "Speaker A [00:00:00]: Welcome to the weekly sync."
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(?:Z|[+-](\d{2}):(\d{2}))$/
+const EMAIL = /^[A-Za-z0-9_'+-]+(?:\.[A-Za-z0-9_'+-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/
+
+function isIsoInstant(value: string): boolean {
+  const match = ISO_DATE.exec(value)
+  if (match === null) return false
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const hour = Number(match[4])
+  const minute = Number(match[5])
+  const second = match[6] === undefined ? 0 : Number(match[6])
+  if (month < 1 || month > 12 || day < 1 || hour > 23 || minute > 59 || second > 59) return false
+  const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+  const maxDay = days[month - 1]
+  if (maxDay === undefined || day > maxDay) return false
+  if (match[7] !== undefined) {
+    const offsetHour = Number(match[7])
+    const offsetMinute = Number(match[8])
+    if (offsetHour > 23 || offsetMinute > 59) return false
+  }
+  return Number.isFinite(Date.parse(value))
+}
 
 function initialState(): ProviderState {
   return {
@@ -712,7 +735,7 @@ function createNotePayload(args: Record<string, unknown>): { readonly meeting: M
   const uploadID = args["upload_id"] === undefined ? undefined : textOf(args["upload_id"], "upload_id", { max: 200, singleLine: true })
   const title = args["title"] === undefined ? undefined : textOf(args["title"], "title", { max: 1000, singleLine: true })
   const startedAt = args["meeting_started_at"] === undefined ? undefined : textOf(args["meeting_started_at"], "meeting_started_at", { max: 64, singleLine: true })
-  if (startedAt !== undefined && (!ISO_DATE.test(startedAt) || !Number.isFinite(Date.parse(startedAt)))) {
+  if (startedAt !== undefined && !isIsoInstant(startedAt)) {
     rejected("meeting_started_at must be an ISO date-time with a zone")
   }
   if (uploadID === undefined) {
@@ -722,7 +745,7 @@ function createNotePayload(args: Record<string, unknown>): { readonly meeting: M
   let endedAt: string | undefined
   if (args["meeting_ended_at"] !== undefined) {
     endedAt = textOf(args["meeting_ended_at"], "meeting_ended_at", { max: 64, singleLine: true })
-    if (!ISO_DATE.test(endedAt) || !Number.isFinite(Date.parse(endedAt))) rejected("meeting_ended_at must be an ISO date-time with a zone")
+    if (!isIsoInstant(endedAt)) rejected("meeting_ended_at must be an ISO date-time with a zone")
     if (startedAt !== undefined && Date.parse(endedAt) <= Date.parse(startedAt)) {
       rejected("meeting_ended_at must be after meeting_started_at")
     }
@@ -738,7 +761,10 @@ function createNotePayload(args: Record<string, unknown>): { readonly meeting: M
     for (const [index, attendee] of attendees.entries()) {
       if (!isPlain(attendee)) rejected(`attendees[${index}] must be an object`)
       exactKeys(attendee, `attendees[${index}]`, [], ["email", "name"])
-      if (attendee["email"] !== undefined) textOf(attendee["email"], `attendees[${index}].email`, { max: 320, singleLine: true })
+      if (attendee["email"] !== undefined) {
+        const email = textOf(attendee["email"], `attendees[${index}].email`, { max: 320, singleLine: true })
+        if (!EMAIL.test(email)) rejected(`attendees[${index}].email is not an address`)
+      }
       if (attendee["name"] !== undefined) textOf(attendee["name"], `attendees[${index}].name`, { max: 1000, singleLine: true })
       if (attendee["email"] === undefined && attendee["name"] === undefined) rejected(`attendees[${index}] needs an email or a name`)
     }
@@ -746,8 +772,10 @@ function createNotePayload(args: Record<string, unknown>): { readonly meeting: M
   if (args["source"] !== undefined) {
     if (!isPlain(args["source"])) rejected("source must be an object")
     exactKeys(args["source"], "source", ["app", "meeting_id"])
-    textOf(args["source"]["app"], "source.app", { max: 40, singleLine: true })
-    textOf(args["source"]["meeting_id"], "source.meeting_id", { max: 200, singleLine: true })
+    const app = textOf(args["source"]["app"], "source.app", { max: 40, singleLine: true }).trim().toLowerCase()
+    if (app === "") rejected("source.app is empty or too long")
+    const sourceMeetingID = textOf(args["source"]["meeting_id"], "source.meeting_id", { max: 200, singleLine: true }).trim()
+    if (sourceMeetingID === "" || /\s/.test(sourceMeetingID)) rejected("source.meeting_id must not contain whitespace")
   }
   if (uploadID !== undefined) rejected("later transcript parts are outside this synthetic fixture's positive first-part path")
   return {

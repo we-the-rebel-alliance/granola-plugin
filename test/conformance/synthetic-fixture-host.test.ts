@@ -2373,6 +2373,35 @@ test(
         { server: "granola-work", account: "work", tool: "get_meeting_attachment", arguments: { meeting_id: "m-01", attachment_id: "att-missing" } },
         { server: "granola-work", account: "work", tool: "update_meeting_title", arguments: appliedTitle },
       ])
+      const boundaryExpectedState = structuredClone(spec.state) as {
+        accounts: { work: { meetings: Record<string, { title: string }> }; personal: unknown }
+      }
+      const boundaryMeeting = boundaryExpectedState.accounts.work.meetings["m-01"]
+      if (boundaryMeeting === undefined) throw new Error("the fixture has no m-01 meeting")
+      boundaryMeeting.title = "Kickoff, renamed"
+      assert.equal(
+        canonical(provider.state),
+        canonical(boundaryExpectedState),
+        "the complete boundary mutation state including both aliases is exact after the unchanged repeat",
+      )
+      assert.deepEqual(
+        personalState(provider.state),
+        personalState(boundaryExpectedState),
+        "the boundary refusals and unchanged repeat leave the personal sibling exact",
+      )
+      assert.deepEqual(
+        provider.effects,
+        [
+          {
+            operation: "update_meeting_title",
+            target: "m-01",
+            account: "work",
+            detail: { title: "Kickoff, renamed" },
+            method: "mcp:update_meeting_title",
+          },
+        ],
+        "the complete boundary effect ledger is exact before resetting",
+      )
 
       provider.reset()
       provider.attempts = []
@@ -2592,7 +2621,13 @@ test(
       await host.host.permission.reply({ sessionID: session.id, requestID: commitAsk.id, decision: "once" })
       const committed = await commitPending
       assert.equal(committed.ok, false, "a write that throws after applying its effect is refused")
-      if (!committed.ok) assert.match(String(committed.error), /PLAN_USED|uncertain/i)
+      if (!committed.ok) {
+        assert.equal(
+          String(committed.error),
+          "RpcError: PLAN_USED: Granola's update_meeting_title failed for work without a readable outcome, so the outcome is uncertain and the change may or may not have happened: synthetic l…. Next step: Check the change in Granola before any new attempt; this plan cannot be replayed or retried.",
+          "the uncertain commit returns the exact full PLAN_USED error",
+        )
+      }
 
       const expectedAfterLossState = structuredClone(initialState) as {
         accounts: { work: { meetings: Record<string, { title: string }> }; personal: unknown }
@@ -2650,7 +2685,16 @@ test(
       assert.equal(replayAsk, undefined, "the spent plan fails closed without a new permission ask")
       const replayed = await replayPending
       assert.equal(replayed.ok, false, "replaying the uncertain plan fails closed")
-      if (!replayed.ok) assert.match(String(replayed.error), /PLAN_USED/, "the replay refusal names PLAN_USED")
+      if (!replayed.ok) {
+        const replayError = String(replayed.error)
+        assert.equal(
+          replayError,
+          `RpcError: PLAN_USED: the plan '${planId}' has an uncertain outcome; do not retry or replace it automatically. Next step: Do not retry automatically. Reconcile the outcome from the provider, then use an authorised status lookup before deciding.`,
+          "the replay returns the exact full distinct PLAN_USED error",
+        )
+        if (committed.ok) throw new Error("the commit must have been refused")
+        assert.notEqual(replayError, String(committed.error), "the commit and replay errors are distinct full errors")
+      }
       assert.deepEqual(attemptTrace(provider.attempts), expectedAttempts, "the replay makes no second provider attempt")
       assert.equal(provider.attempts.length, 3)
       assert.equal(provider.effects.length, 1, "the replay records no second effect")
