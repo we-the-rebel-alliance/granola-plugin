@@ -28,15 +28,14 @@ membership previews showing title, visibility, audience and role from `list_meet
 
 ## How a read works
 
-```mermaid
-flowchart LR
-  A[Agent or automation] --> B[events_list]
-  B --> C[OpenCode MCP executor]
-  C --> D[Granola MCP server for the alias]
-  D --> E[search_meetings and get_meetings]
-  E --> F[Meeting events]
-  F --> G[Cursor]
-```
+| From | To |
+|---|---|
+| Agent or automation | `events_list` |
+| `events_list` | OpenCode MCP executor |
+| OpenCode MCP executor | Granola MCP server for the alias |
+| Granola MCP server for the alias | `search_meetings` and `get_meetings` |
+| `search_meetings` and `get_meetings` | Meeting events |
+| Meeting events | Cursor |
 
 OpenCode owns the transport, the sign-in and the permission rule. Granola owns the tool inputs and results. The plugin
 declares the account, maps the answer and returns a page with a cursor. Pending previews and commit results are kept
