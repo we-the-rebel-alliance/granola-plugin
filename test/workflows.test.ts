@@ -13,7 +13,7 @@ const read = (path: string): string => readFileSync(join(root, path), "utf8")
 
 /** The commit of we-the-rebel-alliance/.github that the release workflow pins. The plugin CI is called at `master`. */
 const PIN = "676c58ee37ae4d3661ffca68150f37bfe84adabc"
-const REPOSITORY_PIN = "1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1"
+const REPOSITORY_PIN = "9574e8f84a89706c8837fd6efa4919635d5bcb3a"
 const WORKFLOWS = join(root, ".github/workflows")
 
 interface Job {

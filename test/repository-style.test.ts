@@ -168,7 +168,7 @@ test("the CI calls the organisation's plugin CI at master, on OpenCode 2.6.7", (
 test("the CI calls the organisation's repository standards check, and the required check needs it", () => {
   const ci = workflow(".github/workflows/ci.yml")
   const standards = ci.jobs?.["repo-check"]
-  const repositoryPin = "1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1"
+  const repositoryPin = "9574e8f84a89706c8837fd6efa4919635d5bcb3a"
   assert.equal(
     standards?.uses,
     `we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check-v2.yml@${repositoryPin}`,

@@ -6,7 +6,7 @@ name: CI
 #
 # `plugin` calls the organisation's reviewed plugin CI at `master`: check, docs, actionlint and the OpenCode install
 # smoke test, on OpenCode 2.6.7. The pack test is not part of that workflow, so it stays a job of its own and `ci`
-# needs it too. `repo-check` calls the organisation's repository standards check v2 pinned to commit `1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1` (decision 0058).
+# needs it too. `repo-check` calls the organisation's repository standards check v2 pinned to commit `9574e8f84a89706c8837fd6efa4919635d5bcb3a` (decision 0058).
 #
 # It runs locally too: npm ci --ignore-scripts && npm run check
 #
@@ -96,11 +96,11 @@ jobs:
   # the house style. It runs the same check the owner runs locally with `repo-check --local`.
   repo-check:
     name: repo-check
-    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check-v2.yml@1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1
+    uses: we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check-v2.yml@9574e8f84a89706c8837fd6efa4919635d5bcb3a
     with:
       runner: boxd-public
       kind: plugin
-      scripts_ref: 1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1
+      scripts_ref: 9574e8f84a89706c8837fd6efa4919635d5bcb3a
       check_site_assets: true
       check_llms: true
 
