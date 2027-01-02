@@ -14,7 +14,7 @@ check v2 and the release workflow pin the commit this repository reviewed, so ev
 - **`docs`** builds the site with the pinned `docs/requirements.txt`, then proves the built site carries the OpenMono
   and Inter faces and asks no font host. The reusable `docs` job builds the site and proves its OpenMono faces; this
   local job adds the Inter face proof.
-- **`repo-check`** calls `reusable-repository-check-v2.yml` pinned to commit `1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1` with `kind: plugin`, `scripts_ref`,
+- **`repo-check`** calls `reusable-repository-check-v2.yml` pinned to commit `9574e8f84a89706c8837fd6efa4919635d5bcb3a` with `kind: plugin`, `scripts_ref`,
   the site asset check and the llms check enabled: the README's sections and managed header, the `AGENTS.md` baseline,
   CODEOWNERS, the docs' pins and the house style.
 - **`ci`** needs `plugin`, `pack`, `docs` and `repo-check`. It is the required status check, and it fails unless all
