@@ -1,7 +1,6 @@
 // The workflow wiring the organisation's standard requires: the reusable workflows, the one required check named
-// `ci`, the merge queue, and the permissions each called workflow needs. CI calls its workflows at `master`; the
-// release pins the reviewed commit of we-the-rebel-alliance/.github, so a change to that one fails here before it
-// reaches a runner.
+// `ci`, the merge queue, and the permissions each called workflow needs. Plugin CI tracks `master`.
+// The repository checker and release workflow have separate pins.
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -143,14 +142,15 @@ test("docs builds the site and publishes it only from a push to master, with eve
   assert.ok(triggers?.workflow_dispatch !== undefined)
 })
 
-test("no workflow carries the git insteadOf workaround, and the release pin is the reviewed commit", () => {
+test("no workflow carries the git insteadOf workaround, and each pinned workflow uses its expected commit", () => {
   const files = readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))
   assert.notDeepEqual(files, [])
   for (const file of files) {
     const text = read(`.github/workflows/${file}`)
     assert.doesNotMatch(text, /insteadOf|git\+ssh:/, `${file} carries the git insteadOf workaround`)
-    for (const [, pin] of text.matchAll(/we-the-rebel-alliance\/\.github\/\.github\/workflows\/[\w-]+\.yml@([0-9a-f]{40})/g)) {
-      assert.equal(pin, PIN, `${file} pins a different commit of .github`)
+    for (const [, name, pin] of text.matchAll(/we-the-rebel-alliance\/\.github\/\.github\/workflows\/([\w-]+)\.yml@([0-9a-f]{40})/g)) {
+      const expected = file === "ci.yml" && name === "reusable-repository-check-v2" ? REPOSITORY_PIN : PIN
+      assert.equal(pin, expected, `${file} pins a different commit for ${name}`)
     }
   }
 })
