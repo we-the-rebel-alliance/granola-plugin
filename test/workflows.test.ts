@@ -12,8 +12,9 @@ import { parse } from "yaml"
 const root = fileURLToPath(new URL("../", import.meta.url))
 const read = (path: string): string => readFileSync(join(root, path), "utf8")
 
-/** The commit of we-the-rebel-alliance/.github that the release workflow pins. CI workflows are called at `master`. */
+/** The commit of we-the-rebel-alliance/.github that the release workflow pins. The plugin CI is called at `master`. */
 const PIN = "676c58ee37ae4d3661ffca68150f37bfe84adabc"
+const REPOSITORY_PIN = "1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1"
 const WORKFLOWS = join(root, ".github/workflows")
 
 interface Job {
@@ -65,10 +66,16 @@ test("ci calls the organisation's repository standards check, and the required c
   const standards = ci.jobs?.["repo-check"]
   assert.equal(
     standards?.uses,
-    "we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check.yml@master",
-    "ci.yml does not call the repository standards check at master",
+    `we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check-v2.yml@${REPOSITORY_PIN}`,
+    "ci.yml does not call the pinned repository standards check v2",
   )
-  assert.deepEqual(standards?.with, { runner: "boxd-public", kind: "plugin" })
+  assert.deepEqual(standards?.with, {
+    runner: "boxd-public",
+    kind: "plugin",
+    scripts_ref: REPOSITORY_PIN,
+    check_site_assets: true,
+    check_llms: true,
+  })
   assert.ok(needs(ci.jobs?.["ci"]).includes("repo-check"), "ci does not need repo-check")
 })
 

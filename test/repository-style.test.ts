@@ -168,12 +168,19 @@ test("the CI calls the organisation's plugin CI at master, on OpenCode 2.6.7", (
 test("the CI calls the organisation's repository standards check, and the required check needs it", () => {
   const ci = workflow(".github/workflows/ci.yml")
   const standards = ci.jobs?.["repo-check"]
+  const repositoryPin = "1d5cdcc4ce63e6419b3a53ed2f0ce13aa1f173d1"
   assert.equal(
     standards?.uses,
-    "we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check.yml@master",
-    "ci.yml does not call the repository standards check at master",
+    `we-the-rebel-alliance/.github/.github/workflows/reusable-repository-check-v2.yml@${repositoryPin}`,
+    "ci.yml does not call the pinned repository standards check v2",
   )
-  assert.deepEqual(standards?.with, { runner: "boxd-public", kind: "plugin" })
+  assert.deepEqual(standards?.with, {
+    runner: "boxd-public",
+    kind: "plugin",
+    scripts_ref: repositoryPin,
+    check_site_assets: true,
+    check_llms: true,
+  })
   assert.ok(needs(ci.jobs?.["ci"]).includes("repo-check"), "the required check does not need repo-check")
 })
 

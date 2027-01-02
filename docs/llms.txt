@@ -1,0 +1,44 @@
+# granola-plugin
+
+> Granola's official MCP server in OpenCode: meetings as events, notes, transcripts, summaries, folders and exports.
+
+## Start here
+
+- [Overview](./): What the plugin declares and how a read works.
+- [Installation](getting-started/installation/): Requirements, adding the plugin and signing in.
+- [Quick start](getting-started/quickstart/): Reading one meeting and exporting its notes from nothing.
+- [Configuration](configuration/): Options and their defaults generated from `capabilities.options`.
+- [Accounts](accounts/): Several aliases at once, each signed in separately.
+- [Automations](automations/): Events sources read on a timer with a cursor in the automation's state.
+
+## Guides
+
+- [Troubleshooting](guides/troubleshooting/): Starting from the status report and the stable error codes.
+
+## Reference
+
+- [Access](reference/access/): The access levels, what reads run at each level and how commits ask.
+- [Capabilities](capabilities/): Every method, source, action and bus event the manifest declares.
+- [Contract](reference/contract/): What the repository is for, its surfaces and its boundaries.
+- [Errors](reference/errors/): The contract error codes, status reasons and the next step.
+- [Security](reference/security/): What leaves the machine, what an event carries and where pending plans are kept.
+
+## Development
+
+- [Architecture](development/architecture/): The plugin layers, handlers and MCP provider wiring.
+- [Testing and checks](development/testing/): Commands, suites and what each check proves.
+- [CI](development/ci/): The reusable plugin CI, the local jobs and the required check.
+- [Release](development/release/): Annotated tag releases and the tag and version rules.
+
+## Core repository files
+
+- [README.md](https://github.com/we-the-rebel-alliance/granola-plugin/blob/master/README.md): Contract summary, highlights, 30-second start and documentation index.
+- [AGENTS.md](https://github.com/we-the-rebel-alliance/granola-plugin/blob/master/AGENTS.md): Repository rules, layout and local verification commands.
+- [CONTRIBUTING.md](https://github.com/we-the-rebel-alliance/granola-plugin/blob/master/CONTRIBUTING.md): Change rules, test commands and pull request checks.
+- [CHANGELOG.md](https://github.com/we-the-rebel-alliance/granola-plugin/blob/master/CHANGELOG.md): Release history.
+- [LICENSE](https://github.com/we-the-rebel-alliance/granola-plugin/blob/master/LICENSE): MIT licence.
+
+## Skills
+
+- [Granola skill](https://github.com/we-the-rebel-alliance/granola-plugin/blob/master/skills/granola/SKILL.md): Searching, reading and changing Granola meeting notes.
+- [Granola meeting brief skill](https://github.com/we-the-rebel-alliance/granola-plugin/blob/master/skills/granola-meeting-brief/SKILL.md): Building a sourced brief before a meeting or for a recap.
